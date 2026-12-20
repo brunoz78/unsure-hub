@@ -87,6 +87,7 @@ static volatile bool has_filter;
 static capture_t capture;            // guarded by heard_mux, like the rest of listening mode
 static uint8_t capture_session[2];   // session of the last report heard, while listening
 static bool capture_session_valid;   // guarded by heard_mux
+static rawdump_t rawdump;            // guarded by heard_mux, like the rest of listening mode
 
 static volatile bool dev_online;
 static volatile int64_t last_beacon_us;
@@ -243,6 +244,21 @@ int hub_capture(capture_frame_t *out, int max, bool *armed)
     *armed = capture.armed;
     taskEXIT_CRITICAL(&heard_mux);
     return n;
+}
+
+int hub_rawdump(rawdump_frame_t *out, int max)
+{
+    taskENTER_CRITICAL(&heard_mux);
+    int n = rawdump_copy(&rawdump, out, max);
+    taskEXIT_CRITICAL(&heard_mux);
+    return n;
+}
+
+void hub_rawdump_clear(void)
+{
+    taskENTER_CRITICAL(&heard_mux);
+    rawdump_clear(&rawdump);
+    taskEXIT_CRITICAL(&heard_mux);
 }
 
 bool hub_get_listen_filter(uint8_t out[8])
@@ -727,6 +743,8 @@ static void listen_frame(const rxf_t *r)
         if (!capture.armed) capture_arm(&capture);
     }
     capture_add(&capture, f.tag, f.payload, f.len, now_s);
+    // as heard: nothing decrypts a payload in place here, so this is the untouched one
+    rawdump_add(&rawdump, f.tag, f.from == LISTEN_HUB ? 'H' : 'F', f.payload, f.len, now_s);
     taskEXIT_CRITICAL(&heard_mux);
     if (new_session) bridge_on_session_open(f.payload, (int)f.len);
     // its commands teach how to send them: see record.h

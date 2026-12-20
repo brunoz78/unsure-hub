@@ -553,6 +553,44 @@ static esp_err_t log_get(httpd_req_t *r)
     return send_json(r, o);
 }
 
+// ---- raw dump of the status page: every frame heard while listening, unfiltered ----
+
+static esp_err_t rawdump_get(httpd_req_t *r)
+{
+    rawdump_frame_t *frames = malloc(RAWDUMP_FRAMES * sizeof *frames);
+    if (!frames) return httpd_resp_send_500(r);
+    int n = hub_rawdump(frames, RAWDUMP_FRAMES);
+
+    cJSON *o = cJSON_CreateObject();
+    cJSON *array = cJSON_AddArrayToObject(o, "frames");
+    for (int i = 0; i < n; i++) {
+        struct tm tm;
+        time_t at = (time_t)frames[i].at;
+        localtime_r(&at, &tm);
+        char text[9] = "";    // empty until SNTP has set the clock
+        if (tm.tm_year + 1900 >= 2024) strftime(text, sizeof text, "%H:%M:%S", &tm);
+        cJSON *entry = cJSON_CreateObject();
+        add_opt_string(entry, "time", text);
+        char role[2] = { frames[i].role, 0 };
+        cJSON_AddStringToObject(entry, "role", role);
+        cJSON_AddStringToObject(entry, "tag", frames[i].tag);
+        add_frame_hex(entry, "hex", frames[i].bytes, frames[i].len);
+        cJSON_AddNumberToObject(entry, "len", (double)frames[i].len);
+        cJSON_AddItemToArray(array, entry);
+    }
+    free(frames);
+    return send_json(r, o);
+}
+
+// Empties the dump.
+static esp_err_t rawdump_clear_post(httpd_req_t *r)
+{
+    if (!authorized(r) || !same_origin(r)) return ESP_OK;
+    hub_rawdump_clear();
+    httpd_resp_set_status(r, "204 No Content");
+    return httpd_resp_send(r, NULL, 0);
+}
+
 // Empties the log; the page then empties the lines it kept.
 static esp_err_t log_clear_post(httpd_req_t *r)
 {
@@ -1079,12 +1117,14 @@ static void start_server(void)
     const httpd_uri_t station[] = {
         { .uri = "/api/status", .method = HTTP_GET,  .handler = status_get },
         { .uri = "/api/log",    .method = HTTP_GET,  .handler = log_get },
+        { .uri = "/api/rawdump", .method = HTTP_GET, .handler = rawdump_get },
         { .uri = "/restart",    .method = HTTP_POST, .handler = restart_post },
         { .uri = "/passage",    .method = HTTP_POST, .handler = passage_post },
         { .uri = "/pets",       .method = HTTP_POST, .handler = pet_post },
         { .uri = "/location",   .method = HTTP_POST, .handler = location_post },
         { .uri = "/listen",     .method = HTTP_POST, .handler = listen_post },
         { .uri = "/log/clear",  .method = HTTP_POST, .handler = log_clear_post },
+        { .uri = "/rawdump/clear", .method = HTTP_POST, .handler = rawdump_clear_post },
         { .uri = "/command",    .method = HTTP_POST, .handler = command_post },
     };
     for (size_t i = 0; i < sizeof common / sizeof common[0]; i++) httpd_register_uri_handler(server, &common[i]);

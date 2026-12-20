@@ -7,6 +7,7 @@
 
 #include "capture.h"
 #include "listen.h"
+#include "rawdump.h"
 #include "record.h"
 
 // Install the session keystream used to encrypt commands.
@@ -75,3 +76,10 @@ bool hub_capture_armed(void);
 // Copies the frames captured so far into out (at most max), and tells through *armed whether
 // the capture is still waiting for more. Returns how many were copied.
 int hub_capture(capture_frame_t *out, int max, bool *armed);
+
+// Every frame heard while listening, raw and unfiltered, oldest of the last RAWDUMP_FRAMES
+// first (rawdump.h) -- for the status page's raw dump below the log. Returns how many were
+// copied into out (at most max).
+int hub_rawdump(rawdump_frame_t *out, int max);
+// Empties the raw dump.
+void hub_rawdump_clear(void);

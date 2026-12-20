@@ -166,11 +166,21 @@
             </form>
             <p class="muted" id="clock-state" hidden></p>
 
-            <div class="section-title"><h3>Log</h3></div>
-            <p id="radio" class="muted">Loading…</p>
-            <p><button type="button" class="btn btn-light btn-small" id="save-log">Save the log</button>
-                <button type="button" class="btn btn-light btn-small" id="clear-log">Clear the log</button></p>
-            <pre id="log" class="log"></pre>
+            <details id="log-section" open>
+                <summary>Log</summary>
+                <p id="radio" class="muted">Loading…</p>
+                <p><button type="button" class="btn btn-light btn-small" id="save-log">Save the log</button>
+                    <button type="button" class="btn btn-light btn-small" id="clear-log">Clear the log</button></p>
+                <pre id="log" class="log"></pre>
+            </details>
+
+            <details id="rawdump-section" open>
+                <summary>Raw dump (other hub)</summary>
+                <p class="muted">Every frame heard to or from the other hub, unfiltered, the last 100 kept.</p>
+                <p><button type="button" class="btn btn-light btn-small" id="save-rawdump">Save the dump</button>
+                    <button type="button" class="btn btn-light btn-small" id="clear-rawdump">Clear the dump</button></p>
+                <pre id="rawdump" class="log"></pre>
+            </details>
         </details>
     </section>
     <section class="card">

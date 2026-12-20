@@ -502,15 +502,18 @@ function saveLog() {
 }
 
 const debug = document.getElementById('debug');
+const logSection = document.getElementById('log-section');
+const rawdumpSection = document.getElementById('rawdump-section');
 let clearings = 0;    // a log requested before the latest clearing is out of date
 
 function showLog() {
     setText('log', keptLines().reverse().join('\n') || 'Nothing yet');
 }
 
-// Only fetched while the log is open or the hub is listening; newest line first.
+// Only fetched while actually shown (both the Debug panel and the Log section itself open):
+// folding either one stops the traffic.
 async function refreshLog() {
-    if (!debug.open && !listening) return;
+    if (!debug.open || !logSection.open) return;
     const asked = clearings;
     try {
         const response = await fetch('/api/log', {cache: 'no-store'});
@@ -524,6 +527,54 @@ async function refreshLog() {
     } catch (e) {
         setText('radio', 'Hub unreachable');
     }
+}
+
+// A frame built under heap pressure on the hub can come back with a field missing (seen: "tag"
+// absent) rather than the whole request failing: never let one bad entry break the display or
+// the save.
+function rawdumpLine(f) {
+    return `${f.time ?? '--:--:--'}  ${f.role ?? '?'}  ${(f.tag ?? '?').padEnd(10)}  ${f.hex ?? ''}`;
+}
+
+function saveRawdump() {
+    const file = new Blob([lastRawdump.map(rawdumpLine).join('\n') + '\n'], {type: 'text/plain'});
+    const link = element('a', {href: URL.createObjectURL(file), download: 'unsure-hub-rawdump.txt'});
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);    // after the download started
+}
+
+// The hub's own ring: unlike the log, nothing is kept across a fetch -- the last 100 is all
+// there ever is, newest first.
+let lastRawdump = [];
+
+// Only fetched while actually shown (both the Debug panel and the Raw dump section itself open):
+// folding either one stops the traffic.
+async function refreshRawdump() {
+    if (!debug.open || !rawdumpSection.open) return;
+    try {
+        const response = await fetch('/api/rawdump', {cache: 'no-store'});
+        if (!response.ok) throw new Error(response.status);
+        const dump = await response.json();
+        lastRawdump = dump.frames.slice().reverse();
+        setText('rawdump', lastRawdump.map(rawdumpLine).join('\n') || 'Nothing yet');
+    } catch (e) {
+        setText('rawdump', 'Hub unreachable');
+    }
+}
+
+// Empties the ring of the hub, then what is shown: unlike the log, nothing else is kept here.
+async function clearRawdump() {
+    if (!confirm('Clear the raw dump? Save it first to keep it.')) return;
+    try {
+        const response = await fetch('/rawdump/clear', {method: 'POST'});
+        if (!response.ok) throw new Error(response.status);
+    } catch (e) {
+        alert('The raw dump could not be cleared.');
+        return;
+    }
+    lastRawdump = [];
+    setText('rawdump', 'Nothing yet');
+    refreshRawdump();
 }
 
 // Empties the log of the hub, then the lines kept here: else the next request brings them back.
@@ -544,7 +595,12 @@ async function clearLog() {
 }
 
 debug.addEventListener('toggle', refreshLog);
+debug.addEventListener('toggle', refreshRawdump);
+logSection.addEventListener('toggle', refreshLog);
+rawdumpSection.addEventListener('toggle', refreshRawdump);
 document.getElementById('save-log').addEventListener('click', saveLog);
+document.getElementById('save-rawdump').addEventListener('click', saveRawdump);
+document.getElementById('clear-rawdump').addEventListener('click', clearRawdump);
 document.getElementById('pets').addEventListener('submit', event => {
     const name = event.target.elements.namedItem('name');
     if (name && !name.value.trim()
@@ -634,3 +690,4 @@ restoreViewState();
 refreshStatus();
 setInterval(refreshStatus, 10000);
 setInterval(refreshLog, 3000);
+setInterval(refreshRawdump, 3000);
