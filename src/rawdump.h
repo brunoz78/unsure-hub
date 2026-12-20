@@ -38,7 +38,7 @@ int rawdump_is_routine(const char *tag, const char *routine_csv);
 // Keeps a frame, oldest dropped first once full. routine_csv: see rawdump_is_routine.
 void rawdump_add(rawdump_t *d, const char *tag, char role, const uint8_t *bytes, size_t len,
                   int64_t at, const char *routine_csv);
-// Copies up to max frames into out, oldest first. Returns how many.
-int rawdump_copy(const rawdump_t *d, rawdump_frame_t *out, int max);
+// Copies up to max frames into out, oldest first, starting at the from'th oldest. Returns how many.
+int rawdump_copy(const rawdump_t *d, rawdump_frame_t *out, int from, int max);
 // Empties the ring.
 void rawdump_clear(rawdump_t *d);

@@ -18,7 +18,7 @@ static void test_a_frame_is_kept(void)
     rawdump_add(&d, "txcmd ", 'H', FRAME, sizeof FRAME, 100, ROUTINE);
     CHECK(d.count == 1);
     rawdump_frame_t out[1];
-    CHECK(rawdump_copy(&d, out, 1) == 1);
+    CHECK(rawdump_copy(&d, out, 0, 1) == 1);
     CHECK(!strcmp(out[0].tag, "txcmd"));    // the trailing space of listen.c is dropped
     CHECK(out[0].role == 'H');
     CHECK(out[0].len == sizeof FRAME);
@@ -66,7 +66,7 @@ static void test_order_is_oldest_first(void)
     rawdump_t d = { 0 };
     for (int i = 0; i < 5; i++) rawdump_add(&d, alt_tag(i), 'H', FRAME, sizeof FRAME, i, ROUTINE);
     rawdump_frame_t out[5];
-    CHECK(rawdump_copy(&d, out, 5) == 5);
+    CHECK(rawdump_copy(&d, out, 0, 5) == 5);
     for (int i = 0; i < 5; i++) CHECK(out[i].at == i);
 }
 
@@ -77,7 +77,7 @@ static void test_oldest_dropped_once_full(void)
         rawdump_add(&d, alt_tag(i), 'H', FRAME, sizeof FRAME, i, ROUTINE);
     CHECK(d.count == RAWDUMP_FRAMES);
     rawdump_frame_t out[RAWDUMP_FRAMES];
-    CHECK(rawdump_copy(&d, out, RAWDUMP_FRAMES) == RAWDUMP_FRAMES);
+    CHECK(rawdump_copy(&d, out, 0, RAWDUMP_FRAMES) == RAWDUMP_FRAMES);
     // the three oldest (at == 0, 1, 2) were overwritten
     CHECK(out[0].at == 3);
     CHECK(out[RAWDUMP_FRAMES - 1].at == RAWDUMP_FRAMES + 2);
@@ -100,6 +100,22 @@ static void test_empty_or_too_short_frame_is_not_kept(void)
     CHECK(d.count == 0);
 }
 
+// The page reads the ring a slice at a time, from the from'th oldest (hub_rawdump).
+static void test_slices_cover_the_ring_once(void)
+{
+    rawdump_t d = { 0 };
+    for (int i = 0; i < RAWDUMP_FRAMES + 3; i++)
+        rawdump_add(&d, alt_tag(i), 'H', FRAME, sizeof FRAME, i, ROUTINE);
+    rawdump_frame_t out[4];
+    int seen = 0, n;
+    while ((n = rawdump_copy(&d, out, seen, 4)) > 0) {
+        for (int i = 0; i < n; i++) CHECK(out[i].at == 3 + seen + i);
+        seen += n;
+    }
+    CHECK(seen == RAWDUMP_FRAMES);
+    CHECK(rawdump_copy(&d, out, RAWDUMP_FRAMES, 4) == 0);
+}
+
 static void test_clear_empties_the_ring(void)
 {
     rawdump_t d = { 0 };
@@ -107,7 +123,7 @@ static void test_clear_empties_the_ring(void)
     rawdump_clear(&d);
     CHECK(d.count == 0);
     rawdump_frame_t out[1];
-    CHECK(rawdump_copy(&d, out, 1) == 0);
+    CHECK(rawdump_copy(&d, out, 0, 1) == 0);
 }
 
 int main(void)
@@ -119,6 +135,7 @@ int main(void)
     test_oldest_dropped_once_full();
     test_repeated_non_routine_tag_is_not_collapsed();
     test_empty_or_too_short_frame_is_not_kept();
+    test_slices_cover_the_ring_once();
     test_clear_empties_the_ring();
     printf("ok\n");
     return 0;

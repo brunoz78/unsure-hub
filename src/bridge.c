@@ -25,6 +25,11 @@
 #define REPUBLISH_US    (300 * 1000000LL)
 #define TOPIC_LEN       160
 
+// The steps of a republish, walked one at a time (push_step)
+#define PUSH_PETS    4                              // 4 .. announce one pet each
+#define PUSH_STATES  (PUSH_PETS + FLAP_MAX_PETS)    // the states of the flap, then one pet each
+#define PUSH_DONE    (PUSH_STATES + 1 + FLAP_MAX_PETS)
+
 static const char *TAG = "bridge";
 
 typedef enum { MSG_FRAME, MSG_TX, MSG_TX_ACK, MSG_REPUBLISH, MSG_SET_LOCK, MSG_RENAME,
@@ -49,6 +54,7 @@ static volatile bool s_connected;
 static uint32_t s_announced;                // bit slot-1: discovery published for this pet
 static uint32_t s_access;                   // bit slot-1: with its access list
 static bool s_key_ready;                    // as last published
+static int s_push = PUSH_DONE;              // next step of the republish, PUSH_DONE when idle
 
 static void announce_pet(int slot);
 
@@ -83,16 +89,21 @@ static int64_t now_ms(void)
 
 // ---- MQTT publishing ----
 
-// The messages waiting to be sent are held in the heap, which is small: in a burst, such as
-// the discovery of every entity, each one waits for the previous ones to leave.
-#define OUTBOX_MAX 6144
+// The messages waiting for their acknowledgement are held in the heap, which is small: in a
+// burst, such as the discovery of every entity, each one waits for the previous ones to leave.
+// A republish is paced by the cursor below; this is what is left for the bursts it does not
+// cover, and the room it leaves has to hold one payload of every other publisher meanwhile.
+#define OUTBOX_MAX 3072
 
 static void publish_raw(const char *topic, const char *data, int qos, bool retain)
 {
     if (!s_mqtt || !s_connected) return;
-    for (int i = 0; i < 20 && esp_mqtt_client_get_outbox_size(s_mqtt) > OUTBOX_MAX; i++) {
+    // given up on rather than waited out if the link goes while waiting: the outbox of a dead
+    // session never drains, and this runs under the lock of the task
+    for (int i = 0; i < 40 && s_connected && esp_mqtt_client_get_outbox_size(s_mqtt) > OUTBOX_MAX; i++) {
         vTaskDelay(pdMS_TO_TICKS(25));
     }
+    if (!s_connected) return;
     esp_mqtt_client_enqueue(s_mqtt, topic, data, 0, qos, retain, true);
 }
 
@@ -303,13 +314,11 @@ static void push_curfew(void)
     }
 }
 
+// Asks for every state to go out again, a step per tick of the task (push_step). A discovery
+// already under way is left to run: it ends on the states anyway.
 static void push_all(void)
 {
-    push_curfew();
-    push_lock();
-    push_battery();
-    push_last_event();
-    for (int slot = 1; slot <= FLAP_MAX_PETS; slot++) push_pet(slot);
+    if (s_push > PUSH_STATES) s_push = PUSH_STATES;
 }
 
 // ---- Home Assistant MQTT discovery ----
@@ -488,7 +497,7 @@ static void forget_pet(int slot)
     }
 }
 
-static void publish_discovery(void)
+static void announce_fixed(void)
 {
     publish_sensor("sureflap_curfew", "curfew",
         entity("Curfew", "sureflap_catflap_curfew", "sensor.catflap_curfew", "mdi:lock-clock"));
@@ -502,7 +511,10 @@ static void publish_discovery(void)
     cJSON_AddStringToObject(batt, "state_class", "measurement");
     cJSON_AddStringToObject(batt, "unit_of_measurement", "V");
     publish_sensor("sureflap_battery", "battery", batt);
+}
 
+static void announce_windows(void)
+{
     // the four windows of the curfew of the hub, "HH:MM-HH:MM" or nothing for those but the first
     for (int n = 1; n <= FLAP_CURFEW_EXTRA + 1; n++) {
         char name[24], uid[40], eid[40], object_id[32], subtopic[32];
@@ -526,7 +538,10 @@ static void publish_discovery(void)
     snprintf(old, sizeof old, "%s/text/sureflap_curfew_windows/config", g_cfg.disc_prefix);
     publish_raw(old, "", 1, true);
     publish_sub("curfew/windows", "", true);
+}
 
+static void announce_buttons(void)
+{
     // buttons: the payload of a press is "PRESS"
     static const struct { const char *name, *id, *topic, *icon; } BUTTONS[] = {
         { "Set the time", "set_time", "time/set", "mdi:clock-check" },
@@ -543,18 +558,47 @@ static void publish_discovery(void)
         add_topic(button, "command_topic", BUTTONS[i].topic);
         publish_entity("button", object_id, button);
     }
+}
 
+static void announce_select(void)
+{
     cJSON *sel = entity("Lock mode", "sureflap_catflap_lock_select", "select.catflap_lock_mode", "mdi:door-closed-lock");
     add_topic(sel, "state_topic", "lock_mode/state");
     add_topic(sel, "command_topic", "lock_mode/set");
     cJSON *opts = cJSON_AddArrayToObject(sel, "options");
     for (int i = 0; i < FLAP_LOCK_COUNT; i++) cJSON_AddItemToArray(opts, cJSON_CreateString(flap_lock_name(i)));
     publish_entity("select", "sureflap_lock_mode", sel);
+}
 
-    for (int slot = 1; slot <= FLAP_MAX_PETS; slot++) {
-        if (flap_pet_known(&s_flap, slot)) announce_pet(slot);
-        else forget_pet(slot);
+// One step of the republish under way; returns the step that follows it. All of it at once --
+// every entity announced, then every state -- is the burst that used to leave the heap with a
+// few KB: each message waits in the outbox until the broker acknowledges it. The task walks the
+// steps a few per tick and only while the outbox has room, releasing its lock between ticks, so
+// a republish no longer holds up the pages or a command either.
+static int push_step(int step)
+{
+    switch (step) {
+    case 0: announce_fixed(); break;
+    case 1: announce_windows(); break;
+    case 2: announce_buttons(); break;
+    case 3: announce_select(); break;
+    case PUSH_STATES:
+        push_curfew();
+        push_lock();
+        push_battery();
+        push_last_event();
+        break;
+    default:
+        if (step < PUSH_STATES) {
+            int slot = step - PUSH_PETS + 1;
+            if (flap_pet_known(&s_flap, slot)) announce_pet(slot);
+            else forget_pet(slot);
+        } else {
+            push_pet(step - PUSH_STATES);
+        }
+        break;
     }
+    return step + 1;
 }
 
 // ---- protocol module callbacks (called with s_lock held) ----
@@ -1082,8 +1126,7 @@ static void bridge_task(void *arg)
                 flap_command_progress(&s_flap, m.type == MSG_TX_ACK);
                 break;
             case MSG_REPUBLISH:
-                publish_discovery();
-                push_all();
+                s_push = 0;    // the entities first, then the states
                 break;
             case MSG_CONNECTED:
                 flap_connected(&s_flap, now_ms());
@@ -1225,6 +1268,12 @@ static void bridge_task(void *arg)
             last_push = us;
             had_time = time_ok;
             push_all();
+        }
+        // a few steps of the republish per tick, as the outbox empties
+        for (int i = 0; i < 4 && s_push < PUSH_DONE; i++) {
+            if (!s_connected) { s_push = PUSH_DONE; break; }    // the next connection starts it over
+            if (esp_mqtt_client_get_outbox_size(s_mqtt) > OUTBOX_MAX) break;
+            s_push = push_step(s_push);
         }
         save_settings();
         save_state();

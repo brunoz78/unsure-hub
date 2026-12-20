@@ -78,8 +78,9 @@ bool hub_capture_armed(void);
 int hub_capture(capture_frame_t *out, int max, bool *armed);
 
 // Every frame heard while listening, raw and unfiltered, oldest of the last RAWDUMP_FRAMES
-// first (rawdump.h) -- for the status page's raw dump below the log. Returns how many were
-// copied into out (at most max).
-int hub_rawdump(rawdump_frame_t *out, int max);
+// first (rawdump.h) -- for the status page's raw dump below the log. Read a slice at a time,
+// from the from'th oldest: a copy of the whole ring is 15 KB this heap cannot spare. Returns
+// how many were copied into out (at most max), 0 past the end.
+int hub_rawdump(rawdump_frame_t *out, int from, int max);
 // Empties the raw dump.
 void hub_rawdump_clear(void);

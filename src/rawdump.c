@@ -42,10 +42,13 @@ void rawdump_add(rawdump_t *d, const char *tag, char role, const uint8_t *bytes,
     if (d->count < RAWDUMP_FRAMES) d->count++;
 }
 
-int rawdump_copy(const rawdump_t *d, rawdump_frame_t *out, int max)
+int rawdump_copy(const rawdump_t *d, rawdump_frame_t *out, int from, int max)
 {
-    int n = d->count < max ? d->count : max;
-    int start = d->count < RAWDUMP_FRAMES ? 0 : d->next;
+    if (from < 0) from = 0;
+    int left = d->count - from;
+    int n = left < max ? left : max;
+    if (n <= 0) return 0;
+    int start = (d->count < RAWDUMP_FRAMES ? 0 : d->next) + from;
     for (int i = 0; i < n; i++) out[i] = d->frames[(start + i) % RAWDUMP_FRAMES];
     return n;
 }

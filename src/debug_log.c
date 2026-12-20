@@ -63,14 +63,20 @@ void debug_log_clear(void)
     taskEXIT_CRITICAL(&s_mux);
 }
 
-int debug_log_copy(debug_line_t *out, uint32_t *first)
+void debug_log_snapshot(debug_log_view_t *view)
 {
     taskENTER_CRITICAL(&s_mux);
-    int count = s_count;
-    *first = s_total - (uint32_t)count;
-    for (int i = 0; i < count; i++) {
-        out[i] = s_lines[(s_next + DEBUG_LOG_LINES - count + i) % DEBUG_LOG_LINES];
-    }
+    view->count = s_count;
+    view->first = s_total - (uint32_t)s_count;
+    view->start = (s_next + DEBUG_LOG_LINES - s_count) % DEBUG_LOG_LINES;
     taskEXIT_CRITICAL(&s_mux);
-    return count;
+}
+
+bool debug_log_read(const debug_log_view_t *view, int i, debug_line_t *out)
+{
+    if (i < 0 || i >= view->count) return false;
+    taskENTER_CRITICAL(&s_mux);
+    *out = s_lines[(view->start + i) % DEBUG_LOG_LINES];
+    taskEXIT_CRITICAL(&s_mux);
+    return true;
 }

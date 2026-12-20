@@ -511,76 +511,97 @@ static esp_err_t status_get(httpd_req_t *r)
 
 // ---- debug log of the status page ----
 
+// Copies src into dst (cap bytes, always terminated) with what JSON forbids escaped.
+static void json_escape(char *dst, size_t cap, const char *src)
+{
+    size_t o = 0;
+    for (; *src && o + 7 < cap; src++) {
+        unsigned char c = (unsigned char)*src;
+        if (c == '"' || c == '\\') { dst[o++] = '\\'; dst[o++] = (char)c; }
+        else if (c < 0x20) o += (size_t)snprintf(dst + o, cap - o, "\\u%04x", c);
+        else dst[o++] = (char)c;
+    }
+    dst[o] = '\0';
+}
+
+// Streamed a line at a time (debug_log_snapshot), like the raw dump above: copying the whole
+// ring took 8.6 KB of a heap that has none to spare on every poll of the page.
 static esp_err_t log_get(httpd_req_t *r)
 {
-    debug_line_t *lines = malloc(DEBUG_LOG_LINES * sizeof *lines);
-    if (!lines) return httpd_resp_send_500(r);
-    uint32_t first;
-    int count = debug_log_copy(lines, &first);
+    debug_log_view_t view;
+    debug_log_snapshot(&view);
     hub_radio_t radio;
     hub_get_radio(&radio);
-
-    cJSON *o = cJSON_CreateObject();
     // the page keeps the lines it has received: these tell them apart
     static uint32_t boot;
     while (!boot) boot = esp_random();
-    cJSON_AddNumberToObject(o, "boot", boot);
-    cJSON_AddNumberToObject(o, "first", first);
-    cJSON *ro = cJSON_AddObjectToObject(o, "radio");
-    cJSON_AddBoolToObject(ro, "started", radio.started);
-    cJSON_AddNumberToObject(ro, "channel", radio.channel);
-    cJSON_AddNumberToObject(ro, "frames", radio.frames);
-    cJSON_AddNumberToObject(ro, "dropped", radio.dropped);
-    cJSON_AddNumberToObject(ro, "last_rssi", radio.last_rssi);
-    cJSON_AddNumberToObject(ro, "tx_done", radio.tx_done);
-    cJSON_AddNumberToObject(ro, "tx_failed", radio.tx_failed);
-    cJSON_AddNumberToObject(ro, "tx_acked", radio.tx_acked);
-    cJSON_AddNumberToObject(ro, "last_tx_us", radio.last_tx_us);
 
-    cJSON *array = cJSON_AddArrayToObject(o, "lines");
-    for (int i = 0; i < count; i++) {
+    char head[320];
+    int n = snprintf(head, sizeof head,
+                     "{\"boot\":%u,\"first\":%u,\"radio\":{\"started\":%s,\"channel\":%u,\"frames\":%u,"
+                     "\"dropped\":%u,\"last_rssi\":%d,\"tx_done\":%u,\"tx_failed\":%u,\"tx_acked\":%u,"
+                     "\"last_tx_us\":%d},\"lines\":[",
+                     (unsigned)boot, (unsigned)view.first, radio.started ? "true" : "false",
+                     (unsigned)radio.channel, (unsigned)radio.frames, (unsigned)radio.dropped,
+                     (int)radio.last_rssi, (unsigned)radio.tx_done, (unsigned)radio.tx_failed,
+                     (unsigned)radio.tx_acked, (int)radio.last_tx_us);
+    httpd_resp_set_type(r, "application/json; charset=utf-8");
+    httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+    httpd_resp_send_chunk(r, head, n);
+
+    debug_line_t line;
+    char text[2 * DEBUG_LOG_TEXT], entry[2 * DEBUG_LOG_TEXT + 64];
+    for (int i = 0; debug_log_read(&view, i, &line); i++) {
         struct tm tm;
-        localtime_r(&lines[i].time, &tm);
+        localtime_r(&line.time, &tm);
         char at[9] = "";    // empty until SNTP has set the clock
         if (tm.tm_year + 1900 >= 2024) strftime(at, sizeof at, "%H:%M:%S", &tm);
-        cJSON *line = cJSON_CreateObject();
-        add_opt_string(line, "time", at);
-        cJSON_AddNumberToObject(line, "count", lines[i].count);
-        cJSON_AddStringToObject(line, "text", lines[i].text);
-        cJSON_AddItemToArray(array, line);
+        json_escape(text, sizeof text, line.text);
+        n = snprintf(entry, sizeof entry, "%s{\"time\":%s%s%s,\"count\":%u,\"text\":\"%s\"}",
+                     i ? "," : "", at[0] ? "\"" : "", at[0] ? at : "null", at[0] ? "\"" : "",
+                     (unsigned)line.count, text);
+        httpd_resp_send_chunk(r, entry, n);
     }
-    free(lines);
-    return send_json(r, o);
+    httpd_resp_send_chunk(r, "]}", HTTPD_RESP_USE_STRLEN);
+    return httpd_resp_send_chunk(r, NULL, 0);
 }
 
 // ---- raw dump of the status page: every frame heard while listening, unfiltered ----
 
+#define DUMP_SLICE  4                       // frames held at once, see rawdump_get
+#define DUMP_ENTRY  384                     // longest JSON of one, hex included
+
+// Written straight out, a few frames at a time: a copy of the whole ring is 15 KB, and the JSON
+// tree of it as much again, which this heap cannot spare -- it leaves lwIP without the buffers
+// MQTT sends through, and every other allocation of the page failing with it. A frame arriving
+// mid-read shifts the ring, so a dump read while one does may repeat or skip one frame.
 static esp_err_t rawdump_get(httpd_req_t *r)
 {
-    // Static, not malloc'd: on this heap (free() is routinely low, see /api/status) a one-shot
-    // ~16 KB request is the kind of allocation that fails to fragmentation even with headroom
-    // left overall, and httpd serves one request at a time so a single shared buffer is safe.
-    static rawdump_frame_t frames[RAWDUMP_FRAMES];
-    int n = hub_rawdump(frames, RAWDUMP_FRAMES);
+    httpd_resp_set_type(r, "application/json; charset=utf-8");
+    httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+    httpd_resp_send_chunk(r, "{\"frames\":[", HTTPD_RESP_USE_STRLEN);
 
-    cJSON *o = cJSON_CreateObject();
-    cJSON *array = cJSON_AddArrayToObject(o, "frames");
-    for (int i = 0; i < n; i++) {
-        struct tm tm;
-        time_t at = (time_t)frames[i].at;
-        localtime_r(&at, &tm);
-        char text[9] = "";    // empty until SNTP has set the clock
-        if (tm.tm_year + 1900 >= 2024) strftime(text, sizeof text, "%H:%M:%S", &tm);
-        cJSON *entry = cJSON_CreateObject();
-        add_opt_string(entry, "time", text);
-        char role[2] = { frames[i].role, 0 };
-        cJSON_AddStringToObject(entry, "role", role);
-        cJSON_AddStringToObject(entry, "tag", frames[i].tag);
-        add_frame_hex(entry, "hex", frames[i].bytes, frames[i].len);
-        cJSON_AddNumberToObject(entry, "len", (double)frames[i].len);
-        cJSON_AddItemToArray(array, entry);
+    rawdump_frame_t slice[DUMP_SLICE];
+    char out[DUMP_SLICE * DUMP_ENTRY];
+    char hex[2 * RAWDUMP_FRAME_MAX + 1];
+    for (int from = 0, n; (n = hub_rawdump(slice, from, DUMP_SLICE)) > 0; from += n) {
+        int off = 0;
+        for (int i = 0; i < n; i++) {
+            struct tm tm;
+            time_t at = (time_t)slice[i].at;
+            localtime_r(&at, &tm);
+            char text[9] = "";    // empty until SNTP has set the clock
+            if (tm.tm_year + 1900 >= 2024) strftime(text, sizeof text, "%H:%M:%S", &tm);
+            rec_to_hex(slice[i].bytes, slice[i].len, hex);
+            off += snprintf(out + off, sizeof out - (size_t)off,
+                            "%s{\"time\":%s%s%s,\"role\":\"%c\",\"tag\":\"%s\",\"hex\":\"%s\",\"len\":%u}",
+                            from + i ? "," : "", text[0] ? "\"" : "", text[0] ? text : "null",
+                            text[0] ? "\"" : "", slice[i].role, slice[i].tag, hex, (unsigned)slice[i].len);
+        }
+        httpd_resp_send_chunk(r, out, off);
     }
-    return send_json(r, o);
+    httpd_resp_send_chunk(r, "]}", HTTPD_RESP_USE_STRLEN);
+    return httpd_resp_send_chunk(r, NULL, 0);
 }
 
 // Empties the dump.

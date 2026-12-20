@@ -246,10 +246,10 @@ int hub_capture(capture_frame_t *out, int max, bool *armed)
     return n;
 }
 
-int hub_rawdump(rawdump_frame_t *out, int max)
+int hub_rawdump(rawdump_frame_t *out, int from, int max)
 {
     taskENTER_CRITICAL(&heard_mux);
-    int n = rawdump_copy(&rawdump, out, max);
+    int n = rawdump_copy(&rawdump, out, from, max);
     taskEXIT_CRITICAL(&heard_mux);
     return n;
 }
