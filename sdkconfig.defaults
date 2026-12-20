@@ -22,3 +22,5 @@ CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0=n
 CONFIG_LWIP_MAX_SOCKETS=16
 # Desktop browsers send more than the default 512 bytes of request headers
 CONFIG_HTTPD_MAX_REQ_HDR_LEN=2048
+# log_stacks (main.c) calls uxTaskGetSystemState, which needs this to link
+CONFIG_FREERTOS_USE_TRACE_FACILITY=y
