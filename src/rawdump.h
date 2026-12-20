@@ -32,10 +32,11 @@ typedef struct {
     rawdump_frame_t frames[RAWDUMP_FRAMES];
 } rawdump_t;
 
-// Whether tag (without its trailing space, as kept in rawdump_frame_t) is one of the
-// comma-separated tags of routine_csv, spaces around a tag ignored.
-int rawdump_is_routine(const char *tag, const char *routine_csv);
-// Keeps a frame, oldest dropped first once full. routine_csv: see rawdump_is_routine.
+// Whether tag is one of the comma-separated tags of routine_csv, spaces around a tag ignored,
+// as is a trailing space on tag itself (log tags carry one, see hub_log_str). Used for the log's
+// own ring too, which filters the same way.
+int tag_is_routine(const char *tag, const char *routine_csv);
+// Keeps a frame, oldest dropped first once full. routine_csv: see tag_is_routine.
 void rawdump_add(rawdump_t *d, const char *tag, char role, const uint8_t *bytes, size_t len,
                   int64_t at, const char *routine_csv);
 // Copies up to max frames into out, oldest first, starting at the from'th oldest. Returns how many.

@@ -307,10 +307,19 @@ table.pets td {
 #curfew-table input,
 #pets select,
 #pets input,
+#rawdump-routine,
+#log-routine,
 .passage select {
     padding: 6px;
     border: 1px solid var(--line);
     border-radius: 9px
+}
+
+#rawdump-routine,
+#log-routine {
+    width: 22em;
+    max-width: 100%;
+    margin: 0 4px
 }
 
 .btn-small {

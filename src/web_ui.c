@@ -536,12 +536,14 @@ static esp_err_t log_get(httpd_req_t *r)
     static uint32_t boot;
     while (!boot) boot = esp_random();
 
-    char head[320];
+    char routine[2 * sizeof g_cfg.log_routine], head[2 * sizeof g_cfg.log_routine + 320];
+    json_escape(routine, sizeof routine, g_cfg.log_routine);
     int n = snprintf(head, sizeof head,
-                     "{\"boot\":%u,\"first\":%u,\"radio\":{\"started\":%s,\"channel\":%u,\"frames\":%u,"
+                     "{\"boot\":%u,\"first\":%u,\"routine\":\"%s\","
+                     "\"radio\":{\"started\":%s,\"channel\":%u,\"frames\":%u,"
                      "\"dropped\":%u,\"last_rssi\":%d,\"tx_done\":%u,\"tx_failed\":%u,\"tx_acked\":%u,"
                      "\"last_tx_us\":%d},\"lines\":[",
-                     (unsigned)boot, (unsigned)view.first, radio.started ? "true" : "false",
+                     (unsigned)boot, (unsigned)view.first, routine, radio.started ? "true" : "false",
                      (unsigned)radio.channel, (unsigned)radio.frames, (unsigned)radio.dropped,
                      (int)radio.last_rssi, (unsigned)radio.tx_done, (unsigned)radio.tx_failed,
                      (unsigned)radio.tx_acked, (int)radio.last_tx_us);
@@ -579,7 +581,10 @@ static esp_err_t rawdump_get(httpd_req_t *r)
 {
     httpd_resp_set_type(r, "application/json; charset=utf-8");
     httpd_resp_set_hdr(r, "Cache-Control", "no-store");
-    httpd_resp_send_chunk(r, "{\"frames\":[", HTTPD_RESP_USE_STRLEN);
+    char routine[2 * sizeof g_cfg.rawdump_routine], head[2 * sizeof g_cfg.rawdump_routine + 32];
+    json_escape(routine, sizeof routine, g_cfg.rawdump_routine);
+    int n = snprintf(head, sizeof head, "{\"routine\":\"%s\",\"frames\":[", routine);
+    httpd_resp_send_chunk(r, head, n);
 
     rawdump_frame_t slice[DUMP_SLICE];
     char out[DUMP_SLICE * DUMP_ENTRY];
@@ -656,7 +661,6 @@ static esp_err_t config_get(httpd_req_t *r)
         { "TOGGLE_CHECKED", c->toggle_on_in ? "checked" : "" },
         { "TZ", c->tz },
         { "NTP", c->ntp },
-        { "RDRT", c->rawdump_routine },
         { "OTA_HINT", secret_hint(c->ota_pass[0]) },
         { "BACK_HIDDEN", s_ap_mode ? "hidden" : "" },
     };
@@ -765,7 +769,6 @@ static const char *parse_config(const char *body, hub_cfg_t *n)
     n->toggle_on_in = form_get(body, "toggle", toggle, sizeof toggle, &too_long);
     GET("tz", tz);
     GET("ntp", ntp);
-    GET("rdrt", rawdump_routine);
     GET_SECRET("ota", ota_pass);
 #undef GET
 #undef GET_SECRET
@@ -1082,6 +1085,41 @@ static esp_err_t command_post(httpd_req_t *r)
 
 // Form fields: action = "on" or "off" (listening); filter = an address, or "all" to show every hub in
 // the log; use = an address to take as that of this hub, or "default" for the one of the chip.
+// Sets the tags the log of the page never keeps; the serial console keeps every line either way.
+static esp_err_t log_filter_post(httpd_req_t *r)
+{
+    if (!authorized(r) || !same_origin(r)) return ESP_OK;
+    char body[768], value[sizeof g_cfg.log_routine] = "";
+    bool too_long = false;
+    if (!read_form(r, body, sizeof body))
+        return message(r, "400 Bad Request", "Invalid request", "Unexpected form.", 0);
+    if (!form_get(body, "routine", value, sizeof value, &too_long) || too_long)
+        return message(r, "400 Bad Request", "Invalid request", "The list of tags is too long.", 0);
+    strlcpy(g_cfg.log_routine, value, sizeof g_cfg.log_routine);
+    cfg_sanitize(&g_cfg);
+    cfg_save();
+    httpd_resp_set_status(r, "204 No Content");
+    return httpd_resp_send(r, NULL, 0);
+}
+
+// Sets the tags the dump never keeps, as tag_is_routine reads them. An empty list puts the
+// default one back, so what is kept stays the same across a restart (cfg_sanitize).
+static esp_err_t rawdump_filter_post(httpd_req_t *r)
+{
+    if (!authorized(r) || !same_origin(r)) return ESP_OK;
+    char body[768], value[sizeof g_cfg.rawdump_routine] = "";
+    bool too_long = false;
+    if (!read_form(r, body, sizeof body))
+        return message(r, "400 Bad Request", "Invalid request", "Unexpected form.", 0);
+    if (!form_get(body, "routine", value, sizeof value, &too_long) || too_long)
+        return message(r, "400 Bad Request", "Invalid request", "The list of tags is too long.", 0);
+    strlcpy(g_cfg.rawdump_routine, value, sizeof g_cfg.rawdump_routine);
+    cfg_sanitize(&g_cfg);
+    cfg_save();
+    httpd_resp_set_status(r, "204 No Content");
+    return httpd_resp_send(r, NULL, 0);
+}
+
 static esp_err_t listen_post(httpd_req_t *r)
 {
     if (!authorized(r) || !same_origin(r)) return ESP_OK;
@@ -1123,7 +1161,9 @@ static void start_server(void)
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 8192;
     cfg.lru_purge_enable = true;
-    cfg.max_uri_handlers = 16;    // the handlers beyond that number are not registered
+    // Silently dropped past this number, the last registered first: keep room above what
+    // start_server registers (5 common + 13 of a station), or a route answers 404.
+    cfg.max_uri_handlers = 24;
     // leave sockets (CONFIG_LWIP_MAX_SOCKETS) for the captive DNS and OTA
     if (s_ap_mode) cfg.max_open_sockets = 4;
     httpd_handle_t server = NULL;
@@ -1148,7 +1188,9 @@ static void start_server(void)
         { .uri = "/location",   .method = HTTP_POST, .handler = location_post },
         { .uri = "/listen",     .method = HTTP_POST, .handler = listen_post },
         { .uri = "/log/clear",  .method = HTTP_POST, .handler = log_clear_post },
+        { .uri = "/log/filter", .method = HTTP_POST, .handler = log_filter_post },
         { .uri = "/rawdump/clear", .method = HTTP_POST, .handler = rawdump_clear_post },
+        { .uri = "/rawdump/filter", .method = HTTP_POST, .handler = rawdump_filter_post },
         { .uri = "/command",    .method = HTTP_POST, .handler = command_post },
     };
     for (size_t i = 0; i < sizeof common / sizeof common[0]; i++) httpd_register_uri_handler(server, &common[i]);

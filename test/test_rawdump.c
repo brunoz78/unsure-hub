@@ -29,10 +29,10 @@ static void test_a_frame_is_kept(void)
 // The routine check-in cycle is never kept, unlike a rarer frame.
 static void test_routine_tags_are_not_kept(void)
 {
-    CHECK(rawdump_is_routine("online", ROUTINE));
-    CHECK(rawdump_is_routine("mac-ack", ROUTINE));
-    CHECK(rawdump_is_routine("txsleep", ROUTINE));
-    CHECK(!rawdump_is_routine("txcmd", ROUTINE));
+    CHECK(tag_is_routine("online", ROUTINE));
+    CHECK(tag_is_routine("mac-ack", ROUTINE));
+    CHECK(tag_is_routine("txsleep", ROUTINE));
+    CHECK(!tag_is_routine("txcmd", ROUTINE));
 
     rawdump_t d = { 0 };
     rawdump_add(&d, "online ", 'H', FRAME, sizeof FRAME, 1, ROUTINE);
@@ -47,11 +47,11 @@ static void test_routine_tags_are_not_kept(void)
 // spaces around a tag are ignored, and an empty list filters nothing.
 static void test_routine_list_is_configurable(void)
 {
-    CHECK(rawdump_is_routine("online", "online"));
-    CHECK(!rawdump_is_routine("online", "mac-ack,txsleep"));
-    CHECK(rawdump_is_routine("txcmd", "online, txcmd , mac-ack"));    // spaces around a tag
-    CHECK(!rawdump_is_routine("online", ""));
-    CHECK(!rawdump_is_routine("online", NULL));
+    CHECK(tag_is_routine("online", "online"));
+    CHECK(!tag_is_routine("online", "mac-ack,txsleep"));
+    CHECK(tag_is_routine("txcmd", "online, txcmd , mac-ack"));    // spaces around a tag
+    CHECK(!tag_is_routine("online", ""));
+    CHECK(!tag_is_routine("online", NULL));
 
     rawdump_t d = { 0 };
     rawdump_add(&d, "online ", 'H', FRAME, sizeof FRAME, 1, "");
@@ -101,6 +101,15 @@ static void test_empty_or_too_short_frame_is_not_kept(void)
 }
 
 // The page reads the ring a slice at a time, from the from'th oldest (hub_rawdump).
+// Log tags carry a trailing space (hub_log_str passes them as they are).
+static void test_trailing_space_on_the_tag_is_ignored(void)
+{
+    CHECK(tag_is_routine("online ", "online,mac-ack") == 1);
+    CHECK(tag_is_routine("online", "online,mac-ack") == 1);
+    CHECK(tag_is_routine("onlin ", "online,mac-ack") == 0);
+    CHECK(tag_is_routine("txcmd-ack ", "online,ack") == 0);
+}
+
 static void test_slices_cover_the_ring_once(void)
 {
     rawdump_t d = { 0 };
@@ -135,6 +144,7 @@ int main(void)
     test_oldest_dropped_once_full();
     test_repeated_non_routine_tag_is_not_collapsed();
     test_empty_or_too_short_frame_is_not_kept();
+    test_trailing_space_on_the_tag_is_ignored();
     test_slices_cover_the_ring_once();
     test_clear_empties_the_ring();
     printf("ok\n");

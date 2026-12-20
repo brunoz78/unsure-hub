@@ -3,10 +3,11 @@
 #include <string.h>
 #include <stdio.h>
 
-int rawdump_is_routine(const char *tag, const char *routine_csv)
+int tag_is_routine(const char *tag, const char *routine_csv)
 {
     if (!tag || !routine_csv) return 0;
     size_t tag_len = strlen(tag);
+    while (tag_len && tag[tag_len - 1] == ' ') tag_len--;
     const char *p = routine_csv;
     while (*p) {
         const char *comma = strchr(p, ',');
@@ -28,7 +29,7 @@ void rawdump_add(rawdump_t *d, const char *tag, char role, const uint8_t *bytes,
     snprintf(name, sizeof name, "%s", tag ? tag : "");
     size_t nl = strlen(name);
     if (nl && name[nl - 1] == ' ') name[nl - 1] = '\0';
-    if (rawdump_is_routine(name, routine_csv)) return;
+    if (tag_is_routine(name, routine_csv)) return;
     if (len > RAWDUMP_FRAME_MAX) len = RAWDUMP_FRAME_MAX;
 
     rawdump_frame_t *f = &d->frames[d->next];

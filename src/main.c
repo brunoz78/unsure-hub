@@ -424,8 +424,8 @@ static void capture_note(const char *tag, const uint8_t *b, size_t n)
 
 void hub_log_str(const char *ev, const char *t)
 {
-    esp_rom_printf("%s%s\n", ev, t);
-    debug_log_add(ev, t);
+    esp_rom_printf("%s%s\n", ev, t);    // the serial console keeps every line
+    if (!tag_is_routine(ev, g_cfg.log_routine)) debug_log_add(ev, t);
 }
 
 // A frame from another session means the flap re-paired: the current key is obsolete.

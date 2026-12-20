@@ -512,6 +512,8 @@ function showLog() {
 
 // Only fetched while actually shown (both the Debug panel and the Log section itself open):
 // folding either one stops the traffic.
+const logRoutineField = document.getElementById('log-routine');
+
 async function refreshLog() {
     if (!debug.open || !logSection.open) return;
     const asked = clearings;
@@ -524,9 +526,27 @@ async function refreshLog() {
         setText('radio', `${radioText(log.radio)} - updated ${new Date().toLocaleTimeString()}`);
         keepLines(log);
         showLog();
+        // not while it is being typed in: the log is polled every few seconds
+        if (document.activeElement !== logRoutineField) logRoutineField.value = log.routine ?? '';
     } catch (e) {
         setText('radio', 'Hub unreachable');
     }
+}
+
+// The tags the log never keeps. Read back right after, since the hub puts the default list
+// back for an empty field.
+async function filterLog() {
+    try {
+        const response = await fetch('/log/filter', {method: 'POST',
+            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+            body: 'routine=' + encodeURIComponent(logRoutineField.value)});
+        if (!response.ok) throw new Error(response.status);
+    } catch (e) {
+        alert('The tags could not be saved.');
+        return;
+    }
+    logRoutineField.blur();    // else the read-back leaves what was typed in
+    refreshLog();
 }
 
 // A frame built under heap pressure on the hub can come back with a field missing (seen: "tag"
@@ -549,6 +569,8 @@ let lastRawdump = [];
 
 // Only fetched while actually shown (both the Debug panel and the Raw dump section itself open):
 // folding either one stops the traffic.
+const routineField = document.getElementById('rawdump-routine');
+
 async function refreshRawdump() {
     if (!debug.open || !rawdumpSection.open) return;
     try {
@@ -557,9 +579,27 @@ async function refreshRawdump() {
         const dump = await response.json();
         lastRawdump = dump.frames.slice().reverse();
         setText('rawdump', lastRawdump.map(rawdumpLine).join('\n') || 'Nothing yet');
+        // not while it is being typed in: the dump is polled every few seconds
+        if (document.activeElement !== routineField) routineField.value = dump.routine ?? '';
     } catch (e) {
         setText('rawdump', 'Hub unreachable');
     }
+}
+
+// The tags the dump never keeps. Read back right after, since the hub puts the default list
+// back for an empty field.
+async function filterRawdump() {
+    try {
+        const response = await fetch('/rawdump/filter', {method: 'POST',
+            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+            body: 'routine=' + encodeURIComponent(routineField.value)});
+        if (!response.ok) throw new Error(response.status);
+    } catch (e) {
+        alert('The tags could not be saved.');
+        return;
+    }
+    routineField.blur();    // else the read-back leaves what was typed in
+    refreshRawdump();
 }
 
 // Empties the ring of the hub, then what is shown: unlike the log, nothing else is kept here.
@@ -601,6 +641,10 @@ rawdumpSection.addEventListener('toggle', refreshRawdump);
 document.getElementById('save-log').addEventListener('click', saveLog);
 document.getElementById('save-rawdump').addEventListener('click', saveRawdump);
 document.getElementById('clear-rawdump').addEventListener('click', clearRawdump);
+document.getElementById('filter-rawdump').addEventListener('click', filterRawdump);
+routineField.addEventListener('keydown', event => {
+    if (event.key === 'Enter') filterRawdump();
+});
 document.getElementById('pets').addEventListener('submit', event => {
     const name = event.target.elements.namedItem('name');
     if (name && !name.value.trim()
@@ -628,6 +672,10 @@ document.getElementById('lock-controls').addEventListener('submit', event => {
     }
 });
 document.getElementById('clear-log').addEventListener('click', clearLog);
+document.getElementById('filter-log').addEventListener('click', filterLog);
+logRoutineField.addEventListener('keydown', event => {
+    if (event.key === 'Enter') filterLog();
+});
 // Taking the address of a hub, or going back to the own one: that hub must stay unplugged
 document.addEventListener('submit', event => {
     if (event.target.elements.use && !confirm('The flap will answer to this address: is the other hub unplugged?')) {
