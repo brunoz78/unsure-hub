@@ -505,6 +505,7 @@ const debug = document.getElementById('debug');
 const logSection = document.getElementById('log-section');
 const rawdumpSection = document.getElementById('rawdump-section');
 let clearings = 0;    // a log requested before the latest clearing is out of date
+let dumpClearings = 0;    // the same for the dump, whose request takes a while: it is streamed
 
 function showLog() {
     setText('log', keptLines().reverse().join('\n') || 'Nothing yet');
@@ -573,10 +574,12 @@ const routineField = document.getElementById('rawdump-routine');
 
 async function refreshRawdump() {
     if (!debug.open || !rawdumpSection.open) return;
+    const asked = dumpClearings;
     try {
         const response = await fetch('/api/rawdump', {cache: 'no-store'});
         if (!response.ok) throw new Error(response.status);
         const dump = await response.json();
+        if (asked !== dumpClearings) return;    // cleared while this one was on its way
         lastRawdump = dump.frames.slice().reverse();
         setText('rawdump', lastRawdump.map(rawdumpLine).join('\n') || 'Nothing yet');
         // not while it is being typed in: the dump is polled every few seconds
@@ -612,6 +615,7 @@ async function clearRawdump() {
         alert('The raw dump could not be cleared.');
         return;
     }
+    dumpClearings++;
     lastRawdump = [];
     setText('rawdump', 'Nothing yet');
     refreshRawdump();
