@@ -3,20 +3,38 @@
 #include <string.h>
 #include <stdio.h>
 
+int rawdump_is_routine(const char *tag, const char *routine_csv)
+{
+    if (!tag || !routine_csv) return 0;
+    size_t tag_len = strlen(tag);
+    const char *p = routine_csv;
+    while (*p) {
+        const char *comma = strchr(p, ',');
+        const char *end = comma ? comma : p + strlen(p);
+        while (p < end && *p == ' ') p++;
+        while (end > p && end[-1] == ' ') end--;
+        if ((size_t)(end - p) == tag_len && !strncmp(p, tag, tag_len)) return 1;
+        p = comma ? comma + 1 : end;
+    }
+    return 0;
+}
+
 void rawdump_add(rawdump_t *d, const char *tag, char role, const uint8_t *bytes, size_t len,
-                  int64_t at)
+                  int64_t at, const char *routine_csv)
 {
     if (!bytes || !len) return;
-    rawdump_frame_t *f = &d->frames[d->next];
-    memset(f, 0, sizeof *f);
     // tags carry a trailing space, meant for the log; the stored tag does not
     char name[12];
     snprintf(name, sizeof name, "%s", tag ? tag : "");
     size_t nl = strlen(name);
     if (nl && name[nl - 1] == ' ') name[nl - 1] = '\0';
+    if (rawdump_is_routine(name, routine_csv)) return;
+    if (len > RAWDUMP_FRAME_MAX) len = RAWDUMP_FRAME_MAX;
+
+    rawdump_frame_t *f = &d->frames[d->next];
+    memset(f, 0, sizeof *f);
     snprintf(f->tag, sizeof f->tag, "%s", name);
     f->role = role;
-    if (len > RAWDUMP_FRAME_MAX) len = RAWDUMP_FRAME_MAX;
     memcpy(f->bytes, bytes, len);
     f->len = (uint8_t)len;
     f->at = at;

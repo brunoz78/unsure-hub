@@ -557,8 +557,10 @@ static esp_err_t log_get(httpd_req_t *r)
 
 static esp_err_t rawdump_get(httpd_req_t *r)
 {
-    rawdump_frame_t *frames = malloc(RAWDUMP_FRAMES * sizeof *frames);
-    if (!frames) return httpd_resp_send_500(r);
+    // Static, not malloc'd: on this heap (free() is routinely low, see /api/status) a one-shot
+    // ~16 KB request is the kind of allocation that fails to fragmentation even with headroom
+    // left overall, and httpd serves one request at a time so a single shared buffer is safe.
+    static rawdump_frame_t frames[RAWDUMP_FRAMES];
     int n = hub_rawdump(frames, RAWDUMP_FRAMES);
 
     cJSON *o = cJSON_CreateObject();
@@ -578,7 +580,6 @@ static esp_err_t rawdump_get(httpd_req_t *r)
         cJSON_AddNumberToObject(entry, "len", (double)frames[i].len);
         cJSON_AddItemToArray(array, entry);
     }
-    free(frames);
     return send_json(r, o);
 }
 
@@ -634,6 +635,7 @@ static esp_err_t config_get(httpd_req_t *r)
         { "TOGGLE_CHECKED", c->toggle_on_in ? "checked" : "" },
         { "TZ", c->tz },
         { "NTP", c->ntp },
+        { "RDRT", c->rawdump_routine },
         { "OTA_HINT", secret_hint(c->ota_pass[0]) },
         { "BACK_HIDDEN", s_ap_mode ? "hidden" : "" },
     };
@@ -742,6 +744,7 @@ static const char *parse_config(const char *body, hub_cfg_t *n)
     n->toggle_on_in = form_get(body, "toggle", toggle, sizeof toggle, &too_long);
     GET("tz", tz);
     GET("ntp", ntp);
+    GET("rdrt", rawdump_routine);
     GET_SECRET("ota", ota_pass);
 #undef GET
 #undef GET_SECRET

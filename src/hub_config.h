@@ -35,6 +35,7 @@ typedef struct {
     char ota_pass[65];
     // Listening mode (status page): the flap talks to another hub, nothing is sent
     bool listen;
+    char rawdump_routine[64];  // tags never kept in the raw dump, comma-separated
 } hub_cfg_t;
 
 extern hub_cfg_t g_cfg;

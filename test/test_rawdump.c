@@ -10,11 +10,12 @@
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d: %s\n", __func__, __LINE__, #c); exit(1); } } while (0)
 
 static const uint8_t FRAME[4] = { 0x01, 0x02, 0x03, 0x04 };
+static const char *const ROUTINE = "online,mac-ack,txsleep";    // the configured default
 
 static void test_a_frame_is_kept(void)
 {
     rawdump_t d = { 0 };
-    rawdump_add(&d, "txcmd ", 'H', FRAME, sizeof FRAME, 100);
+    rawdump_add(&d, "txcmd ", 'H', FRAME, sizeof FRAME, 100, ROUTINE);
     CHECK(d.count == 1);
     rawdump_frame_t out[1];
     CHECK(rawdump_copy(&d, out, 1) == 1);
@@ -25,19 +26,45 @@ static void test_a_frame_is_kept(void)
     CHECK(out[0].at == 100);
 }
 
-// Every frame is kept, unlike capture.c: no tag is filtered out.
-static void test_nothing_is_filtered(void)
+// The routine check-in cycle is never kept, unlike a rarer frame.
+static void test_routine_tags_are_not_kept(void)
 {
+    CHECK(rawdump_is_routine("online", ROUTINE));
+    CHECK(rawdump_is_routine("mac-ack", ROUTINE));
+    CHECK(rawdump_is_routine("txsleep", ROUTINE));
+    CHECK(!rawdump_is_routine("txcmd", ROUTINE));
+
     rawdump_t d = { 0 };
-    rawdump_add(&d, "online ", 'H', FRAME, sizeof FRAME, 1);
-    rawdump_add(&d, "mac-ack ", 'F', FRAME, sizeof FRAME, 2);
-    CHECK(d.count == 2);
+    rawdump_add(&d, "online ", 'H', FRAME, sizeof FRAME, 1, ROUTINE);
+    rawdump_add(&d, "mac-ack ", 'F', FRAME, sizeof FRAME, 2, ROUTINE);
+    rawdump_add(&d, "txsleep ", 'H', FRAME, sizeof FRAME, 3, ROUTINE);
+    CHECK(d.count == 0);
+    rawdump_add(&d, "txcmd ", 'H', FRAME, sizeof FRAME, 4, ROUTINE);
+    CHECK(d.count == 1);
 }
+
+// The list is configured text, not a built-in set: a different list changes what is routine,
+// spaces around a tag are ignored, and an empty list filters nothing.
+static void test_routine_list_is_configurable(void)
+{
+    CHECK(rawdump_is_routine("online", "online"));
+    CHECK(!rawdump_is_routine("online", "mac-ack,txsleep"));
+    CHECK(rawdump_is_routine("txcmd", "online, txcmd , mac-ack"));    // spaces around a tag
+    CHECK(!rawdump_is_routine("online", ""));
+    CHECK(!rawdump_is_routine("online", NULL));
+
+    rawdump_t d = { 0 };
+    rawdump_add(&d, "online ", 'H', FRAME, sizeof FRAME, 1, "");
+    CHECK(d.count == 1);    // nothing is routine with an empty list
+}
+
+// alternates tags so consecutive frames never collapse into one slot
+static const char *alt_tag(int i) { return (i % 2) ? "txcmd " : "data "; }
 
 static void test_order_is_oldest_first(void)
 {
     rawdump_t d = { 0 };
-    for (int i = 0; i < 5; i++) rawdump_add(&d, "online ", 'H', FRAME, sizeof FRAME, i);
+    for (int i = 0; i < 5; i++) rawdump_add(&d, alt_tag(i), 'H', FRAME, sizeof FRAME, i, ROUTINE);
     rawdump_frame_t out[5];
     CHECK(rawdump_copy(&d, out, 5) == 5);
     for (int i = 0; i < 5; i++) CHECK(out[i].at == i);
@@ -46,7 +73,8 @@ static void test_order_is_oldest_first(void)
 static void test_oldest_dropped_once_full(void)
 {
     rawdump_t d = { 0 };
-    for (int i = 0; i < RAWDUMP_FRAMES + 3; i++) rawdump_add(&d, "online ", 'H', FRAME, sizeof FRAME, i);
+    for (int i = 0; i < RAWDUMP_FRAMES + 3; i++)
+        rawdump_add(&d, alt_tag(i), 'H', FRAME, sizeof FRAME, i, ROUTINE);
     CHECK(d.count == RAWDUMP_FRAMES);
     rawdump_frame_t out[RAWDUMP_FRAMES];
     CHECK(rawdump_copy(&d, out, RAWDUMP_FRAMES) == RAWDUMP_FRAMES);
@@ -55,18 +83,27 @@ static void test_oldest_dropped_once_full(void)
     CHECK(out[RAWDUMP_FRAMES - 1].at == RAWDUMP_FRAMES + 2);
 }
 
+// A non-routine tag repeated in a row still takes a new slot each time.
+static void test_repeated_non_routine_tag_is_not_collapsed(void)
+{
+    rawdump_t d = { 0 };
+    rawdump_add(&d, "resync ", 'H', FRAME, sizeof FRAME, 1, ROUTINE);
+    rawdump_add(&d, "resync ", 'H', FRAME, sizeof FRAME, 2, ROUTINE);
+    CHECK(d.count == 2);
+}
+
 static void test_empty_or_too_short_frame_is_not_kept(void)
 {
     rawdump_t d = { 0 };
-    rawdump_add(&d, "online ", 'H', FRAME, 0, 1);
-    rawdump_add(&d, "online ", 'H', NULL, sizeof FRAME, 2);
+    rawdump_add(&d, "txcmd ", 'H', FRAME, 0, 1, ROUTINE);
+    rawdump_add(&d, "txcmd ", 'H', NULL, sizeof FRAME, 2, ROUTINE);
     CHECK(d.count == 0);
 }
 
 static void test_clear_empties_the_ring(void)
 {
     rawdump_t d = { 0 };
-    rawdump_add(&d, "online ", 'H', FRAME, sizeof FRAME, 1);
+    rawdump_add(&d, "txcmd ", 'H', FRAME, sizeof FRAME, 1, ROUTINE);
     rawdump_clear(&d);
     CHECK(d.count == 0);
     rawdump_frame_t out[1];
@@ -76,9 +113,11 @@ static void test_clear_empties_the_ring(void)
 int main(void)
 {
     test_a_frame_is_kept();
-    test_nothing_is_filtered();
+    test_routine_tags_are_not_kept();
+    test_routine_list_is_configurable();
     test_order_is_oldest_first();
     test_oldest_dropped_once_full();
+    test_repeated_non_routine_tag_is_not_collapsed();
     test_empty_or_too_short_frame_is_not_kept();
     test_clear_empties_the_ring();
     printf("ok\n");

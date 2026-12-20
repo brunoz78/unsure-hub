@@ -744,7 +744,8 @@ static void listen_frame(const rxf_t *r)
     }
     capture_add(&capture, f.tag, f.payload, f.len, now_s);
     // as heard: nothing decrypts a payload in place here, so this is the untouched one
-    rawdump_add(&rawdump, f.tag, f.from == LISTEN_HUB ? 'H' : 'F', f.payload, f.len, now_s);
+    rawdump_add(&rawdump, f.tag, f.from == LISTEN_HUB ? 'H' : 'F', f.payload, f.len, now_s,
+                g_cfg.rawdump_routine);
     taskEXIT_CRITICAL(&heard_mux);
     if (new_session) bridge_on_session_open(f.payload, (int)f.len);
     // its commands teach how to send them: see record.h

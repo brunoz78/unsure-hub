@@ -7,6 +7,7 @@
 
 #define DEFAULT_TZ  "CET-1CEST,M3.5.0,M10.5.0/3"
 #define DEFAULT_NTP "pool.ntp.org"
+#define DEFAULT_RAWDUMP_ROUTINE "online,mac-ack,txsleep"
 
 hub_cfg_t g_cfg;
 
@@ -14,7 +15,8 @@ hub_cfg_t g_cfg;
 #define STR_FIELDS(X) \
     X("w5s", wifi5_ssid) X("w5p", wifi5_pass) X("cc", country) \
     X("mqh", mqtt_host) X("mqu", mqtt_user) X("mqw", mqtt_pass) X("mqpre", mqtt_prefix) X("mqdis", disc_prefix) \
-    X("pets", pets) X("chips", chips) X("cflk", cf_lock) X("cfun", cf_unlock) X("cfmo", cf_more) X("tz", tz) X("ntp", ntp) X("adm", ota_pass)
+    X("pets", pets) X("chips", chips) X("cflk", cf_lock) X("cfun", cf_unlock) X("cfmo", cf_more) X("tz", tz) X("ntp", ntp) X("adm", ota_pass) \
+    X("rdrt", rawdump_routine)
 
 void cfg_save(void)
 {
@@ -96,6 +98,7 @@ void cfg_sanitize(hub_cfg_t *c)
     if (!c->cf_unlock[0]) strcpy(c->cf_unlock, "06:00");
     if (!c->tz[0]) strlcpy(c->tz, DEFAULT_TZ, sizeof c->tz);
     if (!c->ntp[0]) strlcpy(c->ntp, DEFAULT_NTP, sizeof c->ntp);
+    if (!c->rawdump_routine[0]) strlcpy(c->rawdump_routine, DEFAULT_RAWDUMP_ROUTINE, sizeof c->rawdump_routine);
 }
 
 bool cfg_is_ready(void)
