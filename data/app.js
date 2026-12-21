@@ -2,6 +2,15 @@ function setText(id, value) {
     document.getElementById(id).textContent = value ?? '-';
 }
 
+// Fills a scrolling pane whose newest line is its last, and keeps that line in view -- unless the
+// reader has scrolled up, which is left alone.
+function setPane(id, value) {
+    const pane = document.getElementById(id);
+    const at_end = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 24;
+    setText(id, value);
+    if (at_end) pane.scrollTop = pane.scrollHeight;
+}
+
 function setConnection(ok, text) {
     document.getElementById('connection').className = 'badge ' + (ok ? 'on' : 'off');
     setText('connection-text', text);
@@ -508,7 +517,7 @@ let clearings = 0;    // a log requested before the latest clearing is out of da
 let dumpClearings = 0;    // the same for the dump, whose request takes a while: it is streamed
 
 function showLog() {
-    setText('log', keptLines().reverse().join('\n') || 'Nothing yet');
+    setPane('log', keptLines().join('\n') || 'Nothing yet');
 }
 
 // Only fetched while actually shown (both the Debug panel and the Log section itself open):
@@ -565,7 +574,7 @@ function saveRawdump() {
 }
 
 // The hub's own ring: unlike the log, nothing is kept across a fetch -- the last 100 is all
-// there ever is, newest first.
+// there ever is, oldest first, as the log and the saved file are.
 let lastRawdump = [];
 
 // Only fetched while actually shown (both the Debug panel and the Raw dump section itself open):
@@ -580,8 +589,8 @@ async function refreshRawdump() {
         if (!response.ok) throw new Error(response.status);
         const dump = await response.json();
         if (asked !== dumpClearings) return;    // cleared while this one was on its way
-        lastRawdump = dump.frames.slice().reverse();
-        setText('rawdump', lastRawdump.map(rawdumpLine).join('\n') || 'Nothing yet');
+        lastRawdump = dump.frames.slice();
+        setPane('rawdump', lastRawdump.map(rawdumpLine).join('\n') || 'Nothing yet');
         // not while it is being typed in: the dump is polled every few seconds
         if (document.activeElement !== routineField) routineField.value = dump.routine ?? '';
     } catch (e) {
