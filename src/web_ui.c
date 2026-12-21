@@ -511,15 +511,33 @@ static esp_err_t status_get(httpd_req_t *r)
 
 // ---- debug log of the status page ----
 
-// Copies src into dst (cap bytes, always terminated) with what JSON forbids escaped.
+// How many bytes src starts a valid UTF-8 sequence with, 0 if it starts none.
+static int utf8_len(const char *src)
+{
+    unsigned char c = (unsigned char)*src;
+    int n = c < 0x80 ? 1 : (c & 0xe0) == 0xc0 ? 2 : (c & 0xf0) == 0xe0 ? 3 : (c & 0xf8) == 0xf0 ? 4 : 0;
+    for (int i = 1; i < n; i++)
+        if (((unsigned char)src[i] & 0xc0) != 0x80) return 0;
+    return n;
+}
+
+// Copies src into dst (cap bytes, always terminated) with what JSON forbids escaped. A log line
+// can hold raw bytes (a key learnt from the air), and one of those would leave the whole answer
+// invalid UTF-8, which aborts the parse of the page and of any other reader: escaped one by one,
+// while text that is valid UTF-8 goes through as it is.
 static void json_escape(char *dst, size_t cap, const char *src)
 {
     size_t o = 0;
-    for (; *src && o + 7 < cap; src++) {
+    while (*src && o + 7 < cap) {
         unsigned char c = (unsigned char)*src;
-        if (c == '"' || c == '\\') { dst[o++] = '\\'; dst[o++] = (char)c; }
-        else if (c < 0x20) o += (size_t)snprintf(dst + o, cap - o, "\\u%04x", c);
-        else dst[o++] = (char)c;
+        int n = utf8_len(src);
+        if (c == '"' || c == '\\') { dst[o++] = '\\'; dst[o++] = (char)c; src++; }
+        else if (c < 0x20 || c == 0x7f || !n) {
+            o += (size_t)snprintf(dst + o, cap - o, "\\u%04x", c);
+            src++;
+        } else {
+            for (int i = 0; i < n && o + 7 < cap; i++) dst[o++] = *src++;
+        }
     }
     dst[o] = '\0';
 }
