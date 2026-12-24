@@ -206,6 +206,66 @@ static void restart_soon(void)
 
 // ---- status page ----
 
+// A JSON object sent as it is built: the tree of the whole status, and its text next to it, took
+// more than this heap can spare. Members are added to o with cJSON as usual, and json_flush
+// sends then frees them, so only the ones added since the last flush are ever in memory.
+typedef struct {
+    httpd_req_t *r;
+    cJSON *o;           // members not sent yet
+    bool started;       // a member was sent: the next one needs a comma
+    bool failed;        // out of memory, or the client left: nothing more is sent
+    size_t len;
+    char buf[512];      // groups the small pieces, each chunk costing a few packets
+} json_stream_t;
+
+static void json_push(json_stream_t *js)
+{
+    if (js->len && !js->failed && httpd_resp_send_chunk(js->r, js->buf, (ssize_t)js->len) != ESP_OK) js->failed = true;
+    js->len = 0;
+}
+
+static void json_write(json_stream_t *js, const char *s)
+{
+    for (size_t left = strlen(s); left && !js->failed;) {
+        size_t n = sizeof js->buf - js->len;
+        if (n > left) n = left;
+        memcpy(js->buf + js->len, s, n);
+        js->len += n;
+        s += n;
+        left -= n;
+        if (js->len == sizeof js->buf) json_push(js);
+    }
+}
+
+// Writes and frees a value.
+static void json_value(json_stream_t *js, cJSON *item)
+{
+    char *text = js->failed ? NULL : cJSON_PrintUnformatted(item);
+    cJSON_Delete(item);
+    if (text) json_write(js, text);
+    else js->failed = true;
+    cJSON_free(text);
+}
+
+// The name of the next member (one of this file: nothing to escape in it).
+static void json_key(json_stream_t *js, const char *key)
+{
+    json_write(js, js->started ? ",\"" : "{\"");
+    json_write(js, key);
+    json_write(js, "\":");
+    js->started = true;
+}
+
+// Sends the members added to js->o so far. The objects they hold must be complete.
+static void json_flush(json_stream_t *js)
+{
+    while (js->o->child) {
+        cJSON *item = cJSON_DetachItemViaPointer(js->o, js->o->child);
+        json_key(js, item->string);
+        json_value(js, item);
+    }
+}
+
 static void add_opt_string(cJSON *o, const char *key, const char *value)
 {
     if (value && value[0]) cJSON_AddStringToObject(o, key, value);
@@ -220,14 +280,21 @@ static void add_hhmm(cJSON *o, const char *key, unsigned minutes)
 }
 
 // Records of the long reports, newest first, but those without a chip.
-static void add_passages(cJSON *o, const flap_t *f)
+// Written one by one: they are most of the status.
+static void send_passages(json_stream_t *js, const flap_t *f)
 {
-    cJSON *array = cJSON_AddArrayToObject(o, "passages");
+    json_flush(js);
+    json_key(js, "passages");
+    json_write(js, "[");
+    bool first = true;
     for (uint32_t i = 0; i < FLAP_PASSAGES && i < f->passage_id; i++) {
         const flap_passage_t *p = &f->passages[(f->passage_id - 1 - i) % FLAP_PASSAGES];
         if (flap_passage_slot(f, p) == FLAP_NOT_A_PET) continue;
-        cJSON_AddItemToArray(array, bridge_passage_json(f, p));
+        if (!first) json_write(js, ",");
+        first = false;
+        json_value(js, bridge_passage_json(f, p));
     }
+    json_write(js, "]");
 }
 
 static void add_frame_hex(cJSON *o, const char *key, const uint8_t *bytes, size_t n)
@@ -252,22 +319,25 @@ static void add_masked_hex(cJSON *o, const char *key, const uint8_t *bytes, size
 
 // The frames frozen by a capture armed on the listening page: a command of a hub, the report
 // answering it and its acknowledgement, kept whole however long the check-in cycle runs.
-static void add_capture(cJSON *o, const flap_t *f)
+static void send_capture(json_stream_t *js, const flap_t *f)
 {
     capture_frame_t frames[CAPTURE_FRAMES];
     bool armed;
     int n = hub_capture(frames, CAPTURE_FRAMES, &armed);
-    cJSON *c = cJSON_AddObjectToObject(o, "capture");
-    cJSON_AddBoolToObject(c, "armed", armed);
-    cJSON *list = cJSON_AddArrayToObject(c, "frames");
+    json_flush(js);
+    json_key(js, "capture");
+    json_write(js, armed ? "{\"armed\":true,\"frames\":[" : "{\"armed\":false,\"frames\":[");
     for (int i = 0; i < n; i++) {
         cJSON *entry = cJSON_CreateObject();
         cJSON_AddStringToObject(entry, "tag", frames[i].tag);
         add_frame_hex(entry, "hex", frames[i].bytes, frames[i].len);
         cJSON_AddNumberToObject(entry, "len", (double)frames[i].len);
-        cJSON_AddItemToArray(list, entry);
+        if (i) json_write(js, ",");
+        json_value(js, entry);
     }
-    add_opt_string(c, "solved", f->deep.status[0] ? f->deep.status : NULL);
+    json_write(js, "],\"solved\":");
+    json_value(js, f->deep.status[0] ? cJSON_CreateString(f->deep.status) : cJSON_CreateNull());
+    json_write(js, "}");
 }
 
 // "12:34:..." with colons, in the order of the bytes on air.
@@ -306,14 +376,14 @@ static void add_listening(cJSON *o)
     }
 }
 
-static cJSON *status_json(const bridge_status_t *s)
+static void send_status(json_stream_t *js, const bridge_status_t *s)
 {
     const flap_t *f = &s->flap;
-    cJSON *o = cJSON_CreateObject();
+    cJSON *o = js->o;
     cJSON_AddStringToObject(o, "firmware", esp_app_get_description()->version);
     cJSON_AddBoolToObject(o, "listening", hub_listening());
     add_listening(o);
-    add_capture(o, f);
+    send_capture(js, f);
     // the heap is small: shown to keep an eye on it
     cJSON *heap = cJSON_AddObjectToObject(o, "heap");
     cJSON_AddNumberToObject(heap, "free", esp_get_free_heap_size());
@@ -321,6 +391,7 @@ static cJSON *status_json(const bridge_status_t *s)
     add_opt_string(o, "time", s->time_valid ? s->time : NULL);
     cJSON_AddStringToObject(o, "mqtt", !g_cfg.mqtt_host[0] ? "not_configured"
                                        : s->mqtt_connected ? "connected" : "disconnected");
+    json_flush(js);
     if (f->st.active >= 0) {
         const flap_session_t *session = &f->st.sessions[f->st.active];
         char id[5];
@@ -355,6 +426,7 @@ static cJSON *status_json(const bridge_status_t *s)
     } else {
         cJSON_AddNullToObject(o, "session");
     }
+    json_flush(js);
     const rec_key_t *key = &f->st.records.key;
     if (key->valid) {
         char id[5];
@@ -367,6 +439,7 @@ static cJSON *status_json(const bridge_status_t *s)
     } else {
         cJSON_AddNullToObject(o, "command_key");
     }
+    json_flush(js);
     add_opt_string(o, "chip_reading", f->list.status);
     add_opt_string(o, "time_set", f->time_set.status);
     if (f->record_clock.flap_utc) {
@@ -388,6 +461,7 @@ static cJSON *status_json(const bridge_status_t *s)
     cJSON_AddStringToObject(o, "lock_mode", flap_lock_name(flap_reported_lock(f)));
     cJSON_AddStringToObject(o, "flap_mode", flap_lock_name(f->st.lock_mode));
     cJSON_AddStringToObject(o, "command_status", f->cmd_status);
+    json_flush(js);
     cJSON *curfew = cJSON_AddObjectToObject(o, "curfew");
     cJSON_AddBoolToObject(curfew, "enabled", flap_curfew_enabled(f));
     add_hhmm(curfew, "lock_at", f->cfg.fallback_lock_min);
@@ -410,6 +484,7 @@ static cJSON *status_json(const bridge_status_t *s)
     } else {
         cJSON_AddNullToObject(curfew, "flap");
     }
+    json_flush(js);
     if (f->curfew_read.got) {    // rec_read_curfew's result of the last state 0x12 answered
         cJSON *mem = cJSON_AddArrayToObject(o, "curfew_memory");
         for (int i = 0; i < 4; i++) {
@@ -440,6 +515,7 @@ static cJSON *status_json(const bridge_status_t *s)
     } else {
         cJSON_AddNullToObject(o, "curfew_memory");
     }
+    json_flush(js);
     add_opt_string(o, "curfew_read_status", f->curfew_read.status);
     add_opt_string(o, "curfew_resolve_status", f->curfew_resolve.status);
     // whether writing window i now would use its real keystream, not a guess (flap.h)
@@ -447,6 +523,7 @@ static cJSON *status_json(const bridge_status_t *s)
     cJSON *verified = cJSON_AddArrayToObject(write, "verified");
     for (int i = 0; i < 4; i++) cJSON_AddItemToArray(verified, cJSON_CreateBool(flap_curfew_entry_verified(f, i)));
     add_opt_string(write, "status", f->curfew_write.status);
+    json_flush(js);
     if (f->st.battery.valid) {
         cJSON *battery = cJSON_AddObjectToObject(o, "battery");
         cJSON_AddNumberToObject(battery, "volts", flap_battery_volts(f));
@@ -457,6 +534,7 @@ static cJSON *status_json(const bridge_status_t *s)
     char event[80] = "";
     if (f->st.has_event) flap_format_event(f, &f->st.last_event, event, sizeof event);
     add_opt_string(o, "last_event", event);
+    json_flush(js);
     cJSON *pets = cJSON_AddArrayToObject(o, "pets");
     for (int i = 0; i < FLAP_MAX_PETS; i++) {
         if (!flap_pet_known(f, i + 1)) continue;
@@ -473,6 +551,7 @@ static cJSON *status_json(const bridge_status_t *s)
         add_opt_string(pet, "access", access < 0 ? NULL : flap_access_name(access));
         cJSON_AddItemToArray(pets, pet);
     }
+    json_flush(js);
     // numbers read from the flap that no pet has yet
     cJSON *fresh = cJSON_AddArrayToObject(o, "new_chips");
     uint8_t numbers[FLAP_LONG_RECORDS * FLAP_SEEN_CHIPS][FLAP_CHIP_LEN];
@@ -482,31 +561,33 @@ static cJSON *status_json(const bridge_status_t *s)
         flap_format_chip(numbers[i], chip);
         cJSON_AddItemToArray(fresh, cJSON_CreateString(chip));
     }
-    add_passages(o, f);
-    return o;
-}
-
-// Sends and frees a JSON object.
-static esp_err_t send_json(httpd_req_t *r, cJSON *json)
-{
-    char *text = cJSON_PrintUnformatted(json);
-    cJSON_Delete(json);
-    if (!text) return httpd_resp_send_500(r);
-    httpd_resp_set_type(r, "application/json; charset=utf-8");
-    httpd_resp_set_hdr(r, "Cache-Control", "no-store");
-    esp_err_t result = httpd_resp_sendstr(r, text);
-    cJSON_free(text);
-    return result;
+    send_passages(js, f);
 }
 
 static esp_err_t status_get(httpd_req_t *r)
 {
     bridge_status_t *s = malloc(sizeof *s);
-    if (!s) return httpd_resp_send_500(r);
+    json_stream_t *js = calloc(1, sizeof *js);
+    if (js) js->o = cJSON_CreateObject();
+    if (!s || !js || !js->o) {
+        if (js) cJSON_Delete(js->o);
+        free(js);
+        free(s);
+        return httpd_resp_send_500(r);
+    }
+    js->r = r;
+    httpd_resp_set_type(r, "application/json; charset=utf-8");
+    httpd_resp_set_hdr(r, "Cache-Control", "no-store");
     bridge_get_status(s);
-    cJSON *json = status_json(s);
+    send_status(js, s);
+    json_write(js, "}");
+    json_push(js);
+    // a cut answer must not look whole: ESP_FAIL closes the connection without the last chunk
+    esp_err_t result = js->failed ? ESP_FAIL : httpd_resp_send_chunk(r, NULL, 0);
+    cJSON_Delete(js->o);
+    free(js);
     free(s);
-    return send_json(r, json);
+    return result;
 }
 
 // ---- debug log of the status page ----
@@ -649,7 +730,8 @@ static esp_err_t config_get(httpd_req_t *r);
 
 static esp_err_t root_get(httpd_req_t *r)
 {
-    return s_ap_mode ? config_get(r) : send_page(r, "index.html", NULL, 0);
+    // no placeholder in it: streamed, instead of 14 KB held at once by send_page
+    return s_ap_mode ? config_get(r) : send_file(r, "text/html; charset=utf-8", "index.html");
 }
 
 // ---- configuration page ----
