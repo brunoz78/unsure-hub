@@ -2,7 +2,7 @@ name: Firmware
 
 on:
   push:
-    branches: [main]
+    branches: ["**", "!archiv/**"]
     tags: ["v*"]
   pull_request:
     branches: [main]
@@ -27,6 +27,12 @@ jobs:
           gcc -std=gnu11 -Wall -Wextra -Werror -I src \
             src/listen.c test/test_listen.c -o /tmp/test_listen
           /tmp/test_listen
+          gcc -std=gnu11 -Wall -Wextra -Werror -I src \
+            src/capture.c test/test_capture.c -o /tmp/test_capture
+          /tmp/test_capture
+          gcc -std=gnu11 -Wall -Wextra -Werror -I src \
+            src/rawdump.c test/test_rawdump.c -o /tmp/test_rawdump
+          /tmp/test_rawdump
 
   build-firmware:
     runs-on: ubuntu-latest
@@ -46,15 +52,47 @@ jobs:
           idf.py build
           mkdir -p fw_out
           cp build/sureflap_hub.bin fw_out/sureflap_hub.bin
+          # Web pages (data/): size and offset of the "storage" partition in partitions.csv
+          python "$IDF_PATH/components/spiffs/spiffsgen.py" 0x20000 data fw_out/sureflap_hub_web.bin
           esptool.py --chip esp32c5 merge_bin -o fw_out/sureflap_hub_merged.bin \
             --flash_mode dio --flash_freq 80m --flash_size 4MB \
             0x2000 build/bootloader/bootloader.bin \
             0x8000 build/partition_table/partition-table.bin \
             0xf000 build/ota_data_initial.bin \
-            0x20000 build/sureflap_hub.bin
+            0x20000 build/sureflap_hub.bin \
+            0x3A0000 fw_out/sureflap_hub_web.bin
+          (cd fw_out && sha256sum *.bin > SHA256SUMS.txt)
           ls -lh fw_out/
 
       - uses: actions/upload-artifact@v4
         with:
           name: esp32c5-firmware
           path: fw_out/
+          if-no-files-found: error
+
+  # Only a pushed v* tag publishes a release; other builds stay workflow artifacts.
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [test, build-firmware]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: esp32c5-firmware
+          path: fw_out
+      - name: Publish the firmware as release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cat > notes.md <<'EOF'
+          ESP32-C5 firmware, 4 MB flash.
+
+          - `sureflap_hub_merged.bin`: first installation over USB, at address `0x0`. Erases the settings.
+          - `sureflap_hub.bin`: application only, for an update over Wi-Fi. Keeps the settings.
+          - `sureflap_hub_web.bin`: web pages (SPIFFS), at address `0x3A0000`. Update together with the application.
+          EOF
+          gh release create "$GITHUB_REF_NAME" fw_out/* --verify-tag \
+            --title "$GITHUB_REF_NAME" --notes-file notes.md --generate-notes
