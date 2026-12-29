@@ -46,7 +46,7 @@ git fetch --all
 
 ## Hardware
 
-- 2× **DFRobot FireBeetle 2 ESP32-C5** (DFR1222), 4 MB Flash, kein PSRAM. Bezugsquelle Bastelgarage.
+- 2× **DFRobot FireBeetle 2 ESP32-C5** (DFR1222), 4 MB Flash, kein PSRAM. Bezugsquelle Bastelgarage. **Bestellt, noch nicht geliefert** (Stand 2026-12-29).
   - PlatformIO-Board `esp32-c5-devkitc1-n4` passt laut upstream.
   - Status-LED: upstream nutzt GPIO27 (WS2812, Waveshare/DevKitC). Beim FireBeetle in `src/status_led.h` (`HUB_LED_GPIO`) prüfen, ggf. `-1`.
 - 1× **FireBeetle 2 ESP32-C6** (DFR1075) – Reserve bzw. für `sureflapper`.
@@ -55,7 +55,7 @@ git fetch --all
 
 ## Umgebung
 
-- Home Assistant: HAOS-VM auf Proxmox (Adresse nicht im Repo). MQTT-Broker: TODO bestätigen (Mosquitto-Add-on?).
+- Home Assistant: HAOS-VM auf Proxmox (Adresse nicht im Repo). Der MQTT-Broker läuft in Home Assistant.
 - Zigbee2MQTT mit ca. 94 Geräten (SLZB-MR1U). **Zigbee-Kanal prüfen**: Die SureFlap funkt auf 802.15.4-Kanal **15** (PAN `0x3421`). Der Z2M-Kanal sollte weit davon weg liegen.
 - WLAN: UniFi. Der C5 soll **nur 5 GHz** nutzen. Geplant: eigene DHCP-Reservierung (IP TODO).
 - Entwicklungsrechner: Windows 11. Bevorzugt werden die Kommandozeile und vollständige, lauffähige Skripte.
@@ -78,7 +78,7 @@ Hinweise von upstream:
 ## Offene Aufgaben
 
 1. [x] GitHub-Fork `brunoz78/unsure-hub` angelegt (2026-12-29, alle Branches von kayl669)
-   [ ] Archiv-Branches aus dem Bundle und diese CLAUDE.md pushen
+   [x] Archiv-Branches aus dem Bundle und diese CLAUDE.md gepusht (2026-12-29)
 2. [ ] GitHub Action: Firmware bei Push bauen, `.bin` als Release-Asset ablegen
 3. [ ] `sargeantpepper/keysearch` auf `main` mergen bzw. cherry-picken. Konflikte vor allem in `src/flap.c`
 4. [ ] Batterie-Fix aus dem Original prüfen (`simondo 75ef830`: Uhr und Curfew nach Batteriewechsel selbst wiederherstellen) und für die Firmware-Variante nachbauen
