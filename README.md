@@ -1,5 +1,7 @@
 # Unsure Hub — local ESP32-C5 hub for SureFlap Cat Flap Connect
 
+**English** | [Deutsch](README.de.md)
+
 A **$7, 100% local replacement for the SureFlap / Sure Petcare Connect Hub** built on an **ESP32-C5** (dual-band 5 GHz Wi-Fi + IEEE 802.15.4) that talks directly to **Home Assistant** over MQTT.
 
 No cloud account, no official SureFlap Hub, no companion server, no TLS hacks, and no subscriptions — just direct 802.15.4 / MiWi communication between your ESP32-C5 and your SureFlap Microchip Cat Flap Connect (Pet Door Connect untested).
@@ -51,7 +53,7 @@ No cloud account, no official SureFlap Hub, no companion server, no TLS hacks, a
 * An MQTT broker (e.g. the Mosquitto add-on of Home Assistant) and NTP access from your network.
 
 > [!WARNING]
-> **Pet Safety & Disclaimer:** This is an independent, reverse-engineered open-source project and is **not affiliated with, endorsed by, or connected to Sure Petcare / SureFlap** (all product names and trademarks belong to their respective owners). Software bugs, RF interference, or power loss could cause a flap to lock a pet inside or outside unexpectedly. Always verify lock behavior thoroughly before relying on it, keep the flap's onboard curfew configured as a fallback, and never rely on this project as the sole safeguard for your pet's welfare.
+> **Pet Safety & Disclaimer:** This is an independent, reverse-engineered open-source project and is **not affiliated with, endorsed by, or connected to Sure Petcare / SureFlap** (all product names and trademarks belong to their respective owners). Software bugs, RF interference, or power loss could cause a flap to lock a pet inside or outside unexpectedly. Always verify lock behavior thoroughly before relying on it, keep the flap's onboard curfew configured as a fallback where the flap supports it (see [Curfew](#curfew)), and never rely on this project as the sole safeguard for your pet's welfare.
 
 ---
 
@@ -62,10 +64,19 @@ No cloud account, no official SureFlap Hub, no companion server, no TLS hacks, a
 With [PlatformIO](https://platformio.org/), from the project folder (on Windows use PowerShell or CMD, not Git Bash):
 
 ```bash
-pio run -t upload -t monitor
+pio run -t upload                # firmware
+pio run -t uploadfs -t monitor   # web pages (data/), then the serial log
 ```
 
-Or with ESP-IDF 5.5: `idf.py set-target esp32c5 && idf.py build flash monitor`.
+Both are needed: without its web pages, the hub answers `Asset missing` and cannot be configured.
+
+Or with ESP-IDF 5.5, where the web pages are written separately too:
+
+```bash
+idf.py set-target esp32c5 && idf.py build flash
+python $IDF_PATH/components/spiffs/spiffsgen.py 0x20000 data build/storage.bin
+esptool.py --chip esp32c5 write_flash 0x3A0000 build/storage.bin
+```
 
 ### 2. Configure the Hub
 
@@ -148,7 +159,7 @@ Some flaps take their settings as [records](docs/PROTOCOL.md#records) which the 
 **Command key** on the status page then reads `ready`. The status page and Home Assistant can then:
 
 * set the lock modes **Unlocked**, **Keep In**, **Keep Out** and **Locked**. Locked keeps the pets outside from coming in; its value comes from [PetHubLocal](https://github.com/plambrechtsen/pethublocal);
-* turn the **curfew** on, with its button on the status page or the `Curfew` lock mode in Home Assistant. The curfew of the flap itself cannot be set: the hub sends **Keep In** and **Unlocked** at the times set next to that button, so it only changes while the hub is powered and hears the flap. A failed change is sent again every minute. Choosing another lock mode ends the curfew; turning it off with the button unlocks the flap;
+* turn on the **curfew of the hub**, with the `Curfew` lock mode in Home Assistant: the hub sends **Keep In** and **Unlocked** at the times of its [curfew windows](#curfew), so it only changes while the hub is powered and hears the flap. A failed change is sent again every minute. Choosing another lock mode ends the curfew. Writing a curfew into the flap itself is [experimental](#curfew);
 * set what each pet may do: **Unlocked**, **Indoor only**, **Keep Out** or **Locked**, from a list next to its current access on the status page, or from its list in Home Assistant. They are greyed out until the flap has told where it keeps the chip. **Keep Out** lets the pet go out and keeps it from coming back in; **Locked** keeps it from going through either way. Mind where the pet is when choosing one of them, as it may be shut outside.
 
 The same key reads, in the reports of the flap, the direction of the [passages](#passages) and the battery voltage. The flap seldom gives the latter (once in one night observed), so it may stay empty for a day.
@@ -159,7 +170,7 @@ The same key reads, in the reports of the flap, the direction of the [passages](
 
 * The flap sends its places one at a time: a reading takes a few minutes. A lock or access command goes first, and the reading starts again afterwards.
 * The pets get the access the flap has for them, and their access lists can be used.
-* A chip of no configured pet is **added as a new pet** (`Pet 5`, …) in a free slot, with its Home Assistant entities: name it on the status page. Forgetting a pet ignores its chip: it is no longer added, even after a restart, and is listed under **Ignored chips** on the status page, where naming it adds it back.
+* A chip of no configured pet is **added as a new pet** (`Pet 5`, …) in a free slot, with its Home Assistant entities: name it on the status page. Saving an empty name there forgets the pet; it is added again at the next reading if its chip is still in the flap.
 * A pet whose chip has left the flap is kept, with its access list greyed out.
 
 Keep in mind:
@@ -169,32 +180,21 @@ Keep in mind:
 
 <a id="curfew-capture"></a>
 
-#### Solving a setting the command key does not reach
+#### The deeper key of a curfew
 
 The [command key](#command-key) only covers a setting command up to its 25th byte: enough for the
 lock mode, a pet's access or the time, but not for a curfew written into the flap itself (its
-record reaches byte 60). Reaching further needs one capture of such a command kept whole — its
-content need not be known in advance, only that the report answering it and its acknowledgement
-are captured along with it — which the 60-line log cannot promise: it fills with the check-in
-cycle (`online`, `resync`) every few seconds.
+record reaches byte 60). The hub learns the rest, for the session under way only, in two ways:
 
-**Capture a command**, in the **Listening mode** card, freezes exactly that: a command of the
-other hub, the report of the flap answering it, and its acknowledgement, kept whatever happens on
-the log around them.
+* **By itself:** once the command key is ready, the hub keeps the commands reaching further, with
+  the report of the flap answering them and its acknowledgement, and tries to solve the key from
+  them. In [listening mode](#listening), send **one** curfew from the other hub's app; the
+  **Command key** line of the status page shows the progress (`capturing the curfew key: … kept`).
+* **From known times:** in **Debug**, open **Resolve curfew key**, type the curfew the flap really
+  has (start, end and on for each window) and press **Resolve curfew key**. The hub reads the
+  memory of the flap and deduces the key from it.
 
-1. **Start listening**, then plug in the other hub and wait until the flap is connected to it.
-2. **Arm the capture**.
-3. In the other hub's app, send **one** setting that reaches further than the command key — a
-   curfew, say, with whatever four windows you like: its content does not need to be chosen in
-   advance.
-4. The card shows **armed, waiting (…/3 kept)**, then the three frames once all are heard: the
-   command, the report, and the acknowledgement, each as hex. **Clear** empties it to try again.
-5. Press **Solve**. It reports how far the key now reaches (a curfew's own content, byte 57, from
-   a single capture of any content — nothing about the setting sent needs to be guessed) or why it
-   could not: a wrong capture (a command and a report of different sessions, say) is refused rather
-   than guessed at. The result (`capture.solved` in `/api/status`) is not saved: it is lost, like
-   any session key, at the next pairing.
-6. Unplug the other hub, then **Stop listening**.
+The result is not saved: it is lost, like any session key, at the next session.
 
 <a id="passages"></a>
 
@@ -208,7 +208,6 @@ Some flaps report their passages in [long reports](docs/PROTOCOL.md#long-reports
 
 A line headed **record 2** (second event of one report) has so far always been a record without a chip. With the command key, the hub leaves them out once the same one has followed two different pets going through; until then they read **Unknown chip**. Should one name a pet, it has its own direction values, which the command key does not reach: tell its direction once too. After a new pairing the pets are recognised again by themselves; only the directions must be told again, or the command key captured again.
 
-**Calibration**, under the list, shows what the hub holds; **Reset the calibration** forgets everything but the pets.
 * Every line of the list is also [published over MQTT](MQTT_HOME_ASSISTANT.md#events-and-debug), whether its chip is that of a pet or not.
 * Where the direction was told by hand, a pet that only looks through the flap can be reported as going out. [Setting its position](MQTT_HOME_ASSISTANT.md#positions) corrects it.
 * The time of a passage is the time the hub received it, so passages kept by the flap while the hub was unreachable get the time of the reconnection.
@@ -217,7 +216,7 @@ A line headed **record 2** (second event of one report) has so far always been a
 
 With MQTT configured, the hub appears in Home Assistant through MQTT Discovery, as a **SureFlap Cat Flap** device (the lock mode, the curfew, the battery and the last event) and one device per pet, named after it: its location, its name, a location setting and, for a [flap using records](#command-key), its access. Pets are numbered 1 to 8 (the chip slot of a register-based flap), so renaming one keeps its device, entities and history.
 
-On the status page, each pet is named in its row of **Pets**; saving an empty name forgets the pet, with its chip and position, and ignores that chip: reading the flap no longer adds it. When a pet used another door, set its position there with **Inside** / **Outside**, or from Home Assistant.
+On the status page, each pet is named in its row of **Pets**; saving an empty name forgets the pet, with its chip and position. When a pet used another door, set its position there with **Inside** / **Outside**, or from Home Assistant.
 
 The topics, the payloads, the entities and the commands are described in [`MQTT_HOME_ASSISTANT.md`](MQTT_HOME_ASSISTANT.md). An example dashboard section and optional automations are in [`homeassistant/`](homeassistant/README.md).
 
@@ -231,8 +230,10 @@ The firmware speaks the ArduinoOTA protocol (UDP 3232, announced over mDNS). Aft
 $env:OTA_PASSWORD = "the password set on the hub"
 pio run -e esp32c5_ota -t upload                              # to unsure-hub.local
 pio run -e esp32c5_ota -t upload --upload-port 192.168.1.42   # or by IP address
+pio run -e esp32c5_ota -t uploadfs                            # web pages, when data/ changed
 ```
 
+* The firmware and the web pages are two separate updates: after a change of both, send both, so that they match.
 * Uploads are refused until an OTA password is configured.
 * The hub connects back to your computer over TCP: allow Python through the firewall.
 * `espota` may report success although the hub rejected the image; an `Unexpected response from device: 'ERROR: ...'` line means the update failed and the previous firmware keeps running.
@@ -260,11 +261,18 @@ An unattended write with a wrong key would corrupt the clock, and therefore the 
 
 ## Curfew
 
-A flap [using records](#command-key) takes none of this: the hub applies the curfew times itself, in up to four windows like the official hub: those next to **Curfew** on the status page, and three more in **Other windows** (a window may cross midnight; leave both times empty to not use one). From Home Assistant, each window is its own entity, `text.catflap_curfew_window_1` to `text.catflap_curfew_window_4`, written `HH:MM-HH:MM` (the first cannot be empty; empty the others to not use them). The hub keeps the flap in whenever the time is in one of the windows, and only while it is powered and hears the flap: the flap itself keeps none of them (moving its clock into the supposed curfew showed it applies nothing).
+### Flaps using records
 
-Other flaps keep their own curfew, in their registers `519–523`. Next to **Curfew** on the status page, **Save times** writes the times into the flap (registers `520–523`), once the session key is verified: one at each check-in, so it takes about half a minute. **Enable curfew** writes them too, turns the curfew of the flap on (register `519`) and chooses the `Curfew` lock mode. The curfew sensor shows these times: the auto-learned key does not cover the whole curfew register, so the hub does not read those of the flap back. Whether the flap is locked in comes from its hourly curfew report, once received.
+There are two separate curfews. **Neither is a proven fallback yet: check at the flap what it does.**
 
-### Recommended Setup: Onboard Fallback + HA Control
+* **Curfew of the hub, from Home Assistant.** With the `Curfew` lock mode, the hub sends **Keep In** and **Unlocked** itself, in up to four windows: `text.catflap_curfew_window_1` to `text.catflap_curfew_window_4`, written `HH:MM-HH:MM` (the first cannot be empty; empty the others to not use them; a window may cross midnight). It only works while the hub is powered and hears the flap: if the hub stops, the flap stays in its last mode.
+* **Curfew in the memory of the flap, from the status page (experimental).** The **Curfew** card reads the four windows of the flap (**Read from the flap**) and writes them (**Write to the flap**). It needs the command key and, for a window marked `verified`, the [deeper key](#curfew-capture); a `guessed` window may be refused by the flap, or applied at another time. When last tested (2026-12-16, see [`docs/PROTOCOL.md`](docs/PROTOCOL.md)), the flap acknowledged such a write in listening mode, with the official hub plugged in, but **never one built by this hub in normal mode**. Trust it only if the card confirms the write after reading it back.
+
+### Register-based flaps
+
+These flaps keep their own curfew, in their registers `519–523`. Next to **Curfew** on the status page, **Save times** writes the times into the flap (registers `520–523`), once the session key is verified: one at each check-in, so it takes about half a minute. **Enable curfew** writes them too, turns the curfew of the flap on (register `519`) and chooses the `Curfew` lock mode. The curfew sensor shows these times: the auto-learned key does not cover the whole curfew register, so the hub does not read those of the flap back. Whether the flap is locked in comes from its hourly curfew report, once received.
+
+### Recommended Setup (register-based flaps): Onboard Fallback + HA Control
 
 1. Set your daily times on the status page and press **Enable curfew** (above).
 2. Leave the flap in **Curfew** mode — it will lock and unlock autonomously even if your network or Home Assistant is offline.
@@ -281,7 +289,7 @@ The hub publishes the messages of its protocol decoding on the `sureflap/debug` 
 * **Flap won't connect:** make sure the previous hub is unplugged, then read the **Debug log** of the status page:
   * no frame received: bring the ESP32 closer to the flap and press its settings button once (the green light shows the connection mode);
   * only `beaconreq`, or `start` repeated while failed transmissions increase: the flap probably does not hear the replies; bring the ESP32 closer to it.
-* **Forgotten OTA password:** erase the flash over USB (`pio run -t erase`, then `pio run -t upload`) and configure the hub again. All settings and the flap state are lost.
+* **Forgotten OTA password:** erase the flash over USB (`pio run -t erase`, then `pio run -t upload` and `pio run -t uploadfs`) and configure the hub again. All settings and the flap state are lost.
 * **Factory reset over Wi-Fi:** write `factory reset` in a text file and send it as a file system image with the OTA password: `python espota.py -i <hub address> -a <OTA password> -s -f reset.txt` (`espota.py` is in `.pio/packages/framework-arduinoespressif32/tools`). The hub erases all its settings and the flap state, command key included, then starts as on first use: the `SureFlap-hub` access point.
 * **Commands fail asking to capture the key in listening mode:** a flap using records has no command key yet, or has started a new session (batteries, pairing, another hub): [capture its key](#command-key).
 * **Lock commands fail with `waiting for key verification`, or the log says `Holding key`:** by design, the hub waits to confirm the flap's clock across an even and an odd hour before enabling writes, so a wrong time zone or drifted clock can never flip a lock mode. Check the time zone setting, that the hub shows the right time, and that the flap clock matched it when pairing.
@@ -308,15 +316,16 @@ See [`docs/PROTOCOL.md`](docs/PROTOCOL.md) for the full IEEE 802.15.4 / MiWi han
 
 ## Development
 
-The web pages are in `data/` (HTML, CSS and JavaScript). They are built into the firmware, so an update, USB or OTA, always installs matching pages. `{{NAME}}` markers are replaced by `src/web_ui.c`; the status page reads `/api/status`, and `/api/log` while its debug log is open. That log keeps the latest lines in memory (`src/debug_log.c`); reading it needs no password, so no line may carry a key. A new web file must be listed in both `src/CMakeLists.txt` and `platformio.ini`.
+The web pages are in `data/` (HTML, CSS and JavaScript). They are not part of the firmware: they live on their own SPIFFS partition (`storage` in `partitions.csv`), written with `pio run -t uploadfs`, so changing one needs no new firmware. `{{NAME}}` markers are replaced by `src/web_ui.c`; the status page reads `/api/status`, and `/api/log` while its debug log is open. That log keeps the latest lines in memory (`src/debug_log.c`); reading it needs no password, so no line may carry a key. A new web file needs a route in `src/web_ui.c`.
 
-The protocol logic (`src/flap.c`), the records (`src/record.c`) and the reading of the frames in listening mode (`src/listen.c`) are tested on the host:
+The protocol logic (`src/flap.c`), the records (`src/record.c`), the reading of the frames in listening mode (`src/listen.c`), the capture of a command (`src/capture.c`) and the raw dump (`src/rawdump.c`) are tested on the host:
 
 ```bash
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/flap.c src/record.c test/test_flap.c -lm -o test_flap && ./test_flap
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/record.c test/test_record.c -o test_record && ./test_record
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/listen.c test/test_listen.c -o test_listen && ./test_listen
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/capture.c test/test_capture.c -o test_capture && ./test_capture
+gcc -std=gnu11 -Wall -Wextra -Werror -I src src/rawdump.c test/test_rawdump.c -o test_rawdump && ./test_rawdump
 ```
 
 ## Project layout
@@ -327,12 +336,14 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I src src/capture.c test/test_capture.c -o
 | `src/flap.c`, `src/flap.h` | protocol decoding and pet state machine, in plain C |
 | `src/listen.c`, `src/listen.h` | listening mode: frames of the flap and of another hub told apart, in plain C |
 | `src/record.c`, `src/record.h` | records of some flaps: setting commands and the key to send them, in plain C |
+| `src/capture.c`, `src/capture.h` | capture of a whole command of another hub, in plain C |
+| `src/rawdump.c`, `src/rawdump.h` | raw dump of the last frames heard from another hub, in plain C |
 | `src/bridge.c` | MQTT, Home Assistant discovery, time and saved flap state |
 | `src/web_ui.c`, `src/captive_dns.c` | web interface, captive portal of the setup network |
 | `src/hub_config.c` | configuration stored in flash |
 | `src/ota.c` | ArduinoOTA-compatible updates |
 | `src/debug_log.c`, `src/status_led.c` | debug log of the status page, status LED |
-| `data/` | web interface, embedded in the firmware |
+| `data/` | web interface, on its own SPIFFS partition |
 | `test/` | tests of the plain C modules, run on the computer |
 | `homeassistant/` | dashboard section and automations, with their installation notes |
 | `MQTT_HOME_ASSISTANT.md` | MQTT topics, Home Assistant entities and commands |
