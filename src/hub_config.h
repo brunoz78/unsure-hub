@@ -25,6 +25,8 @@ typedef struct {
     char pets[272];             // "1:Luna,2:Milo"
     char chips[200];            // chip numbers by slot, "1:250268500000001"
     bool toggle_on_in;
+    uint8_t battery_type;       // HUB_BATT_*: the cells in the flap, for the battery percentage
+    bool curfew_shown;          // offer the curfew of the hub too (flap_curfew_offered)
     char cf_lock[6];            // curfew times, "HH:MM"
     char cf_unlock[6];
     char cf_more[40];           // other windows of the curfew of the hub, "HH:MM-HH:MM,,HH:MM-HH:MM"
@@ -38,6 +40,8 @@ typedef struct {
     char rawdump_routine[201]; // tags never kept in the raw dump, comma-separated
     char log_routine[201];     // the same, for the log of the status page (not for the serial one)
 } hub_cfg_t;
+
+enum { HUB_BATT_ALKALINE, HUB_BATT_NIMH4, HUB_BATT_NIMH5, HUB_BATT_TYPES };
 
 extern hub_cfg_t g_cfg;
 

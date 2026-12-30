@@ -28,7 +28,10 @@ void bridge_on_session_open(const uint8_t *p, int n);
 void bridge_replay_frame(const uint8_t *frame, size_t n);
 // Tells flap.c (flap_record_number_used) the record number listen_frame actually re-stamped and sent.
 void bridge_on_number_used(uint16_t number);
+// A check-in of the flap (0x08 ...), for the battery it carries.
+void bridge_on_checkin(const uint8_t *p, int n);
 void bridge_on_tx(bool acked);
+void bridge_on_background_ack(void);     // the flap took a background command
 // Calibration of the passages of long reports, see flap_label_passage.
 void bridge_label_passage(uint32_t passage, flap_dir_t dir);
 // Adds the pet of a chip number read from the flap, see flap_add_pet.
@@ -74,6 +77,9 @@ void bridge_read_chips(void);
 void bridge_solve_further(void);
 
 void bridge_get_status(bridge_status_t *out);
+// How many configured pets are inside and outside (pets whose location is unknown count in
+// neither), for the status LED.
+void bridge_pet_locations(int *inside, int *outside);
 // A passage as published over MQTT and listed by the web page, which both leave out the
 // records without a chip. The caller frees it.
 cJSON *bridge_passage_json(const flap_t *f, const flap_passage_t *p);

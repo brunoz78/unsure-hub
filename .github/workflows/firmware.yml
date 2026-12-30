@@ -22,6 +22,9 @@ jobs:
             src/flap.c src/record.c test/test_flap.c -lm -o /tmp/test_flap
           /tmp/test_flap
           gcc -std=gnu11 -Wall -Wextra -Werror -I src \
+            src/flap.c src/record.c test/test_keysearch.c -lm -o /tmp/test_keysearch
+          /tmp/test_keysearch
+          gcc -std=gnu11 -Wall -Wextra -Werror -I src \
             src/record.c test/test_record.c -o /tmp/test_record
           /tmp/test_record
           gcc -std=gnu11 -Wall -Wextra -Werror -I src \
@@ -33,6 +36,12 @@ jobs:
           gcc -std=gnu11 -Wall -Wextra -Werror -I src \
             src/rawdump.c test/test_rawdump.c -o /tmp/test_rawdump
           /tmp/test_rawdump
+          gcc -std=gnu11 -Wall -Wextra -Werror -I src \
+            src/rssi.c test/test_rssi.c -o /tmp/test_rssi
+          /tmp/test_rssi
+          gcc -std=gnu11 -Wall -Wextra -Werror -I src \
+            src/ha_text.c src/flap.c src/record.c test/test_ha_text.c -lm -o /tmp/test_ha_text
+          /tmp/test_ha_text
 
   build-firmware:
     runs-on: ubuntu-latest
@@ -45,8 +54,14 @@ jobs:
         shell: bash
         run: |
           . "$IDF_PATH/export.sh" > /dev/null
-          VER="${GITHUB_REF_NAME}"
-          if [ "${GITHUB_REF_TYPE}" != "tag" ]; then VER="1.0.0-${GITHUB_SHA::7}"; fi
+          # a release: the version of its tag, without the v; else that of CMakeLists.txt and the commit
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            VER="${GITHUB_REF_NAME#v}"
+          else
+            BASE="$(sed -n 's/^set(HUB_VERSION "\([^"]*\)").*/\1/p' CMakeLists.txt)"
+            test -n "$BASE"
+            VER="${BASE}-${GITHUB_SHA::7}"
+          fi
           sed -i "s/set(PROJECT_VER .*)/set(PROJECT_VER \"${VER}\")/" CMakeLists.txt
           idf.py set-target esp32c5
           idf.py build

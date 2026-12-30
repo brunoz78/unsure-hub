@@ -16,9 +16,6 @@ No cloud account, no official SureFlap Hub, no companion server, no TLS hacks, a
 └──────────────────────┘                                 └────────────────────┘                                  └────────────────┘
 ```
 
-> [!IMPORTANT]
-> This page describes the firmware of the [`feature/keysearch`](https://github.com/brunoz78/unsure-hub/tree/feature/keysearch) branch. The code in `main` is still older: the web interface shown, the key search and the signal strength follow once passages have been tested. Until then, build from `feature/keysearch`.
-
 ## Contents
 
 - [Web interface](#web-interface)
@@ -41,7 +38,7 @@ No cloud account, no official SureFlap Hub, no companion server, no TLS hacks, a
 The hub serves its own web page, in English and German. The names, chip numbers, times and network details in the pictures are made up.
 
 <p align="center">
-  <img src="docs/images/status-en.png" width="620" alt="Status page with the lock, battery, signal strength, pets and passages">
+  <img src="docs/images/status-en.png" width="620" alt="Status page with the lock, battery, flap signal, Wi-Fi signal, pets and passages">
 </p>
 
 The top tells whether the flap and MQTT are connected. Once the hub has not heard the flap for 30 seconds, it reads **Flap not connected**.
@@ -262,7 +259,7 @@ A line headed **record 2** (second event of one report) has so far always been a
 
 ## Home Assistant and MQTT
 
-With MQTT configured, the hub appears in Home Assistant through MQTT Discovery, as a **SureFlap Katzenklappe** device (the lock mode, the battery, the signal strength and the last event) and one device per pet, named after it: its location, its name, a location setting and, for a [flap using records](#command-key), its access. Pets are numbered 1 to 8 (the chip slot of a register-based flap), so renaming one keeps its device, entities and history.
+With MQTT configured, the hub appears in Home Assistant through MQTT Discovery, as a **SureFlap Katzenklappe** device (the lock mode, the battery, the signal strength of the flap, the Wi-Fi signal of the hub and the last event) and one device per pet, named after it: its location, its name, a location setting and, for a [flap using records](#command-key), its access. Pets are numbered 1 to 8 (the chip slot of a register-based flap), so renaming one keeps its device, entities and history.
 
 On the status page, each pet is named in its row of **Pets**; saving an empty name forgets the pet, with its chip and position. When a pet used another door, set its position there with **Inside** / **Outside**, or from Home Assistant.
 
@@ -325,7 +322,7 @@ An unattended write with a wrong key would corrupt the clock, and therefore the 
 
 The hub publishes the messages of its protocol decoding on the `sureflap/debug` MQTT topic and prints them on the USB serial console. The **Debug log** of the status page shows them too, with the radio frames.
 
-* **Mistyped Wi-Fi password or can't reach the hub:** after 3 attempts of 90 seconds without Wi-Fi (about 5 minutes), it automatically re-opens the `SureFlap-hub` access point for 5 minutes so you can fix credentials from a phone.
+* **Mistyped Wi-Fi password or can't reach the hub:** after 3 attempts of 90 seconds without Wi-Fi (about 5 minutes), it automatically re-opens the `SureFlap-hub` access point for 5 minutes so you can fix credentials from a phone. Once an OTA password is set, the page asks for it there too (user `admin`). If no prompt appears, open `http://192.168.4.1/` in the regular browser.
 * **Flap won't connect:** make sure the previous hub is unplugged, then read the **Debug log** of the status page:
   * no frame received: bring the ESP32 closer to the flap and press its settings button once (the green light shows the connection mode);
   * only `beaconreq`, or `start` repeated while failed transmissions increase: the flap probably does not hear the replies; bring the ESP32 closer to it.
@@ -379,7 +376,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I src src/rssi.c test/test_rssi.c -o test_
 | `src/record.c`, `src/record.h` | records of some flaps: setting commands and the key to send them, in plain C |
 | `src/capture.c`, `src/capture.h` | capture of a whole command of another hub, in plain C |
 | `src/rawdump.c`, `src/rawdump.h` | raw dump of the last frames heard from another hub, in plain C |
-| `src/rssi.c`, `src/rssi.h` | signal strength of the flap, in plain C |
+| `src/rssi.c`, `src/rssi.h` | average of the signal strengths (flap, Wi-Fi), in plain C |
 | `src/bridge.c` | MQTT, Home Assistant discovery, time and saved flap state |
 | `src/web_ui.c`, `src/captive_dns.c` | web interface, captive portal of the setup network |
 | `src/hub_config.c` | configuration stored in flash |

@@ -41,6 +41,7 @@
 #include "capture.h"
 #include "listen.h"
 #include "ota.h"
+#include "rssi.h"
 #include "status_led.h"
 #include "web_ui.h"
 
@@ -96,6 +97,10 @@ static volatile uint32_t tx_ok, tx_fail, tx_acked;
 static volatile int64_t tx_start_us;
 static volatile int32_t tx_us;    // from the last transmit request to its completion
 static volatile int8_t last_rssi;
+static rssi_t flap_rssi;             // of the frames of the flap only; guarded by rssi_mux
+static rssi_t wifi_rssi;             // guarded by rssi_mux, like its channel
+static uint8_t wifi_channel;
+static portMUX_TYPE rssi_mux = portMUX_INITIALIZER_UNLOCKED;
 static uint8_t hub_seq, hub_txseq, dev_ctr;
 // The latest MAC sequence number heard from the hub role while listening (listen_frame): this
 // hub's own frames share the official hub's address, so to the flap -- which drops a frame as
@@ -335,6 +340,50 @@ void hub_set_listening(bool on)
     hub_log_str("listen ", on ? "on: nothing is sent" : "off: answering the flap");
 }
 
+static void note_flap_signal(int8_t dbm)
+{
+    int64_t now_ms = esp_timer_get_time() / 1000;
+    taskENTER_CRITICAL(&rssi_mux);
+    rssi_add(&flap_rssi, dbm, now_ms);
+    taskEXIT_CRITICAL(&rssi_mux);
+}
+
+bool hub_flap_signal(int *dbm)
+{
+    int64_t now_ms = esp_timer_get_time() / 1000;
+    taskENTER_CRITICAL(&rssi_mux);
+    bool heard = rssi_get(&flap_rssi, now_ms, dbm);
+    taskEXIT_CRITICAL(&rssi_mux);
+    return heard;
+}
+
+// Measured by the watchdog task, every 5 s.
+static void note_wifi_signal(void)
+{
+    wifi_ap_record_t ap;
+    bool ok = wifi_up && esp_wifi_sta_get_ap_info(&ap) == ESP_OK;
+    int64_t now_ms = esp_timer_get_time() / 1000;
+    taskENTER_CRITICAL(&rssi_mux);
+    if (ok && ap.primary != wifi_channel) wifi_rssi.any = false;    // another access point, maybe
+    if (ok) {
+        rssi_add(&wifi_rssi, ap.rssi, now_ms);
+        wifi_channel = ap.primary;
+    } else {
+        wifi_rssi.any = false;
+    }
+    taskEXIT_CRITICAL(&rssi_mux);
+}
+
+bool hub_wifi_signal(int *dbm, int *channel)
+{
+    int64_t now_ms = esp_timer_get_time() / 1000;
+    taskENTER_CRITICAL(&rssi_mux);
+    bool known = wifi_up && rssi_get(&wifi_rssi, now_ms, dbm);
+    *channel = wifi_channel;
+    taskEXIT_CRITICAL(&rssi_mux);
+    return known;
+}
+
 void hub_get_radio(hub_radio_t *out)
 {
     *out = (hub_radio_t){
@@ -516,7 +565,8 @@ bool hub_queue_write(uint16_t reg, uint8_t value)
     return !busy && queue_writereg1(reg, value);
 }
 
-bool hub_queue_record(const uint8_t *frame, size_t n, bool background, bool readonly)
+// Queues a frame sent as it is, at up to `sends` check-ins until the flap acknowledges it.
+static bool queue_frame(const uint8_t *frame, size_t n, bool background, bool readonly, int sends)
 {
     if (n > sizeof cmd_buf) return false;
     taskENTER_CRITICAL(&cmd_mux);
@@ -524,7 +574,7 @@ bool hub_queue_record(const uint8_t *frame, size_t n, bool background, bool read
     if (free) {
         memcpy(cmd_buf, frame, n);
         cmd_len = (int)n;
-        cmd_retries = readonly ? 6 : 3;   // listening: the other hub often wins the check-in
+        cmd_retries = sends;
         cmd_waiting_ack = false;
         cmd_direct = true;
         cmd_background = background;
@@ -533,6 +583,17 @@ bool hub_queue_record(const uint8_t *frame, size_t n, bool background, bool read
     taskEXIT_CRITICAL(&cmd_mux);
     if (free) hub_log("cmd-queued ", frame, (int)n);
     return free;
+}
+
+bool hub_queue_record(const uint8_t *frame, size_t n, bool background, bool readonly)
+{
+    // readonly, while listening: the other hub often wins the check-in
+    return queue_frame(frame, n, background, readonly, readonly ? 6 : 3);
+}
+
+bool hub_queue_probe(const uint8_t *frame, size_t n)
+{
+    return queue_frame(frame, n, true, false, 1);
 }
 
 // cca: checks the channel is clear just before transmitting, rather than going out regardless.
@@ -591,6 +652,8 @@ static void hub_handle(const rxf_t *r)
     const uint8_t *p = d + o;
     int n = len - o;
     if (n < 1) return;
+    // its check-ins, reports and acknowledgements, not a flap looking for a hub
+    if (p[0] == 0x08 || p[0] == 0x0a || ((p[0] == 0x01 || p[0] == 0x02) && dev_online)) note_flap_signal(r->rssi);
 
     uint8_t out[8];
     if (p[0] == 0x07) { // Beacon Request -> Coordinator Beacon
@@ -618,6 +681,7 @@ static void hub_handle(const rxf_t *r)
         int64_t previous = last_beacon_us;
         last_beacon_us = esp_timer_get_time();
         if (!previous || last_beacon_us - previous > RECONNECT_US) bridge_on_connect();
+        bridge_on_checkin(p, n);
         dev_online = true;
         uint8_t txpkt[64];
         int txlen = 0;
@@ -682,6 +746,7 @@ static void hub_handle(const rxf_t *r)
         hub_tx(1, false, src, out, 4, false);
         hub_log(was_waiting ? "txcmd-ack " : "ack ", p, n);
         if (was_waiting && !background) bridge_on_tx(true);
+        else if (was_waiting) bridge_on_background_ack();
     } else if (p[0] == 0x0a && n > 1) {
         dev_ctr = p[1];
         hub_log("resync ", p, n);
@@ -704,6 +769,7 @@ static void listen_frame(const rxf_t *r)
     taskEXIT_CRITICAL(&heard_mux);
     if (f.from == LISTEN_IGNORED) return;
     last_rssi = r->rssi;
+    if (shown && f.from == LISTEN_FLAP) note_flap_signal(r->rssi);
     // the table of the status page offers its addresses: this tells when a new hub is heard
     if (f.new_hub && shown) hub_log("listen-hub ", f.src, 8);
     if (shown) hub_log(f.tag, f.payload, (int)f.len);
@@ -867,7 +933,11 @@ static led_state_t link_state(void)
     if (!wifi_up) return LED_NO_WIFI;
     if (listening) return LED_LISTENING;
     int64_t last = last_beacon_us;
-    return last && esp_timer_get_time() - last < 20000000 ? LED_FLAP : LED_SEARCHING;
+    if (!last || esp_timer_get_time() - last >= 20000000) return LED_SEARCHING;
+    // connected: the colour then follows the pets, purple as long as one is outside
+    int inside, outside;
+    bridge_pet_locations(&inside, &outside);
+    return outside ? LED_PETS_OUT : inside ? LED_PETS_IN : LED_FLAP;
 }
 
 static void wd_task(void *a)
@@ -891,6 +961,7 @@ static void wd_task(void *a)
         if (hb != last_hb) { last_hb = hb; stuck = 0; }
         else if ((stuck += 5) >= 90) { crumb[3] = 2; esp_restart(); }
 
+        note_wifi_signal();
         down = wifi_up ? 0 : down + 5;
         static int up;
         up = wifi_up ? up + 5 : 0;

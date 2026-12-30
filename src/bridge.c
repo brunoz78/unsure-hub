@@ -17,8 +17,10 @@
 #include "freertos/task.h"
 #include "mqtt_client.h"
 #include "nvs.h"
+#include "ha_text.h"
 #include "hub.h"
 #include "hub_config.h"
+#include "rssi.h"
 
 #define STATE_NS        "sfflap"
 #define STATE_KEY       "state"
@@ -32,12 +34,12 @@
 
 static const char *TAG = "bridge";
 
-typedef enum { MSG_FRAME, MSG_TX, MSG_TX_ACK, MSG_REPUBLISH, MSG_SET_LOCK, MSG_RENAME,
+typedef enum { MSG_FRAME, MSG_TX, MSG_TX_ACK, MSG_BACKGROUND_ACK, MSG_REPUBLISH, MSG_SET_LOCK, MSG_RENAME,
                MSG_PASSAGE_DIR, MSG_ADD_PET, MSG_SET_LOCATION,
                MSG_HUB_FRAME, MSG_SET_ACCESS, MSG_SET_CURFEW, MSG_CURFEW_TIMES, MSG_CONNECTED,
                MSG_READ_CHIPS, MSG_SET_TIME, MSG_REMOVE_CHIP, MSG_CURFEW_EXTRA, MSG_CURFEW_WINDOW, MSG_REQUEST_STATE,
                MSG_SOLVE_FURTHER, MSG_RESOLVE_CURFEW_KEY, MSG_WRITE_CURFEW_MEMORY, MSG_NUMBER_USED,
-               MSG_SESSION_OPEN, MSG_REPLAY_FRAME, MSG_WRITE_CURFEW_CHAIN } msg_type_t;
+               MSG_SESSION_OPEN, MSG_REPLAY_FRAME, MSG_WRITE_CURFEW_CHAIN, MSG_CHECKIN } msg_type_t;
 
 typedef struct {
     uint8_t type;
@@ -54,6 +56,7 @@ static volatile bool s_connected;
 static uint32_t s_announced;                // bit slot-1: discovery published for this pet
 static uint32_t s_access;                   // bit slot-1: with its access list
 static bool s_key_ready;                    // as last published
+static bool s_curfew;                       // flap_curfew_offered, the same
 static int s_push = PUSH_DONE;              // next step of the republish, PUSH_DONE when idle
 
 static void announce_pet(int slot);
@@ -198,6 +201,28 @@ static cJSON *event_json(void)
     return o;
 }
 
+// "None" is unknown to Home Assistant: the flap was not heard lately.
+static void push_signal(void)
+{
+    int dbm;
+    char text[8] = "None";
+    if (hub_flap_signal(&dbm)) snprintf(text, sizeof text, "%d", dbm);
+    publish_sub("signal/state", text, true);
+}
+
+static void push_wifi_signal(void)
+{
+    int dbm, channel;
+    char text[8] = "None";
+    cJSON *a = cJSON_CreateObject();
+    if (hub_wifi_signal(&dbm, &channel)) {
+        snprintf(text, sizeof text, "%d", dbm);
+        cJSON_AddNumberToObject(a, "channel", channel);
+    }
+    publish_sub("wifi_signal/state", text, true);
+    publish_json("wifi_signal/attrs", a, true);
+}
+
 static void push_last_event(void)
 {
     if (!s_flap.st.has_event) return;
@@ -276,10 +301,14 @@ static void push_battery(void)
     add_opt_str(a, "flap_clock", s_flap.st.battery.clock);
     add_opt_str(a, "updated", s_flap.st.battery.time);
     publish_json("battery/attrs", a, true);
+    char level[8];
+    snprintf(level, sizeof level, "%d", pct);
+    publish_sub("battery_level/state", level, true);
 }
 
 static void push_curfew(void)
 {
+    if (!s_curfew) return;    // withdrawn, see forget_curfew
     flap_time_t now = flap_now();
     // without a clock nor flap telemetry the curfew state is unknown
     if (!now.valid && s_flap.st.flap_curfew == FLAP_CURFEW_UNKNOWN) return;
@@ -303,8 +332,8 @@ static void push_curfew(void)
     cJSON *state = cJSON_GetObjectItem(schedule, "state");
     cJSON_AddStringToObject(a, "flap_curfew_state", state ? state->valuestring : "unknown");
     cJSON_Delete(schedule);
-    cJSON_AddStringToObject(a, "detail", locked ? "Keep in: pets can re-enter but not exit"
-                                         : none ? "No curfew" : "Pets can come and go");
+    cJSON_AddStringToObject(a, "detail", locked ? "Nur hinein: Tiere kommen herein, aber nicht hinaus"
+                                         : none ? "Keine Ausgangssperre" : "Tiere können hinein und hinaus");
     publish_json("curfew/attrs", a, true);
     for (int n = 0; n <= FLAP_CURFEW_EXTRA; n++) {
         char window[16], subtopic[24];
@@ -346,6 +375,28 @@ static void add_topic(cJSON *o, const char *key, const char *subtopic)
     cJSON_AddStringToObject(o, key, topic);
 }
 
+// Home Assistant shows the states in German; the topics keep the English names (ha_text.h).
+static char s_template[HA_TEMPLATE_LEN];    // not on the stack of the task; used with s_lock held
+
+static void add_state_text(cJSON *o, ha_text_t map)
+{
+    if (ha_state_template(map, s_template, sizeof s_template)) cJSON_AddStringToObject(o, "value_template", s_template);
+}
+
+// The same for a list, whose options are turned back into the English commands.
+static void add_command_text(cJSON *o, ha_text_t map)
+{
+    add_state_text(o, map);
+    if (ha_command_template(map, s_template, sizeof s_template)) {
+        cJSON_AddStringToObject(o, "command_template", s_template);
+    }
+}
+
+static void add_option(cJSON *options, ha_text_t map, const char *english)
+{
+    cJSON_AddItemToArray(options, cJSON_CreateString(ha_text(map, english)));
+}
+
 // Adds the device of an entity, which Home Assistant groups its entities under.
 static cJSON *add_device(cJSON *o, const char *id, const char *name, const char *model)
 {
@@ -364,13 +415,13 @@ static void add_pet_device(cJSON *o, int slot, const char *name)
 {
     char id[32];
     snprintf(id, sizeof id, HUB_DEVICE "_pet_%d", slot);
-    cJSON_AddStringToObject(add_device(o, id, name, "Pet"), "via_device", HUB_DEVICE);
+    cJSON_AddStringToObject(add_device(o, id, name, "Tier"), "via_device", HUB_DEVICE);
 }
 
 // The device of the flap, for the entities which have none yet.
 static void add_flap_device(cJSON *o)
 {
-    cJSON *dev = add_device(o, HUB_DEVICE, "SureFlap Cat Flap", "Cat Flap Connect");
+    cJSON *dev = add_device(o, HUB_DEVICE, "SureFlap Katzenklappe", "Cat Flap Connect");
     cJSON_AddStringToObject(dev, "sw_version", esp_app_get_description()->version);
     esp_netif_ip_info_t ip;
     esp_netif_t *netif = esp_netif_get_default_netif();
@@ -428,6 +479,7 @@ static void announce_pet(int slot)
         if (i == 0) {
             cJSON *where = entity(NULL, uid, eid, "mdi:cat");
             add_pet_device(where, slot, name);
+            add_state_text(where, HA_TEXT_LOCATION);
             snprintf(text, sizeof text, "pet/%d", slot);
             publish_sensor(object_id, text, where);
         } else if (i == 1) {
@@ -441,11 +493,12 @@ static void announce_pet(int slot)
             add_topic(field, "command_topic", text);
             publish_entity(component, object_id, field);
         } else if (i == 2) {
-            cJSON *choice = entity("Location", uid, eid, "mdi:home-map-marker");
+            cJSON *choice = entity("Aufenthaltsort", uid, eid, "mdi:home-map-marker");
             add_pet_device(choice, slot, name);
             cJSON *options = cJSON_AddArrayToObject(choice, "options");
-            cJSON_AddItemToArray(options, cJSON_CreateString(flap_location_name(FLAP_LOC_INSIDE)));
-            cJSON_AddItemToArray(options, cJSON_CreateString(flap_location_name(FLAP_LOC_OUTSIDE)));
+            add_option(options, HA_TEXT_LOCATION, flap_location_name(FLAP_LOC_INSIDE));
+            add_option(options, HA_TEXT_LOCATION, flap_location_name(FLAP_LOC_OUTSIDE));
+            add_command_text(choice, HA_TEXT_LOCATION);
             snprintf(text, sizeof text, "pet/%d/state", slot);
             add_topic(choice, "state_topic", text);
             snprintf(text, sizeof text, "pet/%d/location/set", slot);
@@ -453,12 +506,13 @@ static void announce_pet(int slot)
             publish_entity(component, object_id, choice);
         } else if (s_flap.st.records.key.valid) {
             s_access |= 1u << (slot - 1);
-            cJSON *list = entity("Access", uid, eid, "mdi:home-lock");
+            cJSON *list = entity("Recht", uid, eid, "mdi:home-lock");
             add_pet_device(list, slot, name);
             cJSON *options = cJSON_AddArrayToObject(list, "options");
             for (int access = 0; access < FLAP_ACCESS_COUNT; access++) {
-                cJSON_AddItemToArray(options, cJSON_CreateString(flap_access_name(access)));
+                add_option(options, HA_TEXT_ACCESS, flap_access_name(access));
             }
+            add_command_text(list, HA_TEXT_ACCESS);
             // available while the hub is online and can set the access of this pet
             cJSON *availability = cJSON_AddArrayToObject(list, "availability");
             cJSON *hub = cJSON_CreateObject(), *pet = cJSON_CreateObject();
@@ -497,28 +551,79 @@ static void forget_pet(int slot)
     }
 }
 
+// The curfew is not offered: its entities go, and their retained states.
+static void forget_curfew(void)
+{
+    char topic[TOPIC_LEN], subtopic[32];
+    snprintf(topic, sizeof topic, "%s/sensor/sureflap_curfew/config", g_cfg.disc_prefix);
+    publish_raw(topic, "", 1, true);
+    publish_sub("curfew/state", "", true);
+    publish_sub("curfew/attrs", "", true);
+    for (int n = 1; n <= FLAP_CURFEW_EXTRA + 1; n++) {
+        snprintf(topic, sizeof topic, "%s/text/sureflap_curfew_window_%d/config", g_cfg.disc_prefix, n);
+        publish_raw(topic, "", 1, true);
+        snprintf(subtopic, sizeof subtopic, "curfew/window/%d", n);
+        publish_sub(subtopic, "", true);
+    }
+}
+
 static void announce_fixed(void)
 {
-    publish_sensor("sureflap_curfew", "curfew",
-        entity("Curfew", "sureflap_catflap_curfew", "sensor.catflap_curfew", "mdi:lock-clock"));
-    publish_sensor("sureflap_last_event", "last_event",
-        entity("Last event", "sureflap_catflap_last_event", "sensor.catflap_last_event", "mdi:door"));
-    publish_sensor("sureflap_lock_mode", "lock_mode",
-        entity("Lock state", "sureflap_catflap_lock_mode", "sensor.catflap_lock_mode", "mdi:lock-check"));
+    if (s_curfew) {
+        cJSON *curfew = entity("Ausgangssperre", "sureflap_catflap_curfew", "sensor.catflap_curfew", "mdi:lock-clock");
+        add_state_text(curfew, HA_TEXT_CURFEW);
+        publish_sensor("sureflap_curfew", "curfew", curfew);
+    }
 
-    cJSON *batt = entity("Battery", "sureflap_catflap_battery", "sensor.catflap_battery", "mdi:battery");
+    cJSON *event = entity("Letztes Ereignis", "sureflap_catflap_last_event", "sensor.catflap_last_event", "mdi:door");
+    if (ha_event_template(s_template, sizeof s_template)) cJSON_AddStringToObject(event, "value_template", s_template);
+    publish_sensor("sureflap_last_event", "last_event", event);
+
+    cJSON *lock = entity("Stand der Verriegelung", "sureflap_catflap_lock_mode", "sensor.catflap_lock_mode",
+                         "mdi:lock-check");
+    add_state_text(lock, HA_TEXT_LOCK);
+    publish_sensor("sureflap_lock_mode", "lock_mode", lock);
+
+    cJSON *batt = entity("Batteriespannung", "sureflap_catflap_battery", "sensor.catflap_battery", "mdi:battery");
     cJSON_AddStringToObject(batt, "device_class", "voltage");
     cJSON_AddStringToObject(batt, "state_class", "measurement");
     cJSON_AddStringToObject(batt, "unit_of_measurement", "V");
+    cJSON_AddNumberToObject(batt, "suggested_display_precision", 2);    // whole volts by default
     publish_sensor("sureflap_battery", "battery", batt);
+
+    // the same reading as a percentage, by the curve of the battery type set on the config page:
+    // its own entity, so Home Assistant shows it as the battery of the device and can graph it
+    cJSON *level = entity("Batterie", "sureflap_catflap_battery_level", "sensor.catflap_battery_level",
+                          "mdi:battery");
+    cJSON_AddStringToObject(level, "device_class", "battery");
+    cJSON_AddStringToObject(level, "state_class", "measurement");
+    cJSON_AddStringToObject(level, "unit_of_measurement", "%");
+    add_topic(level, "state_topic", "battery_level/state");
+    publish_entity("sensor", "sureflap_battery_level", level);
+
+    cJSON *strength = entity("Signalstärke", "sureflap_catflap_signal", "sensor.catflap_signal", "mdi:signal");
+    cJSON_AddStringToObject(strength, "device_class", "signal_strength");
+    cJSON_AddStringToObject(strength, "state_class", "measurement");
+    cJSON_AddStringToObject(strength, "unit_of_measurement", "dBm");
+    cJSON_AddStringToObject(strength, "entity_category", "diagnostic");
+    add_topic(strength, "state_topic", "signal/state");
+    publish_entity("sensor", "sureflap_signal", strength);
+
+    cJSON *wifi = entity("WLAN-Signal des Hubs", "sureflap_catflap_wifi_signal", "sensor.catflap_wifi_signal",
+                         "mdi:wifi");
+    cJSON_AddStringToObject(wifi, "device_class", "signal_strength");
+    cJSON_AddStringToObject(wifi, "state_class", "measurement");
+    cJSON_AddStringToObject(wifi, "unit_of_measurement", "dBm");
+    cJSON_AddStringToObject(wifi, "entity_category", "diagnostic");
+    publish_sensor("sureflap_wifi_signal", "wifi_signal", wifi);
 }
 
 static void announce_windows(void)
 {
     // the four windows of the curfew of the hub, "HH:MM-HH:MM" or nothing for those but the first
     for (int n = 1; n <= FLAP_CURFEW_EXTRA + 1; n++) {
-        char name[24], uid[40], eid[40], object_id[32], subtopic[32];
-        snprintf(name, sizeof name, "Curfew window %d", n);
+        char name[32], uid[40], eid[40], object_id[32], subtopic[32];
+        snprintf(name, sizeof name, "Ausgangssperre Fenster %d", n);
         snprintf(uid, sizeof uid, "sureflap_catflap_curfew_window_%d", n);
         snprintf(eid, sizeof eid, "text.catflap_curfew_window_%d", n);
         snprintf(object_id, sizeof object_id, "sureflap_curfew_window_%d", n);
@@ -544,8 +649,8 @@ static void announce_buttons(void)
 {
     // buttons: the payload of a press is "PRESS"
     static const struct { const char *name, *id, *topic, *icon; } BUTTONS[] = {
-        { "Set the time", "set_time", "time/set", "mdi:clock-check" },
-        { "Read the chips", "read_chips", "chips/read", "mdi:chip" },
+        { "Uhr stellen", "set_time", "time/set", "mdi:clock-check" },
+        { "Chips lesen", "read_chips", "chips/read", "mdi:chip" },
     };
     for (size_t i = 0; i < sizeof BUTTONS / sizeof BUTTONS[0]; i++) {
         char uid[40], eid[40], object_id[32];
@@ -562,11 +667,14 @@ static void announce_buttons(void)
 
 static void announce_select(void)
 {
-    cJSON *sel = entity("Lock mode", "sureflap_catflap_lock_select", "select.catflap_lock_mode", "mdi:door-closed-lock");
+    cJSON *sel = entity("Verriegelung", "sureflap_catflap_lock_select", "select.catflap_lock_mode", "mdi:door-closed-lock");
     add_topic(sel, "state_topic", "lock_mode/state");
     add_topic(sel, "command_topic", "lock_mode/set");
     cJSON *opts = cJSON_AddArrayToObject(sel, "options");
-    for (int i = 0; i < FLAP_LOCK_COUNT; i++) cJSON_AddItemToArray(opts, cJSON_CreateString(flap_lock_name(i)));
+    for (int i = 0; i < FLAP_LOCK_COUNT; i++) {
+        if (i != FLAP_LOCK_CURFEW || s_curfew) add_option(opts, HA_TEXT_LOCK, flap_lock_name(i));
+    }
+    add_command_text(sel, HA_TEXT_LOCK);
     publish_entity("select", "sureflap_lock_mode", sel);
 }
 
@@ -579,13 +687,15 @@ static int push_step(int step)
 {
     switch (step) {
     case 0: announce_fixed(); break;
-    case 1: announce_windows(); break;
+    case 1: if (s_curfew) announce_windows(); else forget_curfew(); break;
     case 2: announce_buttons(); break;
     case 3: announce_select(); break;
     case PUSH_STATES:
         push_curfew();
         push_lock();
         push_battery();
+        push_signal();
+        push_wifi_signal();
         push_last_event();
         break;
     default:
@@ -611,7 +721,10 @@ static void op_publish(void *ctx, flap_pub_t what, int slot)
         push_last_event();
         break;
     case FLAP_PUB_PET:     push_pet(slot); break;
-    case FLAP_PUB_LOCK:    push_lock(); break;
+    case FLAP_PUB_LOCK:
+        push_lock();
+        push_curfew();    // the hub changes the lock mode at the times of its curfew: open or locked
+        break;
     case FLAP_PUB_BATTERY: push_battery(); break;
     case FLAP_PUB_ALL:     push_all(); break;
     case FLAP_PUB_PASSAGE: push_passage(); break;
@@ -659,6 +772,11 @@ static bool op_send_record(void *ctx, const uint8_t *frame, size_t n, bool backg
 static void op_sync_key(void *ctx, const uint8_t k[REC_KEY_LEN], uint16_t number, bool valid)
 {
     hub_sync_key(k, number, valid);
+}
+
+static bool op_send_probe(void *ctx, const uint8_t *frame, size_t n)
+{
+    return hub_queue_probe(frame, n);
 }
 
 static void op_log(void *ctx, const char *msg)
@@ -766,9 +884,19 @@ void bridge_on_number_used(uint16_t number)
     post(MSG_NUMBER_USED, &number, sizeof number);
 }
 
+void bridge_on_checkin(const uint8_t *p, int n)
+{
+    if (n > 0 && n <= 127) post(MSG_CHECKIN, p, (size_t)n);
+}
+
 void bridge_on_tx(bool acked)
 {
     post(acked ? MSG_TX_ACK : MSG_TX, NULL, 0);
+}
+
+void bridge_on_background_ack(void)
+{
+    post(MSG_BACKGROUND_ACK, NULL, 0);
 }
 
 // MSG_PASSAGE_DIR: the passage id followed by the direction.
@@ -1087,6 +1215,7 @@ static void bridge_task(void *arg)
 {
     int64_t last_push = 0;
     bool had_time = false;
+    rssi_report_t signal_told = { 0 }, wifi_told = { 0 };
     msg_t m;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     flap_sync_key(&s_flap);     // a verified key survives reboots
@@ -1114,6 +1243,9 @@ static void bridge_task(void *arg)
                 flap_record_number_used(&s_flap, number);
                 break;
             }
+            case MSG_CHECKIN:
+                flap_checkin(&s_flap, m.data, m.len, flap_now(), now_ms());
+                break;
             case MSG_SET_ACCESS:
                 if (hub_listening()) {
                     flap_refuse_access(&s_flap, m.data[0], m.data[1], "the hub is in listening mode");
@@ -1124,6 +1256,9 @@ static void bridge_task(void *arg)
             case MSG_TX:
             case MSG_TX_ACK:
                 flap_command_progress(&s_flap, m.type == MSG_TX_ACK);
+                break;
+            case MSG_BACKGROUND_ACK:
+                flap_background_acked(&s_flap);
                 break;
             case MSG_REPUBLISH:
                 s_push = 0;    // the entities first, then the states
@@ -1257,11 +1392,23 @@ static void bridge_task(void *arg)
             s_key_ready = !s_key_ready;
             push_all();
         }
+        // its entities come and go with it
+        bool offered = flap_curfew_offered(&s_flap, g_cfg.curfew_shown);
+        if (offered != s_curfew) {
+            s_curfew = offered;
+            s_push = 0;
+        }
         // a coherent command key means a session worth capturing from: rearm on its own if the
         // capture stopped (full) meanwhile, so nothing manual is needed -- whether listening or
         // actively driving the flap ourselves, a command we send and the report that follows
         // teach rec_solve_further the same way a passively overheard one would (flap_solve_further)
         if (s_key_ready && !hub_capture_armed()) hub_capture_arm();
+        int dbm = 0;
+        bool heard = hub_flap_signal(&dbm);
+        if (rssi_due(&signal_told, heard, dbm, now_ms())) push_signal();
+        int channel;
+        bool wifi = hub_wifi_signal(&dbm, &channel);
+        if (rssi_due(&wifi_told, wifi, dbm, now_ms())) push_wifi_signal();
         int64_t us = esp_timer_get_time();
         bool time_ok = t.valid;
         if ((time_ok && !had_time) || us - last_push >= REPUBLISH_US) {
@@ -1290,6 +1437,7 @@ void bridge_start(void)
 
     static flap_cfg_t cfg;
     cfg.toggle_on_in = g_cfg.toggle_on_in;
+    cfg.battery_type = g_cfg.battery_type;
     cfg.home_country = flap_country_number(g_cfg.country);
     if (!flap_parse_pets(g_cfg.pets, cfg.pets)) ESP_LOGW(TAG, "invalid pet list '%s'", g_cfg.pets);
     if (!flap_parse_chips(g_cfg.chips, &cfg)) ESP_LOGW(TAG, "invalid chip list '%s'", g_cfg.chips);
@@ -1307,13 +1455,14 @@ void bridge_start(void)
         .revoke_key = op_revoke_key,
         .send_record = op_send_record,
         .sync_key = op_sync_key,
+        .send_probe = op_send_probe,
         .log = op_log,
     };
-    static flap_state_t saved;
-    bool have = load_state(&saved);
+    bool have = load_state(&s_saved);       // s_saved: a copy of its own would only take memory
     s_lock = xSemaphoreCreateMutex();
-    flap_init(&s_flap, &cfg, &ops, have ? &saved : NULL);
+    flap_init(&s_flap, &cfg, &ops, have ? &s_saved : NULL);
     s_saved = s_flap.st;
+    s_curfew = flap_curfew_offered(&s_flap, g_cfg.curfew_shown);
 
     s_queue = xQueueCreate(24, sizeof(msg_t));
     ESP_ERROR_CHECK(s_lock && s_queue ? ESP_OK : ESP_ERR_NO_MEM);
@@ -1332,4 +1481,17 @@ void bridge_get_status(bridge_status_t *out)
     struct tm tm;
     out->time_valid = local_now(&tm);
     if (out->time_valid) strftime(out->time, sizeof out->time, "%Y-%m-%d %H:%M:%S", &tm);
+}
+
+void bridge_pet_locations(int *inside, int *outside)
+{
+    *inside = *outside = 0;
+    if (!s_lock) return;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    for (int slot = 1; slot <= FLAP_MAX_PETS; slot++) {
+        if (!flap_pet_known(&s_flap, slot)) continue;
+        if (s_flap.st.location[slot - 1] == FLAP_LOC_INSIDE) (*inside)++;
+        else if (s_flap.st.location[slot - 1] == FLAP_LOC_OUTSIDE) (*outside)++;
+    }
+    xSemaphoreGive(s_lock);
 }

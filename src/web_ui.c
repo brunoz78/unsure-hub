@@ -11,6 +11,7 @@
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_netif.h"
+#include "esp_ota_ops.h"
 #include "esp_random.h"
 #include "esp_spiffs.h"
 #include "esp_system.h"
@@ -149,6 +150,11 @@ static esp_err_t script_get(httpd_req_t *r)
     return send_file(r, "application/javascript; charset=utf-8", "app.js");
 }
 
+static esp_err_t lang_get(httpd_req_t *r)
+{
+    return send_file(r, "application/javascript; charset=utf-8", "lang.js");
+}
+
 // A short message; with refresh > 0 the browser returns to "/" after that many seconds.
 static esp_err_t message(httpd_req_t *r, const char *status, const char *title, const char *text, int refresh)
 {
@@ -168,9 +174,11 @@ static esp_err_t message(httpd_req_t *r, const char *status, const char *title, 
 // ---- security ----
 
 // HTTP Basic "admin" / OTA password, as in ArduinoOTA based projects. Sends the 401 itself when refused.
+// Also asked by the setup access point once a password is set: it opens again after an outage of
+// the Wi-Fi, to anybody in range. On first use there is none yet, and the page is open.
 static bool authorized(httpd_req_t *r)
 {
-    if (s_ap_mode || !g_cfg.ota_pass[0]) return true;
+    if (!g_cfg.ota_pass[0]) return true;
     char plain[80], expected[128] = "Basic ", got[160] = "";
     snprintf(plain, sizeof plain, "admin:%s", g_cfg.ota_pass);
     size_t n = 0;
@@ -182,7 +190,8 @@ static bool authorized(httpd_req_t *r)
     }
     httpd_resp_set_status(r, "401 Unauthorized");
     httpd_resp_set_hdr(r, "WWW-Authenticate", "Basic realm=\"Unsure Hub\"");
-    httpd_resp_sendstr(r, "Authentication required (user: admin)");
+    httpd_resp_set_type(r, "text/plain; charset=utf-8");
+    httpd_resp_sendstr(r, "Anmeldung nötig (Benutzer: admin)");
     return false;
 }
 
@@ -202,6 +211,62 @@ static void restart_soon(void)
 {
     vTaskDelay(pdMS_TO_TICKS(1000));
     esp_restart();
+}
+
+// ---- firmware update from the browser ----
+
+// The image (the application .bin) as the raw body of the request, from the configuration
+// page: written to the other application partition, which boots next if it is a firmware of
+// this project. The settings are kept.
+static esp_err_t update_post(httpd_req_t *r)
+{
+    if (!authorized(r) || !same_origin(r)) return ESP_OK;
+    if (!g_cfg.ota_pass[0]) {    // authorized() lets everybody in then: refused, as ArduinoOTA does
+        httpd_resp_set_status(r, "403 Forbidden");
+        return httpd_resp_sendstr(r, "Zuerst ein OTA-Passwort setzen");
+    }
+    const esp_partition_t *part = esp_ota_get_next_update_partition(NULL);
+    if (!part || r->content_len == 0 || r->content_len > part->size) {
+        httpd_resp_set_status(r, "400 Bad Request");
+        return httpd_resp_sendstr(r, "Kein Firmware-Image in passender Grösse");
+    }
+    esp_ota_handle_t h = 0;
+    if (esp_ota_begin(part, OTA_WITH_SEQUENTIAL_WRITES, &h) != ESP_OK) {
+        httpd_resp_set_status(r, "500 Internal Server Error");
+        return httpd_resp_sendstr(r, "Das Update lässt sich nicht starten");
+    }
+    static char buf[2048];
+    const char *error = NULL;
+    size_t got = 0;
+    int timeouts = 0;
+    while (!error && got < r->content_len) {
+        size_t want = r->content_len - got < sizeof buf ? r->content_len - got : sizeof buf;
+        int n = httpd_req_recv(r, buf, want);
+        if (n == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < 5) continue;
+        if (n <= 0) error = "Übertragung unterbrochen";
+        else if (esp_ota_write(h, buf, (size_t)n) != ESP_OK) error = "Kein Firmware-Image";
+        else got += (size_t)n;
+    }
+    esp_app_desc_t desc;
+    if (error) {
+        esp_ota_abort(h);
+    } else if (esp_ota_end(h) != ESP_OK) {
+        error = "Ungültiges Firmware-Image";
+    } else if (esp_ota_get_partition_description(part, &desc) != ESP_OK ||
+               strcmp(desc.project_name, esp_app_get_description()->project_name) != 0) {
+        error = "Firmware eines anderen Projekts";
+    } else if (esp_ota_set_boot_partition(part) != ESP_OK) {
+        error = "Die neue Firmware lässt sich nicht aktivieren";
+    }
+    if (error) {
+        ESP_LOGW(TAG, "browser update refused: %s", error);
+        httpd_resp_set_status(r, "400 Bad Request");
+        return httpd_resp_sendstr(r, error);
+    }
+    ESP_LOGI(TAG, "browser update: %u bytes, restarting", (unsigned)got);
+    httpd_resp_sendstr(r, "Aktualisiert: Der Hub startet mit der neuen Firmware");
+    restart_soon();
+    return ESP_OK;
 }
 
 // ---- status page ----
@@ -305,18 +370,6 @@ static void add_frame_hex(cJSON *o, const char *key, const uint8_t *bytes, size_
     cJSON_AddStringToObject(o, key, text);
 }
 
-// Like add_frame_hex, but for a key not every byte of which is known yet: "??" for one that
-// is not, bit i of known standing for byte i.
-static void add_masked_hex(cJSON *o, const char *key, const uint8_t *bytes, size_t n, uint32_t known)
-{
-    char text[2 * CAPTURE_FRAME_MAX + 1] = "";
-    for (size_t i = 0; i < n && i < CAPTURE_FRAME_MAX; i++) {
-        if (known & (1u << i)) snprintf(text + 2 * i, 3, "%02x", bytes[i]);
-        else memcpy(text + 2 * i, "??", 2);
-    }
-    cJSON_AddStringToObject(o, key, text);
-}
-
 // The frames frozen by a capture armed on the listening page: a command of a hub, the report
 // answering it and its acknowledgement, kept whole however long the check-in cycle runs.
 static void send_capture(json_stream_t *js, const flap_t *f)
@@ -376,11 +429,13 @@ static void add_listening(cJSON *o)
     }
 }
 
+// Read without a password: whether a key is known, never its bytes.
 static void send_status(json_stream_t *js, const bridge_status_t *s)
 {
     const flap_t *f = &s->flap;
     cJSON *o = js->o;
     cJSON_AddStringToObject(o, "firmware", esp_app_get_description()->version);
+    cJSON_AddStringToObject(o, "firmware_built", HUB_BUILT);    // UTC, set by src/CMakeLists.txt
     cJSON_AddBoolToObject(o, "listening", hub_listening());
     add_listening(o);
     send_capture(js, f);
@@ -399,30 +454,6 @@ static void send_status(json_stream_t *js, const bridge_status_t *s)
         cJSON *so = cJSON_AddObjectToObject(o, "session");
         cJSON_AddStringToObject(so, "id", id);
         cJSON_AddBoolToObject(so, "verified", session->verified);
-        // filled in further, past what the session's own passive learning reached, from
-        // whatever the command key or a deep key already know of the very same per-session
-        // keystream: byte 5 excluded, not part of it for a record (rec_key_t's own raw5)
-        uint8_t key_shown[FLAP_KEY_LEN];
-        uint32_t known_shown = session->known;
-        memcpy(key_shown, session->k, sizeof key_shown);
-        const rec_key_t *rkey = &f->st.records.key;
-        if (rkey->valid && rkey->hdr[0] == session->hdr[0] && rkey->hdr[1] == session->hdr[1]) {
-            for (size_t i = 4; i < REC_KEY_LEN && i < FLAP_KEY_LEN; i++) {
-                if (i != 5 && !(known_shown & (1u << i))) {
-                    key_shown[i] = rkey->k[i];
-                    known_shown |= (uint32_t)1u << i;
-                }
-            }
-        }
-        if (f->deep.key.valid && f->deep.key.hdr[0] == session->hdr[0] && f->deep.key.hdr[1] == session->hdr[1]) {
-            for (size_t i = 4; i < f->deep.key.reach && i < FLAP_KEY_LEN; i++) {
-                if (i != 5 && !(known_shown & (1u << i))) {
-                    key_shown[i] = f->deep.key.k[i];
-                    known_shown |= (uint32_t)1u << i;
-                }
-            }
-        }
-        add_masked_hex(so, "key", key_shown, FLAP_KEY_LEN, known_shown);
     } else {
         cJSON_AddNullToObject(o, "session");
     }
@@ -434,11 +465,12 @@ static void send_status(json_stream_t *js, const bridge_status_t *s)
         cJSON *command_key = cJSON_AddObjectToObject(o, "command_key");
         cJSON_AddStringToObject(command_key, "session", id);
         cJSON_AddBoolToObject(command_key, "ready", flap_command_key_ready(f));
-        // bytes 4 to REC_KEY_LEN-1 of the keystream itself, for diagnosis (0..3 and 5 unused)
-        add_frame_hex(command_key, "key", key->k + 4, REC_KEY_LEN - 4);
     } else {
         cJSON_AddNullToObject(o, "command_key");
     }
+    char search[80];
+    flap_key_search(f, search, sizeof search);
+    cJSON_AddStringToObject(o, "key_search", search);
     json_flush(js);
     add_opt_string(o, "chip_reading", f->list.status);
     add_opt_string(o, "time_set", f->time_set.status);
@@ -463,6 +495,7 @@ static void send_status(json_stream_t *js, const bridge_status_t *s)
     cJSON_AddStringToObject(o, "command_status", f->cmd_status);
     json_flush(js);
     cJSON *curfew = cJSON_AddObjectToObject(o, "curfew");
+    cJSON_AddBoolToObject(curfew, "offered", flap_curfew_offered(f, g_cfg.curfew_shown));
     cJSON_AddBoolToObject(curfew, "enabled", flap_curfew_enabled(f));
     add_hhmm(curfew, "lock_at", f->cfg.fallback_lock_min);
     add_hhmm(curfew, "unlock_at", f->cfg.fallback_unlock_min);
@@ -530,6 +563,17 @@ static void send_status(json_stream_t *js, const bridge_status_t *s)
         cJSON_AddNumberToObject(battery, "pct", flap_battery_pct(f));
     } else {
         cJSON_AddNullToObject(o, "battery");
+    }
+    int dbm;
+    if (hub_flap_signal(&dbm)) cJSON_AddNumberToObject(o, "signal", dbm);
+    else cJSON_AddNullToObject(o, "signal");
+    int channel;
+    if (hub_wifi_signal(&dbm, &channel)) {
+        cJSON *wifi = cJSON_AddObjectToObject(o, "wifi");
+        cJSON_AddNumberToObject(wifi, "signal", dbm);
+        cJSON_AddNumberToObject(wifi, "channel", channel);
+    } else {
+        cJSON_AddNullToObject(o, "wifi");
     }
     char event[80] = "";
     if (f->st.has_event) flap_format_event(f, &f->st.last_event, event, sizeof event);
@@ -739,7 +783,7 @@ static esp_err_t root_get(httpd_req_t *r)
 // Passwords are never sent back to the browser.
 static const char *secret_hint(bool is_set)
 {
-    return is_set ? "unchanged if left blank" : "";
+    return is_set ? "unverändert, wenn leer" : "";
 }
 
 static esp_err_t config_get(httpd_req_t *r)
@@ -759,6 +803,10 @@ static esp_err_t config_get(httpd_req_t *r)
         { "MQPRE", c->mqtt_prefix },
         { "MQDIS", c->disc_prefix },
         { "TOGGLE_CHECKED", c->toggle_on_in ? "checked" : "" },
+        { "CURFEW_CHECKED", c->curfew_shown ? "checked" : "" },
+        { "BATT0", c->battery_type == HUB_BATT_ALKALINE ? "selected" : "" },
+        { "BATT1", c->battery_type == HUB_BATT_NIMH4 ? "selected" : "" },
+        { "BATT2", c->battery_type == HUB_BATT_NIMH5 ? "selected" : "" },
         { "TZ", c->tz },
         { "NTP", c->ntp },
         { "OTA_HINT", secret_hint(c->ota_pass[0]) },
@@ -858,6 +906,10 @@ static const char *parse_config(const char *body, hub_cfg_t *n)
 
     GET("cc", country);
     GET("mqh", mqtt_host);
+    // the stored password is not sent to another server than the one it was entered for
+    trim_spaces(n->mqtt_host);
+    bool other_server = strcmp(n->mqtt_host, g_cfg.mqtt_host) != 0;
+    if (other_server) n->mqtt_pass[0] = '\0';
     char port[8] = "";
     form_get(body, "mqp", port, sizeof port, &too_long);
     GET("mqu", mqtt_user);
@@ -867,22 +919,30 @@ static const char *parse_config(const char *body, hub_cfg_t *n)
     GET("mqdis", disc_prefix);
     char toggle[4];
     n->toggle_on_in = form_get(body, "toggle", toggle, sizeof toggle, &too_long);
+    n->curfew_shown = form_get(body, "cfshow", toggle, sizeof toggle, &too_long);
+    char batt[4] = "";
+    if (form_get(body, "batt", batt, sizeof batt, &too_long)) {
+        long b = strtol(batt, NULL, 10);
+        n->battery_type = b >= 0 && b < HUB_BATT_TYPES ? (uint8_t)b : HUB_BATT_ALKALINE;
+    }
     GET("tz", tz);
     GET("ntp", ntp);
     GET_SECRET("ota", ota_pass);
 #undef GET
 #undef GET_SECRET
-    if (too_long) return "A value is too long.";
+    if (too_long) return "Ein Wert ist zu lang.";
     long p = strtol(port, NULL, 10);
-    if (p < 1 || p > 65535) return "The MQTT port must be between 1 and 65535.";
+    if (p < 1 || p > 65535) return "Der MQTT-Port muss zwischen 1 und 65535 liegen.";
     n->mqtt_port = (uint16_t)p;
     cfg_sanitize(n);
-    if (!n->wifi5_ssid[0]) return "The Wi-Fi SSID is required.";
-    if (!n->mqtt_host[0]) return "The MQTT server is required.";
+    if (!n->wifi5_ssid[0]) return "Die SSID des WLANs fehlt.";
+    if (!n->mqtt_host[0]) return "Der MQTT-Server fehlt.";
+    if (other_server && g_cfg.mqtt_pass[0] && n->mqtt_user[0] && !n->mqtt_pass[0])
+        return "Für den neuen MQTT-Server das MQTT-Passwort neu eingeben.";
     if (!topic_prefix_ok(n->mqtt_prefix) || !topic_prefix_ok(n->disc_prefix))
-        return "A topic prefix cannot contain + or #, nor start or end with /.";
+        return "Ein Topic-Präfix darf weder + noch # enthalten und nicht mit / beginnen oder enden.";
     if (strlen(n->ota_pass) < 8 && (s_ap_mode || n->ota_pass[0]))
-        return "The OTA password needs at least 8 characters.";
+        return "Das OTA-Passwort braucht mindestens 8 Zeichen.";
     return NULL;
 }
 
@@ -890,7 +950,7 @@ static esp_err_t config_post(httpd_req_t *r)
 {
     if (!authorized(r) || !same_origin(r)) return ESP_OK;
     if (r->content_len == 0 || r->content_len > FORM_MAX)
-        return message(r, "400 Bad Request", "Invalid settings", "Unexpected form size.", 0);
+        return message(r, "400 Bad Request", "Ungültige Einstellungen", "Unerwartete Grösse des Formulars.", 0);
     char *body = malloc(r->content_len + 1);
     hub_cfg_t *n = malloc(sizeof *n);
     if (!body || !n) {
@@ -916,12 +976,12 @@ static esp_err_t config_post(httpd_req_t *r)
     free(body);
     if (error) {
         free(n);
-        return message(r, "400 Bad Request", "Invalid settings", error, 0);
+        return message(r, "400 Bad Request", "Ungültige Einstellungen", error, 0);
     }
     g_cfg = *n;
     free(n);
     cfg_save();
-    message(r, "200 OK", "Saved", "The hub is restarting with the new settings.", 12);
+    message(r, "200 OK", "Gespeichert", "Der Hub startet mit den neuen Einstellungen.", 12);
     restart_soon();
     return ESP_OK;
 }
@@ -931,7 +991,7 @@ static esp_err_t config_post(httpd_req_t *r)
 static esp_err_t restart_post(httpd_req_t *r)
 {
     if (!authorized(r) || !same_origin(r)) return ESP_OK;
-    message(r, "200 OK", "Restarting", "The hub is restarting.", 12);
+    message(r, "200 OK", "Neustart", "Der Hub startet neu.", 12);
     restart_soon();
     return ESP_OK;
 }
@@ -966,7 +1026,7 @@ static esp_err_t pet_post(httpd_req_t *r)
     if (!authorized(r) || !same_origin(r)) return ESP_OK;
     char body[192], slot_text[4] = "", chip[24] = "", name[FLAP_NAME_LEN] = "";
     bool too_long = false;
-    if (!read_form(r, body, sizeof body)) return message(r, "400 Bad Request", "Invalid request", "Unexpected form.", 0);
+    if (!read_form(r, body, sizeof body)) return message(r, "400 Bad Request", "Ungültige Anfrage", "Unerwartetes Formular.", 0);
     bool rename = form_get(body, "slot", slot_text, sizeof slot_text, &too_long);
     form_get(body, "chip", chip, sizeof chip, &too_long);
     bool named = form_get(body, "name", name, sizeof name, &too_long);
@@ -976,7 +1036,7 @@ static esp_err_t pet_post(httpd_req_t *r)
     bool ok = named && !too_long && !strchr(name, ',') &&
               (rename ? slot >= 1 && slot <= FLAP_MAX_PETS : name[0] && flap_parse_chip(chip, number));
     if (!ok)
-        return message(r, "400 Bad Request", "Invalid pet", "A name without comma, 31 bytes at most, is required.", 0);
+        return message(r, "400 Bad Request", "Ungültiges Tier", "Nötig ist ein Name ohne Komma mit höchstens 31 Bytes.", 0);
     if (rename) bridge_rename_pet((int)slot, name);
     else bridge_add_pet(number, name);
     return back_to_status(r);
@@ -988,7 +1048,7 @@ static esp_err_t passage_post(httpd_req_t *r)
 {
     if (!authorized(r) || !same_origin(r)) return ESP_OK;
     char body[128];
-    if (!read_form(r, body, sizeof body)) return message(r, "400 Bad Request", "Invalid request", "Unexpected form.", 0);
+    if (!read_form(r, body, sizeof body)) return message(r, "400 Bad Request", "Ungültige Anfrage", "Unerwartetes Formular.", 0);
     char id_text[12] = "", action[8] = "";
     bool too_long = false;
     form_get(body, "id", id_text, sizeof id_text, &too_long);
@@ -1003,7 +1063,7 @@ static esp_err_t passage_post(httpd_req_t *r)
         if (!strcmp(action, told[i].action)) dir = told[i].dir;
     }
     if (too_long || !id || dir < 0)
-        return message(r, "400 Bad Request", "Invalid request", "Choose a direction.", 0);
+        return message(r, "400 Bad Request", "Ungültige Anfrage", "Eine Richtung wählen.", 0);
     bridge_label_passage(id, (flap_dir_t)dir);
     return back_to_status(r);
 }
@@ -1016,7 +1076,7 @@ static esp_err_t location_post(httpd_req_t *r)
     if (!authorized(r) || !same_origin(r)) return ESP_OK;
     char body[32], slot_text[4] = "";
     bool too_long = false;
-    if (!read_form(r, body, sizeof body)) return message(r, "400 Bad Request", "Invalid request", "Unexpected form.", 0);
+    if (!read_form(r, body, sizeof body)) return message(r, "400 Bad Request", "Ungültige Anfrage", "Unerwartetes Formular.", 0);
     int location = FLAP_LOC_INSIDE;
     if (!form_get(body, "inside", slot_text, sizeof slot_text, &too_long)) {
         location = FLAP_LOC_OUTSIDE;
@@ -1024,7 +1084,7 @@ static esp_err_t location_post(httpd_req_t *r)
     }
     long slot = strtol(slot_text, NULL, 10);
     if (too_long || slot < 1 || slot > FLAP_MAX_PETS)
-        return message(r, "400 Bad Request", "Invalid request", "Choose a pet and a position.", 0);
+        return message(r, "400 Bad Request", "Ungültige Anfrage", "Ein Tier und einen Aufenthaltsort wählen.", 0);
     bridge_set_pet_location((int)slot, location);
     return back_to_status(r);
 }
@@ -1066,8 +1126,9 @@ static bool windows_of_form(const char *body, char *spec, size_t size, bool *too
 }
 
 // The four curfew entries of a form, named <sp>0.."s"/"e"/"o"i (times HH:MM, on "on" or
-// absent): used for both "resolve" (rsN/reN/roN) and "write" (wsN/weN/woN). False if a time is
-// not HH:MM.
+// absent): used for both "resolve" (rsN/reN/roN) and "write" (wsN/weN/woN). To write, a window
+// left empty and off is an unused one, as the official hub sends it: 12:00-12:05, off. To
+// resolve, every time counts, as the key is worked out from them. False if a time is not HH:MM.
 static bool curfew_entries_of_form(const char *body, char sp, rec_curfew_entry_t entries[4], bool *too_long)
 {
     for (int i = 0; i < 4; i++) {
@@ -1077,9 +1138,14 @@ static bool curfew_entries_of_form(const char *body, char sp, rec_curfew_entry_t
         form_get(body, name, s, sizeof s, too_long);
         name[1] = 'e';
         form_get(body, name, e, sizeof e, too_long);
-        if (!flap_parse_hhmm(s, &smin) || !flap_parse_hhmm(e, &emin)) return false;
         name[1] = 'o';
         form_get(body, name, on, sizeof on, too_long);
+        if (sp == 'w' && !s[0] && !e[0] && !on[0]) {
+            smin = 12 * 60;
+            emin = 12 * 60 + 5;
+        } else if (!flap_parse_hhmm(s, &smin) || !flap_parse_hhmm(e, &emin)) {
+            return false;
+        }
         entries[i] = (rec_curfew_entry_t){ .start_hour = (uint8_t)(smin / 60), .start_min = (uint8_t)(smin % 60),
             .end_hour = (uint8_t)(emin / 60), .end_min = (uint8_t)(emin % 60), .on = on[0] != 0 };
     }
@@ -1105,7 +1171,7 @@ static esp_err_t command_post(httpd_req_t *r)
     if (!authorized(r) || !same_origin(r)) return ESP_OK;
     char body[160], value[16] = "", unlock_at[8] = "", hex[128] = "";
     bool too_long = false, ok = false;
-    if (!read_form(r, body, sizeof body)) return message(r, "400 Bad Request", "Invalid request", "Unexpected form.", 0);
+    if (!read_form(r, body, sizeof body)) return message(r, "400 Bad Request", "Ungültige Anfrage", "Unerwartetes Formular.", 0);
     if (form_get(body, "lock", value, sizeof value, &too_long)) {
         int mode = flap_lock_from_name(value);
         if ((ok = mode >= 0)) bridge_set_lock(mode);
@@ -1117,7 +1183,7 @@ static esp_err_t command_post(httpd_req_t *r)
             rec_curfew_entry_t entries[4];
             bool valid = curfew_entries_of_form(body, value[0] == 'r' ? 'r' : 'w', entries, &too_long);
             if (!valid || too_long) {
-                return message(r, "400 Bad Request", "Invalid request", "Curfew times must be HH:MM.", 0);
+                return message(r, "400 Bad Request", "Ungültige Anfrage", "Die Zeiten der Ausgangssperre müssen die Form HH:MM haben.", 0);
             }
             ok = true;
             if (value[0] == 'r') bridge_resolve_curfew_key(entries);
@@ -1148,13 +1214,13 @@ static esp_err_t command_post(httpd_req_t *r)
         // no first window: both empty, for a flap using records (the hub refuses it for another)
         if (!value[0] && !unlock_at[0]) lo = hi = 0;
         else if (!flap_parse_hhmm(value, &lo) || !flap_parse_hhmm(unlock_at, &hi))
-            return message(r, "400 Bad Request", "Invalid request", "Curfew times must be HH:MM.", 0);
+            return message(r, "400 Bad Request", "Ungültige Anfrage", "Die Zeiten der Ausgangssperre müssen die Form HH:MM haben.", 0);
         // the other windows come with the times, from the same table
         char spec[40];
         bool windows_valid;
         bool windows = windows_of_form(body, spec, sizeof spec, &too_long, &windows_valid);
         if (!windows_valid)
-            return message(r, "400 Bad Request", "Invalid request", "Curfew windows must be HH:MM to HH:MM.", 0);
+            return message(r, "400 Bad Request", "Ungültige Anfrage", "Die Fenster der Ausgangssperre müssen die Form HH:MM bis HH:MM haben.", 0);
         bool pressed = form_get(body, "curfew", value, sizeof value, &too_long);
         bool on = pressed && !strcmp(value, "on");
         if ((ok = !pressed || on || !strcmp(value, "off"))) {
@@ -1177,7 +1243,7 @@ static esp_err_t command_post(httpd_req_t *r)
             if (ok) bridge_set_pet_access((int)slot, access);
         }
     }
-    if (!ok || too_long) return message(r, "400 Bad Request", "Invalid request", "Unknown command.", 0);
+    if (!ok || too_long) return message(r, "400 Bad Request", "Ungültige Anfrage", "Unbekannter Befehl.", 0);
     return back_to_status(r);
 }
 
@@ -1192,9 +1258,9 @@ static esp_err_t log_filter_post(httpd_req_t *r)
     char body[768], value[sizeof g_cfg.log_routine] = "";
     bool too_long = false;
     if (!read_form(r, body, sizeof body))
-        return message(r, "400 Bad Request", "Invalid request", "Unexpected form.", 0);
+        return message(r, "400 Bad Request", "Ungültige Anfrage", "Unerwartetes Formular.", 0);
     if (!form_get(body, "routine", value, sizeof value, &too_long) || too_long)
-        return message(r, "400 Bad Request", "Invalid request", "The list of tags is too long.", 0);
+        return message(r, "400 Bad Request", "Ungültige Anfrage", "Die Liste der Tags ist zu lang.", 0);
     strlcpy(g_cfg.log_routine, value, sizeof g_cfg.log_routine);
     cfg_sanitize(&g_cfg);
     cfg_save();
@@ -1210,9 +1276,9 @@ static esp_err_t rawdump_filter_post(httpd_req_t *r)
     char body[768], value[sizeof g_cfg.rawdump_routine] = "";
     bool too_long = false;
     if (!read_form(r, body, sizeof body))
-        return message(r, "400 Bad Request", "Invalid request", "Unexpected form.", 0);
+        return message(r, "400 Bad Request", "Ungültige Anfrage", "Unerwartetes Formular.", 0);
     if (!form_get(body, "routine", value, sizeof value, &too_long) || too_long)
-        return message(r, "400 Bad Request", "Invalid request", "The list of tags is too long.", 0);
+        return message(r, "400 Bad Request", "Ungültige Anfrage", "Die Liste der Tags ist zu lang.", 0);
     strlcpy(g_cfg.rawdump_routine, value, sizeof g_cfg.rawdump_routine);
     cfg_sanitize(&g_cfg);
     cfg_save();
@@ -1225,20 +1291,20 @@ static esp_err_t listen_post(httpd_req_t *r)
     if (!authorized(r) || !same_origin(r)) return ESP_OK;
     char body[96], action[8] = "", value[24] = "";
     bool too_long = false;
-    if (!read_form(r, body, sizeof body)) return message(r, "400 Bad Request", "Invalid request", "Unexpected form.", 0);
+    if (!read_form(r, body, sizeof body)) return message(r, "400 Bad Request", "Ungültige Anfrage", "Unerwartetes Formular.", 0);
     uint8_t a[8];
     if (form_get(body, "filter", value, sizeof value, &too_long)) {
         if (!strcmp(value, "all")) hub_set_listen_filter(NULL);
         else if (!too_long && parse_eui64(value, a)) hub_set_listen_filter(a);
-        else return message(r, "400 Bad Request", "Invalid request", "Choose a hub of the list.", 0);
+        else return message(r, "400 Bad Request", "Ungültige Anfrage", "Einen Hub der Liste wählen.", 0);
     } else if (form_get(body, "use", value, sizeof value, &too_long)) {
         if (!strcmp(value, "default")) hub_default_address(a);
-        else if (too_long || !parse_eui64(value, a)) return message(r, "400 Bad Request", "Invalid request", "The address must be 16 hex digits.", 0);
+        else if (too_long || !parse_eui64(value, a)) return message(r, "400 Bad Request", "Ungültige Anfrage", "Die Adresse muss aus 16 Hexziffern bestehen.", 0);
         hub_set_address(a);
     } else {
         form_get(body, "action", action, sizeof action, &too_long);
         if (strcmp(action, "on") && strcmp(action, "off"))
-            return message(r, "400 Bad Request", "Invalid request", "Choose on or off.", 0);
+            return message(r, "400 Bad Request", "Ungültige Anfrage", "Ein oder aus wählen.", 0);
         hub_set_listening(!strcmp(action, "on"));
     }
     return back_to_status(r);
@@ -1277,6 +1343,7 @@ static void start_server(void)
         { .uri = "/config", .method = HTTP_POST, .handler = config_post },
         { .uri = "/style.css", .method = HTTP_GET, .handler = style_get },
         { .uri = "/app.js", .method = HTTP_GET, .handler = script_get },
+        { .uri = "/lang.js", .method = HTTP_GET, .handler = lang_get },
     };
     const httpd_uri_t station[] = {
         { .uri = "/api/status", .method = HTTP_GET,  .handler = status_get },
@@ -1292,6 +1359,7 @@ static void start_server(void)
         { .uri = "/rawdump/clear", .method = HTTP_POST, .handler = rawdump_clear_post },
         { .uri = "/rawdump/filter", .method = HTTP_POST, .handler = rawdump_filter_post },
         { .uri = "/command",    .method = HTTP_POST, .handler = command_post },
+        { .uri = "/update",     .method = HTTP_POST, .handler = update_post },
     };
     for (size_t i = 0; i < sizeof common / sizeof common[0]; i++) httpd_register_uri_handler(server, &common[i]);
     if (s_ap_mode) {

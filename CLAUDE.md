@@ -40,7 +40,7 @@ git fetch --all
 ### Branch-Konvention
 
 - `main` = `kayl669/main` plus eigene, getestete Änderungen. Nur das wird geflasht.
-- `archiv/<quelle>__<branch>` = unveränderte Archivkopien vom 2026-12-29 (z. B. `archiv/sargeantpepper__keysearch`, `archiv/origin__main` = simondo). Nie ändern.
+- `archiv/<quelle>__<branch>` = unveränderte Archivkopien vom 2026-12-29 (z. B. `archiv/sargeantpepper__keysearch`, `archiv/origin__main` = simondo). Seit 2026-12-30 nur noch lokal und im Bundle, auf GitHub gelöscht. Nie ändern, nicht wieder pushen.
 - Eigene Arbeit in Feature-Branches, Merge nach `main` erst nach Test an der Reserveklappe.
 - Upstream-Updates **nicht automatisch** übernehmen. Erst `git log main..upstream/main` lesen, dann gezielt mergen.
 
@@ -93,5 +93,5 @@ Hinweise von upstream:
 - Das Drehrad an der Klappe muss auf **Position 1 (Unlocked)** stehen, sonst reagiert die Motorsperre nicht auf Funkbefehle.
 - Nie Code an der produktiven Klappe testen, solange Tiere darauf angewiesen sind.
 - Curfew immer **in der Klappe** speichern (onboard), damit sie auch bei WLAN-, HA- oder Hub-Ausfall gilt.
-- Zurück zum offiziellen Hub: siehe README, Abschnitt „Returning to the official SureFlap hub“.
+- Zurück zum offiziellen Hub: siehe README, Abschnitt „Zurück zum offiziellen SureFlap-Hub“.
 - Keine Secrets (WLAN, MQTT, OTA-Passwort) ins Repo. Konfiguration läuft zur Laufzeit über NVS bzw. den Setup-Hotspot.

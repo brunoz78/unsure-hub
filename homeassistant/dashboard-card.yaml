@@ -21,18 +21,18 @@ cards:
       - type: select-options
   - type: tile
     entity: select.catflap_lock_mode
-    name: Set Lock Mode
+    name: Verriegelung
     features:
       - type: select-options
   - type: tile
     entity: sensor.catflap_lock_mode
-    name: Flap Lock State
+    name: Stand der Verriegelung
   - type: tile
     entity: sensor.catflap_curfew
-    name: Curfew
+    name: Ausgangssperre
   - type: tile
     entity: sensor.catflap_battery
-    name: Flap Battery
+    name: Batterie
   - type: tile
     entity: sensor.catflap_last_event
-    name: Last Event
+    name: Letztes Ereignis

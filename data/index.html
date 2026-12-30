@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -7,101 +7,92 @@
     <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<svg hidden>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+    <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.7-1.5"/></symbol>
+    <symbol id="i-battery" viewBox="0 0 24 24"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 11v2M6 10.5v3M10 10.5v3"/></symbol>
+    <symbol id="i-signal" viewBox="0 0 24 24"><path d="M4 20v-4M9.3 20v-8M14.7 20V8M20 20V4"/></symbol>
+    <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2.5 9.5a14 14 0 0 1 19 0M5.8 13a9 9 0 0 1 12.4 0M9 16.4a4.4 4.4 0 0 1 6 0M12 20h.01"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></symbol>
+    <symbol id="i-paw" viewBox="0 0 24 24"><circle cx="5" cy="11" r="1.7"/><circle cx="9.3" cy="6" r="1.7"/><circle cx="14.7" cy="6" r="1.7"/><circle cx="19" cy="11" r="1.7"/><path d="M12 11c-2.7 0-5.5 3.3-5.5 6 0 1.7 1.2 2.7 2.6 2.7 1.1 0 1.9-.5 2.9-.5s1.8.5 2.9.5c1.4 0 2.6-1 2.6-2.7 0-2.7-2.8-6-5.5-6z"/></symbol>
+    <symbol id="i-door" viewBox="0 0 24 24"><path d="M4 21h16M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M14 12h.01"/></symbol>
+    <symbol id="i-hub" viewBox="0 0 24 24"><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 17.5h.01M12 14v-3M8.5 8a5 5 0 0 1 7 0M5.5 5a9 9 0 0 1 13 0"/></symbol>
+    <symbol id="i-tool" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+</svg>
 <main class="container">
-    <section class="card">
-        <header class="header">
+    <header class="header">
+        <div class="brand">
+            <div class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="11" r="2.2"/><circle cx="9.3" cy="6" r="2.4"/><circle cx="14.7" cy="6" r="2.4"/><circle cx="19" cy="11" r="2.2"/><path d="M12 10.5c-3 0-6 3.6-6 6.6 0 2 1.4 3.1 3 3.1 1.2 0 1.9-.5 3-.5s1.8.5 3 .5c1.6 0 3-1.1 3-3.1 0-3-3-6.6-6-6.6z"/></svg></div>
             <div>
                 <h1>Unsure Hub</h1>
-                <div class="subtitle">Cat flap status</div>
+                <div class="subtitle">Status der Katzenklappe</div>
             </div>
-            <div id="connection" class="badge off"><span class="dot"></span><span id="connection-text">Loading…</span></div>
-        </header>
-        <div class="section-title"><h3>Hub</h3></div>
-        <div class="info-grid">
-            <p><strong>Firmware :</strong> <span id="firmware">-</span></p>
-            <p><strong>Date/time :</strong> <span id="time">-</span></p>
-            <p><strong>Flap session :</strong> <span id="session">-</span></p>
-            <p><strong>Flap clock :</strong> <span id="flap-clock">-</span></p>
-            <p><strong>Command key :</strong> <span id="command-key">-</span></p>
         </div>
-        <p class="muted" id="capture-solved" hidden></p>
-        <div class="section-title"><h3>Cat flap</h3></div>
-        <div class="info-grid">
-            <p><strong>Last command :</strong> <span id="command-status">-</span></p>
-            <p><strong>Battery :</strong> <span id="battery">-</span></p>
-            <p><strong>Last event :</strong> <span id="last-event">-</span></p>
+        <div class="header-end">
+            <div id="flap-link" class="badge off" role="status" hidden><span class="dot"></span><span id="flap-link-text"></span></div>
+            <div id="connection" class="badge off" role="status"><span class="dot"></span><span id="connection-text">Lädt…</span></div>
+            <div id="lang" class="lang" role="group" aria-label="Sprache / Language"></div>
         </div>
-        <form method="POST" action="/command" class="controls" id="lock-controls">
-            <span><strong>Lock mode :</strong> <span id="lock-mode">-</span></span>
-            <select name="lock" aria-label="Lock mode" required disabled>
-                <option>Unlocked</option>
-                <option>Keep In</option>
-                <option>Keep Out</option>
-                <option>Locked</option>
-            </select>
-            <button type="submit" class="btn btn-light btn-small" disabled>Set</button>
+    </header>
+    <section class="card" aria-label="Verriegelung">
+        <div class="state">
+            <div class="state-icon" id="lock-icon"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg></div>
+            <div>
+                <div class="label">Verriegelung</div>
+                <div class="state-value" id="lock-mode">-</div>
+                <div class="muted" id="lock-help"></div>
+            </div>
+        </div>
+        <form method="POST" action="/command" class="segments" id="lock-controls">
+            <button type="submit" class="btn btn-light" name="lock" value="Unlocked" disabled>Entriegelt</button>
+            <button type="submit" class="btn btn-light" name="lock" value="Keep In" disabled>Nur hinein</button>
+            <button type="submit" class="btn btn-light" name="lock" value="Keep Out" disabled>Nur hinaus</button>
+            <button type="submit" class="btn btn-light" name="lock" value="Locked" disabled>Verriegelt</button>
         </form>
+        <p class="command muted" role="status">Letzter Befehl: <span id="command-status">-</span></p>
     </section>
-    <section class="card">
-        <details open id="curfew-card">
-            <summary>Curfew <span class="muted" id="curfew-summary"></span></summary>
-            <!-- a flap using records: its own curfew memory, read and written directly
-                 (rec_build_curfew, rec_read_curfew) -- replaces the hub re-locking it at times -->
-            <form method="POST" action="/command" id="curfew-memory-controls" hidden>
-                <div class="table-scroll">
-                    <table class="pets" id="curfew-memory-table">
-                        <thead><tr><th>Window</th><th>Start</th><th>End</th><th>On</th><th></th></tr></thead>
-                        <tbody>
-                            <tr><td>0</td><td><input type="time" name="ws0"></td><td><input type="time" name="we0"></td>
-                                <td><input type="checkbox" name="wo0"></td><td class="muted"></td></tr>
-                            <tr><td>1</td><td><input type="time" name="ws1"></td><td><input type="time" name="we1"></td>
-                                <td><input type="checkbox" name="wo1"></td><td class="muted"></td></tr>
-                            <tr><td>2</td><td><input type="time" name="ws2"></td><td><input type="time" name="we2"></td>
-                                <td><input type="checkbox" name="wo2"></td><td class="muted"></td></tr>
-                            <tr><td>3</td><td><input type="time" name="ws3"></td><td><input type="time" name="we3"></td>
-                                <td><input type="checkbox" name="wo3"></td><td class="muted"></td></tr>
-                        </tbody>
-                    </table>
-                </div>
-                <div class="controls">
-                    <button type="submit" class="btn btn-light btn-small" name="curfew_memory" value="read"
-                            id="curfew-memory-read-button" disabled>Read from the flap</button>
-                    <button type="submit" class="btn btn-light btn-small" name="curfew_memory" value="write"
-                            id="curfew-memory-write-button" disabled>Write to the flap</button>
-                    <span class="muted" id="curfew-memory-status"></span>
-                </div>
-            </form>
-            <p class="muted" id="curfew-memory-note" hidden></p>
-            <!-- a flap keeping its own curfew in registers: unchanged, one window, written as
-                 soon as it is saved -->
-            <form method="POST" action="/command" id="curfew-controls" hidden>
-                <div class="controls">
-                    <span><strong>Curfew :</strong> <span id="curfew-state">-</span></span>
-                    <button type="submit" class="btn btn-light btn-small" name="curfew" value="on" id="curfew-button"
-                            disabled>Enable curfew</button>
-                </div>
-                <div class="table-scroll" id="curfew-times">
-                    <table class="pets" id="curfew-table">
-                        <thead><tr><th>Window</th><th>From</th><th>To</th><th></th></tr></thead>
-                        <tbody>
-                            <tr><td>1</td><td><input type="time" name="lock_at" required></td>
-                                <td><input type="time" name="unlock_at" required></td>
-                                <td><button type="button" class="btn btn-light btn-small clear" title="Clear this window">✕</button></td></tr>
-                        </tbody>
-                    </table>
-                </div>
-                <div class="controls" id="curfew-save"><button type="submit" class="btn btn-light btn-small">Save times</button></div>
-            </form>
-            <p class="muted" id="curfew-note" hidden></p>
-        </details>
-    </section>
+    <div class="tiles">
+        <section class="card">
+            <svg class="icon" aria-hidden="true"><use href="#i-battery"/></svg>
+            <div class="tile-body">
+                <div class="label">Batterie</div>
+                <div class="tile-value" id="battery">-</div>
+                <div class="meter" id="battery-meter" aria-hidden="true"><div></div></div>
+            </div>
+        </section>
+        <section class="card">
+            <svg class="icon" aria-hidden="true"><use href="#i-signal"/></svg>
+            <div class="tile-body">
+                <div class="label">Signal der Klappe</div>
+                <div class="tile-value" id="signal">-</div>
+                <div class="meter" id="signal-meter" aria-hidden="true"><div></div></div>
+            </div>
+        </section>
+        <section class="card">
+            <svg class="icon" aria-hidden="true"><use href="#i-wifi"/></svg>
+            <div class="tile-body">
+                <div class="label">WLAN des Hubs</div>
+                <div class="tile-value" id="wifi">-</div>
+                <div class="meter" id="wifi-meter" aria-hidden="true"><div></div></div>
+            </div>
+        </section>
+        <section class="card">
+            <svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>
+            <div class="tile-body">
+                <div class="label">Letztes Ereignis</div>
+                <div class="tile-value" id="last-event">-</div>
+            </div>
+        </section>
+    </div>
     <section class="card">
         <details open id="pets-card">
-        <summary>Pets <span class="muted" id="pets-summary"></span></summary>
-        <div id="pets" class="table-scroll"></div>
+        <summary><svg class="icon" aria-hidden="true"><use href="#i-paw"/></svg>Tiere <span class="muted" id="pets-summary"></span></summary>
+        <div id="pets"></div>
         <form method="POST" action="/command" class="controls" id="chip-controls" hidden>
             <button type="submit" class="btn btn-light btn-small" name="chips" value="read" id="chips-button"
-                    disabled>Read the chips of the flap</button>
+                    disabled>Chips der Klappe lesen</button>
             <span class="muted" id="chips-state"></span>
         </form>
         <div id="new-chips"></div>
@@ -109,103 +100,130 @@
     </section>
     <section class="card">
         <details open id="passages-card">
-        <summary>Passages <span class="muted" id="passages-summary"></span></summary>
-        <div id="passages">Nothing since the hub started</div>
+        <summary><svg class="icon" aria-hidden="true"><use href="#i-door"/></svg>Durchgänge <span class="muted" id="passages-summary"></span></summary>
+        <div id="passages">Nichts seit dem Start des Hubs</div>
+        </details>
+    </section>
+    <section class="card" id="curfew-section" hidden>
+        <details open id="curfew-card">
+            <summary><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg>Ausgangssperre <span class="mark-experimental" id="curfew-mark"></span> <span class="muted" id="curfew-summary"></span></summary>
+            <!-- the curfew of the hub, up to four windows; for a flap keeping its own in registers,
+                 one window, written to it as soon as it is saved -->
+            <div class="notice" id="curfew-warning" hidden>
+                <strong>Nur im Hub, nicht in der Klappe gespeichert</strong>
+                <p>Der Hub stellt die Klappe in diesen Zeiten auf «Nur hinein» und danach wieder auf «Entriegelt». Fallen der Hub, sein Strom oder die Funkverbindung aus, bleibt die Klappe im letzten Modus: Ein Tier kommt dann vielleicht nicht mehr hinaus oder kann nachts hinaus. Verlass dich nicht darauf, wenn du weg bist.</p>
+            </div>
+            <form method="POST" action="/command" id="curfew-controls" hidden>
+                <div class="controls">
+                    <span><strong>Ausgangssperre:</strong> <span id="curfew-state">-</span></span>
+                    <button type="submit" class="btn btn-light btn-small" name="curfew" value="on" id="curfew-button"
+                            disabled>Ausgangssperre einschalten</button>
+                </div>
+                <div class="table-scroll" id="curfew-times">
+                    <table class="pets" id="curfew-table">
+                        <thead><tr><th>Fenster</th><th>Von</th><th>Bis</th><th></th></tr></thead>
+                        <tbody>
+                            <tr><td>1</td><td><input type="time" name="lock_at" required></td>
+                                <td><input type="time" name="unlock_at" required></td>
+                                <td><button type="button" class="btn btn-light btn-small clear" title="Dieses Fenster leeren">✕</button></td></tr>
+                            <tr class="more-window"><td>2</td><td><input type="time" name="w1l"></td>
+                                <td><input type="time" name="w1u"></td>
+                                <td><button type="button" class="btn btn-light btn-small clear" title="Dieses Fenster leeren">✕</button></td></tr>
+                            <tr class="more-window"><td>3</td><td><input type="time" name="w2l"></td>
+                                <td><input type="time" name="w2u"></td>
+                                <td><button type="button" class="btn btn-light btn-small clear" title="Dieses Fenster leeren">✕</button></td></tr>
+                            <tr class="more-window"><td>4</td><td><input type="time" name="w3l"></td>
+                                <td><input type="time" name="w3u"></td>
+                                <td><button type="button" class="btn btn-light btn-small clear" title="Dieses Fenster leeren">✕</button></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="controls" id="curfew-save"><button type="submit" class="btn btn-light btn-small">Zeiten speichern</button></div>
+            </form>
+            <p class="muted" id="curfew-note" hidden></p>
+        </details>
+    </section>
+    <section class="card">
+        <details id="hub-card">
+            <summary><svg class="icon" aria-hidden="true"><use href="#i-hub"/></svg>Hub <span class="muted" id="hub-summary"></span></summary>
+            <dl class="info-grid">
+                <div><dt>Firmware</dt><dd id="firmware">-</dd></div>
+                <div><dt>Datum und Zeit</dt><dd id="time">-</dd></div>
+                <div><dt>Befehlsschlüssel</dt><dd id="command-key">-</dd></div>
+                <div><dt>Schlüsselsuche</dt><dd id="key-search">-</dd></div>
+                <div><dt>Sitzung der Klappe</dt><dd id="session">-</dd></div>
+                <div><dt>Uhr der Klappe</dt><dd id="flap-clock">-</dd></div>
+            </dl>
         </details>
     </section>
     <section class="card">
         <details id="debug">
-            <summary>Debug <span class="muted" id="debug-summary"></span></summary>
-            <div class="section-title"><h3>Listening mode</h3></div>
+            <summary><svg class="icon" aria-hidden="true"><use href="#i-tool"/></svg>Diagnose <span class="muted" id="debug-summary"></span></summary>
+            <div class="section-title"><h3>Mithörmodus</h3></div>
             <form method="POST" action="/listen" id="listen" class="controls">
-                <span><strong>State :</strong> <span id="listen-state">-</span></span>
+                <span><strong>Zustand:</strong> <span id="listen-state">-</span></span>
                 <button type="submit" class="btn btn-light btn-small" name="action" value="on" id="listen-button"
-                        disabled>Start listening</button>
+                        disabled>Mithören starten</button>
             </form>
-            <p><strong>Radio address of this hub :</strong> <code id="hub-address">-</code>
+            <p><strong>Funkadresse dieses Hubs:</strong> <code id="hub-address">-</code>
                 <span class="muted" id="hub-address-note"></span>
                 <span id="hub-address-reset"></span></p>
             <div id="heard" class="table-scroll"></div>
             <form method="POST" action="/listen" class="controls" id="listen-filter" hidden>
-                <label class="muted">Log of <select name="filter" id="listen-filter-list"></select></label>
-                <button type="submit" class="btn btn-light btn-small">Show</button>
+                <label class="muted">Log von <select name="filter" id="listen-filter-list"></select></label>
+                <button type="submit" class="btn btn-light btn-small">Anzeigen</button>
             </form>
-            <details id="curfew-resolve-card" hidden>
-                <summary>Resolve curfew key</summary>
-                <form method="POST" action="/command" id="curfew-resolve-controls">
-                    <div class="table-scroll">
-                        <table class="pets" id="curfew-resolve-table">
-                            <thead><tr><th>Window</th><th>Start</th><th>End</th><th>On</th></tr></thead>
-                            <tbody>
-                                <tr><td>0</td><td><input type="time" name="rs0"></td><td><input type="time" name="re0"></td>
-                                    <td><input type="checkbox" name="ro0"></td></tr>
-                                <tr><td>1</td><td><input type="time" name="rs1"></td><td><input type="time" name="re1"></td>
-                                    <td><input type="checkbox" name="ro1"></td></tr>
-                                <tr><td>2</td><td><input type="time" name="rs2"></td><td><input type="time" name="re2"></td>
-                                    <td><input type="checkbox" name="ro2"></td></tr>
-                                <tr><td>3</td><td><input type="time" name="rs3"></td><td><input type="time" name="re3"></td>
-                                    <td><input type="checkbox" name="ro3"></td></tr>
-                            </tbody>
-                        </table>
-                    </div>
-                    <div class="controls">
-                        <button type="submit" class="btn btn-light btn-small" name="curfew_memory" value="resolve"
-                                id="curfew-resolve-button" disabled>Resolve curfew key</button>
-                        <span class="muted" id="curfew-resolve-state"></span>
-                    </div>
-                </form>
-            </details>
-            <div class="section-title" id="clock-title" hidden><h3>Clock of the flap</h3></div>
+            <div class="section-title" id="clock-title" hidden><h3>Uhr der Klappe</h3></div>
             <form method="POST" action="/command" class="controls" id="time-controls" hidden>
                 <button type="submit" class="btn btn-light btn-small" name="time" value="set" id="time-button"
-                        disabled>Set the time of the flap</button>
-                <label class="muted" title="Send the time moved by this many minutes, to test the flap: 0 sends the right time">
-                    offset <input type="number" name="offset" value="0" min="-720" max="720" step="1" id="time-offset"
-                                  style="width:5em"> min</label>
+                        disabled>Uhr der Klappe stellen</button>
+                <label class="muted" title="Sendet die Zeit um so viele Minuten verschoben, um die Klappe zu testen: 0 sendet die richtige Zeit">
+                    Versatz <input type="number" name="offset" value="0" min="-720" max="720" step="1" id="time-offset"
+                                  style="width:5em"> Min.</label>
                 <span class="muted" id="time-state"></span>
             </form>
             <p class="muted" id="clock-state" hidden></p>
 
             <details id="log-section" open>
                 <summary>Log</summary>
-                <p id="radio" class="muted">Loading…</p>
-                <p class="muted">The tags in the field never reach this log; the serial console still gets
-                    every line. Emptying it puts the default list back.</p>
-                <p><button type="button" class="btn btn-light btn-small" id="save-log">Save the log</button>
-                    <button type="button" class="btn btn-light btn-small" id="clear-log">Clear the log</button>
+                <p id="radio" class="muted">Lädt…</p>
+                <p class="muted">Die Tags im Feld kommen nie in dieses Log, die serielle Konsole erhält weiterhin
+                    jede Zeile. Ein leeres Feld stellt die Standardliste wieder her.</p>
+                <p><button type="button" class="btn btn-light btn-small" id="save-log">Log speichern</button>
+                    <button type="button" class="btn btn-light btn-small" id="clear-log">Log leeren</button>
                     <input id="log-routine" maxlength="200" spellcheck="false" autocomplete="off"
-                        placeholder="tags never kept, comma-separated"
-                        aria-label="Tags the log never keeps, comma-separated"
-                        title="The routine cycle: online, checkin, mac-ack, txsleep.&#10;Frames: data, txcmd, txcmd-ack, txkey, resync, txack, txwake, beaconreq, flapack, raw, unknown.&#10;The hub itself: bridge, stacks, ver, keys, key-learned, key-recovered, listen, listen-hub, wire, report, chip, started.">
-                    <button type="button" class="btn btn-light btn-small" id="filter-log">Filter</button></p>
+                        placeholder="Tags, die nie behalten werden, mit Komma getrennt"
+                        aria-label="Tags, die das Log nie behält, mit Komma getrennt"
+                        title="Der übliche Ablauf: online, checkin, mac-ack, txsleep.&#10;Pakete: data, txcmd, txcmd-ack, txkey, resync, txack, txwake, beaconreq, flapack, raw, unknown.&#10;Der Hub selbst: bridge, stacks, ver, keys, key-learned, key-recovered, listen, listen-hub, wire, report, chip, started.">
+                    <button type="button" class="btn btn-light btn-small" id="filter-log">Filtern</button></p>
                 <pre id="log" class="log"></pre>
             </details>
 
             <details id="rawdump-section" open>
-                <summary>Raw dump (other hub)</summary>
-                <p class="muted">Every frame heard to or from the other hub, the last 100 kept. The tags in the
-                    field are dropped as they arrive, so they never take a slot; emptying it puts the default
-                    list back.</p>
-                <p><button type="button" class="btn btn-light btn-small" id="save-rawdump">Save the dump</button>
-                    <button type="button" class="btn btn-light btn-small" id="clear-rawdump">Clear the dump</button>
+                <summary>Rohdaten (anderer Hub)</summary>
+                <p class="muted">Jedes gehörte Paket an den oder vom anderen Hub, die letzten 100 bleiben. Pakete mit den
+                    Tags im Feld werden gleich verworfen und belegen keinen Platz. Ein leeres Feld stellt die
+                    Standardliste wieder her.</p>
+                <p><button type="button" class="btn btn-light btn-small" id="save-rawdump">Rohdaten speichern</button>
+                    <button type="button" class="btn btn-light btn-small" id="clear-rawdump">Rohdaten leeren</button>
                     <input id="rawdump-routine" maxlength="200" spellcheck="false" autocomplete="off"
-                        placeholder="tags never kept, comma-separated"
-                        aria-label="Tags the raw dump never keeps, comma-separated"
-                        title="Heard from the flap: online, beaconreq, ack, txcmd-ack, flapack, resync, data, start, assoc.&#10;Heard from a hub: txsleep, txack, txwake, txbeacon, txcmd, txkey, txstart, txassoc.&#10;Undecoded: mac-ack, raw, unknown.">
-                    <button type="button" class="btn btn-light btn-small" id="filter-rawdump">Filter</button></p>
+                        placeholder="Tags, die nie behalten werden, mit Komma getrennt"
+                        aria-label="Tags, die die Rohdaten nie behalten, mit Komma getrennt"
+                        title="Von der Klappe gehört: online, beaconreq, ack, txcmd-ack, flapack, resync, data, start, assoc.&#10;Von einem Hub gehört: txsleep, txack, txwake, txbeacon, txcmd, txkey, txstart, txassoc.&#10;Nicht entschlüsselt: mac-ack, raw, unknown.">
+                    <button type="button" class="btn btn-light btn-small" id="filter-rawdump">Filtern</button></p>
                 <pre id="rawdump" class="log"></pre>
             </details>
         </details>
     </section>
     <section class="card">
-        <div class="links">
-            <a href="/">Refresh</a> · <a href="/api/status">API JSON</a> · <a href="/config">⚙️ Configuration</a>
-        </div>
-        <form method="POST" action="/restart" class="center">
-            <button type="submit" class="btn btn-light">Restart the hub</button>
+        <form method="POST" action="/restart" class="links">
+            <a href="/config"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>Einstellungen</a>
+            <a href="/api/status">API JSON</a>
+            <button type="submit" class="btn btn-light">Hub neu starten</button>
         </form>
     </section>
 </main>
+<script src="/lang.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

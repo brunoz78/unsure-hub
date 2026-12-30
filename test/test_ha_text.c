@@ -1,0 +1,71 @@
+// Every state the hub sends to Home Assistant has a German text, and every option leads back to
+// its command.
+#include <stdio.h>
+#include <string.h>
+#include "flap.h"
+#include "ha_text.h"
+
+static int failed;
+
+static void check(bool ok, const char *what, const char *text)
+{
+    if (ok) return;
+    printf("FAIL %s: %s\n", what, text);
+    failed++;
+}
+
+static void translated(ha_text_t map, const char *english)
+{
+    check(strcmp(ha_text(map, english), english) != 0, "no translation", english);
+    check(!strchr(ha_text(map, english), '\''), "a quote would end the text in the template", english);
+}
+
+static void distinct(ha_text_t map, const char *(*name)(int), int count)
+{
+    for (int a = 0; a < count; a++) {
+        for (int b = 0; b < a; b++) {
+            check(strcmp(ha_text(map, name(a)), ha_text(map, name(b))) != 0, "two options read the same", name(a));
+        }
+    }
+}
+
+int main(int argc, char **argv)
+{
+    char text[HA_TEMPLATE_LEN];
+    if (argc > 1) {     // the templates, to try them in Home Assistant
+        for (int map = 0; map < HA_TEXT_DIRECTION; map++) {
+            if (ha_state_template((ha_text_t)map, text, sizeof text)) printf("%s\n", text);
+            if (ha_command_template((ha_text_t)map, text, sizeof text)) printf("%s\n", text);
+        }
+        if (ha_event_template(text, sizeof text)) printf("%s\n", text);
+        return argv[1][0] == 0;
+    }
+    for (int i = 0; i < FLAP_LOCK_COUNT; i++) translated(HA_TEXT_LOCK, flap_lock_name(i));
+    translated(HA_TEXT_LOCK, flap_lock_name(-1));
+    for (int i = 0; i < FLAP_ACCESS_COUNT; i++) translated(HA_TEXT_ACCESS, flap_access_name(i));
+    translated(HA_TEXT_LOCATION, flap_location_name(FLAP_LOC_INSIDE));
+    translated(HA_TEXT_LOCATION, flap_location_name(FLAP_LOC_OUTSIDE));
+    translated(HA_TEXT_CURFEW, "locked");
+    translated(HA_TEXT_CURFEW, "open");
+    for (int i = FLAP_DIR_IN; i <= FLAP_DIR_STAYED_OUT; i++) translated(HA_TEXT_DIRECTION, flap_dir_name(i));
+    translated(HA_TEXT_DIRECTION, "came in");       // an event without a pet
+    translated(HA_TEXT_DIRECTION, "went out");
+    distinct(HA_TEXT_LOCK, flap_lock_name, FLAP_LOCK_COUNT);
+    distinct(HA_TEXT_ACCESS, flap_access_name, FLAP_ACCESS_COUNT);
+    check(!strcmp(ha_text(HA_TEXT_LOCK, "other"), "other"), "an unknown text changes", "other");
+
+    check(ha_state_template(HA_TEXT_CURFEW, text, sizeof text), "template", "does not fit");
+    check(!strcmp(text, "{{ {'locked':'Gesperrt','open':'Offen'}.get(value, value) }}"), "state template", text);
+    check(ha_command_template(HA_TEXT_CURFEW, text, sizeof text), "template", "does not fit");
+    check(!strcmp(text, "{{ {'Gesperrt':'locked','Offen':'open'}.get(value, value) }}"), "command template", text);
+    for (int map = 0; map < HA_TEXT_COUNT; map++) {
+        check(ha_state_template((ha_text_t)map, text, sizeof text), "template", "does not fit");
+        check(ha_command_template((ha_text_t)map, text, sizeof text), "template", "does not fit");
+    }
+    check(ha_event_template(text, sizeof text), "template", "does not fit");
+    char tiny[20];
+    check(!ha_state_template(HA_TEXT_LOCK, tiny, sizeof tiny), "a cut template", "is taken");
+    check(!ha_event_template(tiny, sizeof tiny), "a cut template", "is taken");
+    if (!failed) printf("All Home Assistant text tests passed\n");
+    return failed != 0;
+}

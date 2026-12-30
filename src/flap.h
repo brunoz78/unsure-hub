@@ -20,6 +20,9 @@
 #define FLAP_KEY_LEN         27
 #define FLAP_DEDUP_SLOTS     32
 #define FLAP_CMD_TIMEOUT_MS  30000
+// the same for a flap using records: it confirms a setting with a report, sent after those it
+// still has waiting (about 60 s seen while its memory was being read)
+#define FLAP_REC_TIMEOUT_MS  90000
 #define FLAP_CURFEW_RETRY_MS 60000     // after a lock change of the curfew which failed
 #define FLAP_PENDING_FRAMES  8          // commands and reports kept for a key learnt later
 // reading the memory of a flap using records
@@ -89,6 +92,7 @@ typedef enum {
 typedef struct {
     char pets[FLAP_MAX_PETS][FLAP_NAME_LEN];    // index = pet slot - 1, "" = not configured
     bool toggle_on_in;
+    uint8_t battery_type;                       // FLAP_BATT_*, for flap_battery_pct
     uint16_t fallback_lock_min;                 // curfew times, minutes after midnight
     uint16_t fallback_unlock_min;               // (flap_set_curfew_times)
     struct {                                    // more windows, like the four of the official hub:
@@ -99,6 +103,9 @@ typedef struct {
     uint8_t numbered;                           // bit slot-1 set = the slot has a chip number
     uint16_t home_country;                      // see flap_country_number, 0 = unknown
 } flap_cfg_t;
+
+// The cells in the flap (flap_cfg_t.battery_type), the same values as HUB_BATT_*.
+enum { FLAP_BATT_ALKALINE, FLAP_BATT_NIMH4, FLAP_BATT_NIMH5 };
 
 // Local wall-clock time. valid = false until the clock is synchronised.
 typedef struct {
@@ -162,6 +169,8 @@ typedef struct {
     uint8_t chip[FLAP_CHIP_LEN];    // as received
     uint16_t count;                 // 0 = free entry
     uint32_t last;                  // id of the latest passage with this value
+    uint8_t code[2];                // direction bytes as first received with this value
+    bool code_varies;               // other direction bytes came with it since
 } flap_seen_t;
 
 // Where the flap keeps a chip and its access, learnt from its settings and its memory
@@ -171,6 +180,9 @@ typedef struct {
     uint8_t place;
     uint8_t access;                     // value of its setting (record.h), 0 = free entry
 } flap_access_t;
+
+#define FLAP_LEARNT_KEYS 32
+#define FLAP_LEARNT_KEYS_V1 8       // as first stored: states with these only are still loaded
 
 // Everything that survives a reboot.
 typedef struct {
@@ -203,8 +215,15 @@ typedef struct {
     } records;                  // states saved before it existed end here
     uint8_t hub_curfew;         // the hub applies the curfew times to a flap using records
                                 // states saved before it existed end here
-    uint16_t battery_mv;        // battery of a flap using records, 0 = battery.adc holds it;
+    uint8_t chip_key_sure;      // bit pos set = chip_key.key[pos] was told by the direction bytes
+                                // (blank_by_direction): the frequencies do not replace it;
                                 // within the former padding: no change of the stored size
+    uint16_t battery_mv;        // battery of a flap using records, 0 = battery.adc holds it; else
+                                // battery.adc is the ADC at this voltage, 0 = not known yet;
+                                // within the former padding: no change of the stored size
+    // command keys the keysearch learnt, by session: a flap goes back to a session it used
+    // before (after a battery change), whose key is the same; checked before it is used again
+    rec_key_t learnt[FLAP_LEARNT_KEYS]; // states saved before it existed end here
 } flap_state_t;
 
 typedef struct {
@@ -223,6 +242,8 @@ typedef struct {
     // Keeps the radio side's copy of the command key current, for listen_frame's re-stamping
     // (rec_refresh_number). Called every tick; k and number are undefined when valid is false.
     void (*sync_key)(void *ctx, const uint8_t k[REC_KEY_LEN], uint16_t number, bool valid);
+    // The same in the background, sent at one check-in only.
+    bool (*send_probe)(void *ctx, const uint8_t *frame, size_t n);
     void (*log)(void *ctx, const char *msg);
 } flap_ops_t;
 
@@ -252,7 +273,7 @@ typedef struct {
     uint8_t seen_hdr[2];    // session of the values below
     flap_seen_t seen[FLAP_LONG_RECORDS][FLAP_SEEN_CHIPS];
     // the chips as received in the latest report of a pet going through with a second record
-    struct { uint8_t hdr[2], first[FLAP_CHIP_LEN], second[FLAP_CHIP_LEN]; } pair;
+    struct { uint8_t hdr[2], first[FLAP_CHIP_LEN], second[FLAP_CHIP_LEN], code[2]; int32_t way; } pair;
     bool cfg_dirty;         // names, chip numbers or curfew times of cfg changed: to be saved
     rec_learn_t learn;      // the change heard through another hub, to learn its key
     rec_key_t partial;      // key for decoding logs only (rec_partial_key): never saved or used to send
@@ -314,9 +335,14 @@ typedef struct {
         uint16_t number, acked; // the request, the last record of the flap acknowledged
         int64_t deadline_ms;
     } probe;
+    struct {                    // acknowledging every record the flap reports, as the Sure hub does
+        uint16_t number;        // the last one acknowledged
+        uint8_t type;
+        int64_t at_ms;
+    } rec_ack;
     struct {                    // rec_read_curfew's result of the last report answering a
         // state request of type REC_CURFEW: what the flap keeps of its own curfew, as far as
-        // the key of this hub reaches it -- not saved, and stale once the session rotates
+        // the key of this hub reaches it -- not saved, and forgotten once the session rotates
         bool got;                // a curfew record answered, even if nothing of it was read
         rec_curfew_entry_t entries[4];
         uint8_t reach[4];        // rec_read_curfew's reach for each
@@ -355,6 +381,35 @@ typedef struct {
         int64_t flap_utc;       // 0 until one was read
         int64_t heard_utc;      // the time of the hub when it heard that report
     } record_clock;
+    struct {                    // command key worked out from the reports (keysearch)
+        uint8_t hdr[2];
+        uint8_t k[32];
+        uint32_t known;         // bit i = k[i] known
+        uint32_t maybe;         // bit i = k[i] taken from an assumption a later step checks
+        uint8_t raw5;
+        uint32_t tkey[13];      // candidates for key bytes 11..14 (the time of the records)
+        uint8_t tkeys;
+        uint8_t state, wait, idle, tries_h, clock_tries;
+        uint16_t tries, ack_number, places;
+        uint8_t tfold;          // XOR of the errors of key bytes 11..13 in a command (its checksum)
+        uint8_t k10_sent;       // key byte 10 the search requests were sent with
+        bool ack_due;
+        uint8_t strikes;        // reports in a row the key did not decode
+        bool taken;             // the flap acknowledged the last request: its answer comes
+        uint8_t retaken;        // search requests taken but not answered
+        bool verify;            // the key is one learnt before: a report must check against it
+        // the clock of the flap, from the check-ins: its minute, and when it last changed
+        int16_t ci_min;         // -1 = no check-in yet
+        int64_t ci_utc, edge_utc;
+        int16_t edge_min;       // the minute that began at edge_utc, -1 = none seen
+        int64_t first_ms, clock_utc;
+        char shown[112];        // the line last logged
+    } ks;
+    struct {                    // battery read from the check-ins (flap_checkin)
+        int64_t mv_ms;          // when a report last gave the battery in mV, 0 = never
+        int64_t published_ms;   // when the check-ins last published it
+        uint8_t published_adc;
+    } checkin;
 } flap_t;
 
 // Whether a stored state of this many bytes can be loaded, that of an earlier firmware
@@ -366,6 +421,15 @@ void flap_init(flap_t *f, const flap_cfg_t *cfg, const flap_ops_t *ops, const fl
 void flap_sync_key(flap_t *f);
 // One application frame (payload starting with 0x01) received from the flap.
 void flap_handle_frame(flap_t *f, const uint8_t *b, size_t n, flap_time_t t, int64_t now_ms);
+// The flap acknowledged a background command (over the radio: its answer follows).
+void flap_background_acked(flap_t *f);
+// What the search for the command key is doing, for the status page.
+void flap_key_search(const flap_t *f, char *out, size_t size);
+// A check-in of the flap (0x08 ...): its battery ADC (byte 3) and clock (bytes 4, 5) are not
+// encrypted. They give the battery until a report has given it in mV, as a flap using records
+// only reports it with a key; 3 hours after such a report they tell how it moved since.
+// Published when it moves or every 15 minutes.
+void flap_checkin(flap_t *f, const uint8_t *b, size_t n, flap_time_t t, int64_t now_ms);
 void flap_command_progress(flap_t *f, bool acked);
 void flap_request_lock(flap_t *f, int mode, int64_t now_ms);
 // Reports a lock request that cannot be sent at all.
@@ -411,6 +475,7 @@ bool flap_request_state(flap_t *f, uint8_t type, int64_t now_ms);
 // Asks the flap for its curfew (flap_request_state) and tracks that request's own outcome in
 // curfew_read.status, since probe_curfew updates curfew_read for either this or
 // flap_resolve_curfew_key's own probe, and that one already has its own status to speak for it.
+// Forgets the outcome of a write which is over.
 void flap_read_curfew(flap_t *f, int64_t now_ms);
 // Reads the flap's curfew memory and extends the deep key as far as entries (the times and
 // on/off state known some other way, e.g. through the official hub, to be the real ones) and
@@ -438,6 +503,9 @@ void flap_refuse_chips(flap_t *f, const char *reason);
 // curfew is turned off, which unlocks the flap.
 void flap_request_curfew(flap_t *f, bool on, int64_t now_ms);
 bool flap_curfew_enabled(const flap_t *f);
+// Whether to show the curfew: unasked only for a flap keeping it itself, in registers. That of the
+// hub, for a flap using records, when asked for (wanted) or while it is on: it must not run unseen.
+bool flap_curfew_offered(const flap_t *f, bool wanted);
 // The lock mode to show: Curfew while the hub applies the curfew, else that of the flap.
 int flap_reported_lock(const flap_t *f);
 // Sets what a pet may do (FLAP_ACCESS_*).

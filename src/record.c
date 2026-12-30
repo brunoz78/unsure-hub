@@ -572,10 +572,10 @@ static bool find_curfew_entries_at(const uint8_t *k, size_t k_reach, const uint8
 bool rec_read_curfew(const uint8_t *k, size_t k_reach, const uint8_t *b, size_t n,
                       rec_curfew_entry_t entries[4], uint8_t entries_reach[4])
 {
+    size_t entries_at;
+    if (!find_curfew_entries_at(k, k_reach, b, n, &entries_at)) return false;    // the last reading stays
     memset(entries, 0, 4 * sizeof *entries);
     memset(entries_reach, 0, 4);
-    size_t entries_at;
-    if (!find_curfew_entries_at(k, k_reach, b, n, &entries_at)) return false;
     for (int i = 0; i < 4; i++) {
         size_t base = entries_at + (size_t)i * 9;
         size_t avail = 0;

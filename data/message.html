@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -12,11 +12,12 @@
         <p>{{MESSAGE}}</p>
         <div {{WAIT_HIDDEN}}>
             <div id="count" class="count">{{COUNT}}</div>
-            <p class="muted">Please wait…</p>
+            <p class="muted">Bitte warten…</p>
         </div>
-        <div class="links" {{BACK_HIDDEN}}><a href="javascript:history.back()">Back</a></div>
+        <div class="links" {{BACK_HIDDEN}}><a href="javascript:history.back()">Zurück</a></div>
     </section>
 </main>
+<script src="/lang.js"></script>
 <script>let n = {{COUNT}};
 if (n > 0) {
     setInterval(() => {

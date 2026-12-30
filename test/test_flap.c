@@ -5,6 +5,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <math.h>
 #include <string.h>
 
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d: %s\n", __func__, __LINE__, #c); exit(1); } } while (0)
@@ -760,6 +761,7 @@ static void put_chip(uint8_t *to, int chip)
     else memcpy(to, cfg.numbers[chip - LUNA], FLAP_CHIP_LEN);
 }
 
+static bool typed;             // with the lengths and types, which the command key checks
 static void send_long(flap_t *f, const record_t *records, int count, flap_time_t t, int64_t ms)
 {
     uint8_t b[127];
@@ -767,6 +769,7 @@ static void send_long(flap_t *f, const record_t *records, int count, flap_time_t
     frame(b, n, 0, 0);
     for (int i = 0; i < count; i++) {
         uint8_t *r = b + 6 + 31 * i;
+        if (typed) { b[4] = (uint8_t)(n - 2); r[0] = 0x1e; r[1] = 0x13; }
         r[3] = (uint8_t)records[i].event;
         r[17] = (uint8_t)records[i].out0;
         r[18] = (uint8_t)records[i].out1;
@@ -1052,6 +1055,258 @@ static void test_chip_key_recovers_from_an_unusual_order(void)
     CHECK(flap_passage_slot(&f, newest(&f)) == 1);
 }
 
+// One pet only: it and the record without a chip come as often as each other, so only their
+// direction bytes tell them apart: those of the record without a chip never change.
+static void single_pet(flap_t *f, int event, int way, int64_t ms)
+{
+    const record_t pet = { event, MAKER, way >> 8, way & 0xff };
+    const record_t blank = { event + 1, BLANK, 0x02, 0x02 };
+    send_long(f, &pet, 1, at(14, 0, (int)(ms / 1000) % 60), ms);
+    send_long(f, &blank, 1, at(14, 0, (int)(ms / 1000 + 10) % 60), ms + 10000);
+}
+
+static void test_single_pet_tells_the_record_without_chip_by_its_direction(void)
+{
+    flap_t f = make(false, false);
+    other_session = false;
+    single_pet(&f, 1, REC_CAME_IN, 0);
+    CHECK(!f.st.chip_key.known);            // one way only: either value could be the pet
+    single_pet(&f, 3, REC_CAME_IN, 60000);
+    CHECK(!f.st.chip_key.known);
+    single_pet(&f, 5, REC_WENT_OUT, 120000);
+    CHECK(f.st.chip_key.known == 1 && (f.st.calib.out_known & 1));
+    // the passages already received read right, those of the pet and the blank ones
+    CHECK(flap_passage_dir(&f, &f.passages[0]) == FLAP_DIR_IN);
+    CHECK(flap_passage_dir(&f, &f.passages[4]) == FLAP_DIR_OUT);
+    CHECK(flap_passage_slot(&f, &f.passages[5]) == FLAP_NOT_A_PET);
+    check_number(&f, &f.passages[4], "985000000000003");
+
+    // the pet is offered, named, then followed without being told any direction
+    uint8_t chips[4][FLAP_CHIP_LEN];
+    CHECK(flap_new_chips(&f, chips, 4) == 1);
+    int slot = flap_add_pet(&f, chips[0], "Barry");
+    CHECK(slot >= 1);
+    spy.events = 0;
+    single_pet(&f, 7, REC_CAME_IN, 180000);
+    CHECK(spy.events == 1 && f.st.location[slot - 1] == FLAP_LOC_INSIDE);
+    single_pet(&f, 9, REC_WENT_OUT, 240000);
+    CHECK(spy.events == 2 && f.st.location[slot - 1] == FLAP_LOC_OUTSIDE);
+    single_pet(&f, 11, REC_STAYED_IN, 300000);      // looked out: stays where it is
+    CHECK(f.st.location[slot - 1] == FLAP_LOC_OUTSIDE || f.st.location[slot - 1] == FLAP_LOC_INSIDE);
+    CHECK(flap_passage_dir(&f, &f.passages[10]) == FLAP_DIR_STAYED_IN);
+
+    // two values whose direction bytes both change are not taken for a blank
+    flap_t g = make(false, false);
+    const record_t a1 = { 1, MAKER, 0x01, 0x01 }, a2 = { 2, MAKER, 0x00, 0x00 };
+    const record_t b1 = { 3, FELIX, 0x00, 0x00 }, b2 = { 4, FELIX, 0x01, 0x01 };
+    send_long(&g, &a1, 1, at(14, 0, 1), 0);
+    send_long(&g, &b1, 1, at(14, 0, 2), 1000);
+    send_long(&g, &a2, 1, at(14, 0, 3), 2000);
+    send_long(&g, &b2, 1, at(14, 0, 4), 3000);
+    CHECK(!g.st.calib.out_known);
+}
+
+// With one pet, the record without a chip also comes second in a report with the pet's:
+// the same second value after the pet went out and after it came in has no chip, and a pet
+// going in and out at once is then read from the second record too.
+static void test_single_pet_second_record(void)
+{
+    flap_t f = make(false, false);
+    other_session = false;
+    single_pet(&f, 1, REC_CAME_IN, 0);
+    single_pet(&f, 3, REC_WENT_OUT, 60000);
+    CHECK(f.st.calib.out_known == 1);
+    uint8_t chips[4][FLAP_CHIP_LEN];
+    CHECK(flap_new_chips(&f, chips, 4) == 1);
+    int slot = flap_add_pet(&f, chips[0], "Barry");
+    const record_t in_blank[2] = { { 5, MAKER, 0x01, 0x01 }, { 6, BLANK, 0x02, 0x02 } };
+    const record_t out_blank[2] = { { 7, MAKER, 0x00, 0x00 }, { 8, BLANK, 0x02, 0x02 } };
+    send_long(&f, in_blank, 2, at(14, 3, 0), 180000);
+    CHECK(!(f.st.chip_key.known & 2));          // one way only
+    send_long(&f, out_blank, 2, at(14, 4, 0), 240000);
+    CHECK((f.st.chip_key.known & 2) && (f.st.calib.out_known & 2));
+    CHECK(flap_passage_slot(&f, newest(&f)) == FLAP_NOT_A_PET && f.st.location[slot - 1] == FLAP_LOC_OUTSIDE);
+    // in and straight back out: both records are the pet
+    const record_t in_out[2] = { { 9, MAKER, 0x01, 0x01 }, { 10, MAKER, 0x00, 0x00 } };
+    spy.events = 0;
+    send_long(&f, in_out, 2, at(14, 5, 0), 300000);
+    CHECK(spy.events == 2 && f.st.location[slot - 1] == FLAP_LOC_OUTSIDE);
+    CHECK(flap_passage_slot(&f, newest(&f)) == slot && flap_passage_dir(&f, newest(&f)) == FLAP_DIR_OUT);
+}
+
+// The same with the command key, which reads the directions of the first records only.
+static void test_single_pet_second_record_with_command_key(void)
+{
+    flap_t f = make(false, false);
+    other_session = false;
+    rec_key_t *k = &f.st.records.key;
+    k->valid = 1;
+    memcpy(k->hdr, HDR, 2);
+    for (int i = 4; i < REC_KEY_LEN; i++) k->k[i] = key(i);
+    typed = true;
+    const record_t blank = { 1, BLANK, 0x02, 0x02 }, in = { 2, MAKER, 0x01, 0x01 };
+    send_long(&f, &blank, 1, at(14, 0, 0), 0);
+    send_long(&f, &in, 1, at(14, 1, 0), 60000);
+    uint8_t chips[4][FLAP_CHIP_LEN];
+    CHECK(flap_new_chips(&f, chips, 4) == 1);
+    int slot = flap_add_pet(&f, chips[0], "Barry");
+    const record_t out_blank[2] = { { 3, MAKER, 0x00, 0x00 }, { 4, BLANK, 0x02, 0x02 } };
+    const record_t in_blank[2] = { { 5, MAKER, 0x01, 0x01 }, { 6, BLANK, 0x02, 0x02 } };
+    send_long(&f, out_blank, 2, at(14, 2, 0), 120000);
+    CHECK(!(f.st.chip_key.known & 2));
+    send_long(&f, in_blank, 2, at(14, 3, 0), 180000);
+    CHECK((f.st.chip_key.known & 2) && (f.st.calib.out_known & 2));
+    CHECK(flap_passage_slot(&f, newest(&f)) == FLAP_NOT_A_PET);
+    // the pet in the second record only, after one without a chip (captured 2026-12-23)
+    const record_t blank_out[2] = { { 7, BLANK, 0x02, 0x02 }, { 8, MAKER, 0x00, 0x00 } };
+    spy.events = 0;
+    send_long(&f, blank_out, 2, at(14, 4, 0), 240000);
+    CHECK(spy.events == 1 && f.st.location[slot - 1] == FLAP_LOC_OUTSIDE);
+    typed = false;
+}
+
+// The battery of a flap using records, from its check-ins (captured: 08b100b60b19..., 6.20 V)
+static void test_battery_from_checkin(void)
+{
+    flap_t f = make(false, false);
+    const uint8_t checkin[] = { 0x08, 0xb1, 0x00, 0xb6, 0x0b, 0x19, 0x00, 0x2a, 0xcd, 0xff };
+    spy.publishes = 0;
+    flap_checkin(&f, checkin, sizeof checkin, at(11, 25, 0), 1000);
+    CHECK(f.st.battery.valid && f.st.battery.adc == 0xb6 && spy.publishes == 1);
+    CHECK(fabs(flap_battery_volts(&f) - 6.20) < 0.001 && !strcmp(f.st.battery.clock, "11:25"));
+    flap_checkin(&f, checkin, sizeof checkin, at(11, 25, 5), 6000);     // same: not again
+    uint8_t down[sizeof checkin];
+    memcpy(down, checkin, sizeof down);
+    down[3] = 0xb5;
+    flap_checkin(&f, down, sizeof down, at(11, 25, 10), 11000);         // jitter: not again
+    CHECK(spy.publishes == 1);
+    flap_checkin(&f, down, sizeof down, at(11, 41, 0), 16 * 60000);    // 15 minutes on
+    CHECK(spy.publishes == 2 && f.st.battery.adc == 0xb5);
+    down[3] = 0xb2;
+    flap_checkin(&f, down, sizeof down, at(11, 41, 5), 16 * 60000 + 5000);  // moved by 3
+    CHECK(spy.publishes == 3);
+    // the percentage follows the cells: 5 NiMH cells read 6.20 V at 65 %
+    CHECK(flap_battery_pct(&f) == 100);         // alkaline scale (6.20 V on 4.4..6.0)
+    f.cfg.battery_type = FLAP_BATT_NIMH5;
+    f.st.battery.adc = 0xb6;
+    CHECK(flap_battery_pct(&f) == 65);
+    f.st.battery.adc = 0xa8;                    // 5.89 V
+    CHECK(flap_battery_pct(&f) == 24);
+    f.st.battery.adc = 0x8b;                    // 5.24 V: over-discharged
+    CHECK(flap_battery_pct(&f) == 0);
+    f.cfg.battery_type = FLAP_BATT_NIMH4;
+    f.st.battery.adc = 0x8b;                    // 5.24 V on 4 cells: 1.31 V each
+    CHECK(flap_battery_pct(&f) > 85 && flap_battery_pct(&f) < 100);
+    f.cfg.battery_type = FLAP_BATT_ALKALINE;
+    // a battery in mV from a report wins for 3 hours
+    f.checkin.mv_ms = 17 * 60000;
+    f.st.battery_mv = 6100;
+    flap_checkin(&f, checkin, sizeof checkin, at(11, 45, 0), 20 * 60000);
+    CHECK(spy.publishes == 3 && f.st.battery_mv == 6100);
+}
+
+// Seen on a flap using records (2026-12-30): 5.55 V in its report, while the ADC of its check-ins
+// (174) gives 6.02 V. The check-ins only tell how the battery moved since a report gave it in mV.
+static void test_battery_in_mv_is_kept_at_the_check_ins(void)
+{
+    flap_t f = make(false, false);
+    uint8_t checkin[] = { 0x08, 0xb1, 0x00, 174, 0x0d, 0x23, 0x00, 0x2a, 0xcd, 0xff };
+    f.st.battery.valid = true;
+    f.st.battery_mv = 5550;
+    f.checkin.mv_ms = 1000;
+    spy.publishes = 0;
+    flap_checkin(&f, checkin, sizeof checkin, at(13, 35, 0), 6000);     // the ADC at 5.55 V
+    CHECK(f.st.battery_mv == 5550 && f.st.battery.adc == 174 && spy.publishes == 0);
+
+    // the hub restarts: the check-ins do not replace the voltage of the report
+    flap_state_t saved = f.st;
+    flap_t g = make(false, false);
+    g.st = saved;
+    spy.publishes = 0;
+    flap_checkin(&g, checkin, sizeof checkin, at(13, 41, 0), 5000);
+    CHECK(fabs(flap_battery_volts(&g) - 5.55) < 0.001 && spy.publishes == 1);
+    checkin[3] = 173;                                                   // jitter
+    flap_checkin(&g, checkin, sizeof checkin, at(13, 41, 5), 10000);
+    CHECK(fabs(flap_battery_volts(&g) - 5.55) < 0.001 && spy.publishes == 1);
+    checkin[3] = 164;                                                   // 10 steps of 22.5 mV down
+    flap_checkin(&g, checkin, sizeof checkin, at(13, 41, 10), 15000);
+    CHECK(g.st.battery_mv == 5325 && g.st.battery.adc == 164 && spy.publishes == 2);
+    checkin[3] = 174;                                                   // and back
+    flap_checkin(&g, checkin, sizeof checkin, at(13, 41, 15), 20000);
+    CHECK(g.st.battery_mv == 5550 && spy.publishes == 3);
+
+    // a state saved without the ADC: the first check-in gives it
+    g.st.battery.adc = 0;
+    checkin[3] = 170;
+    flap_checkin(&g, checkin, sizeof checkin, at(13, 41, 20), 25000);
+    CHECK(g.st.battery_mv == 5550 && g.st.battery.adc == 170);
+}
+
+// Captured from a flap with one cat (2026-12-13/14, session c93f): each passage is a report
+// of the cat followed ten seconds later by one without a chip. Seen on camera: in, out, in.
+static void test_single_cat_capture(void)
+{
+    static const char *const reports[] = {
+        "0107c93fe0b45311deaf8234cf58cdc24cc7f18aaf9b5eae22ac8dcfbc397eccab1d93e8a3f8",
+        "010bc93fe0b45311dea0823bcf58cdc24cc7f139b4535ead2195d4bae87b90cdab1d93e8a374",
+        "0171c93fe0b45311dea182c2d058cdc24cc7f1e84a7d5eaf23ac8dcfbc397eccad1d93e8a378",
+        "0176c93fe0b45311dea282c9d058cdc24cc7f183b2535ead2195d4bae87b90cdad1d93e8a321",
+        "014ec93fe0b45311dea382d1bb5fcdc24cc7f100a7d55eae22ac8dcfbc397eccac1d93e8a3a9",
+        "0152c93fe0b45311dea482dbbb5fcdc24cc7f1208b535ead2195d4bae87b90cdac1d93e8a3c2",
+    };
+    flap_t f = make(false, false);
+    for (int i = 0; i < 6; i++) {
+        uint8_t b[38];
+        for (int j = 0; j < 38; j++) sscanf(reports[i] + 2 * j, "%2hhx", &b[j]);
+        flap_handle_frame(&f, b, sizeof b, at(22, 36, i), 1000000 * (i + 1));
+    }
+    CHECK(f.st.chip_key.known == 1 && (f.st.calib.out_known & 1));
+    CHECK(flap_passage_dir(&f, &f.passages[0]) == FLAP_DIR_IN);
+    CHECK(flap_passage_dir(&f, &f.passages[2]) == FLAP_DIR_OUT);
+    CHECK(flap_passage_dir(&f, &f.passages[4]) == FLAP_DIR_IN);
+    CHECK(flap_passage_slot(&f, &f.passages[1]) == FLAP_NOT_A_PET);
+    check_number(&f, &f.passages[0], "953010006911289");
+
+    // later the same day: the cat came in, then went out, each with the record without a
+    // chip second in the same report
+    static const char *const pairs[] = {
+        "01ccc93f87b45311deb68216be5ecdc24cc7f1b84b745eae22ac8dcfbc397eccb62093e8a31b5c93c5b7bf8919fd3ff828c4f6b51e32dd978c52aafa7e2263e5f8ac1463e3",
+        "016fc93f87b45311de8882bcbd5ecdc24cc7f1ffe85f5eaf23ac8dcfbc397eccb92093e8a31b5c93fbb7068a19fd3ff828c46cb61e32dd978c52aafa7e2263eaf8ac1463a6",
+    };
+    for (int i = 0; i < 2; i++) {
+        uint8_t b[69];
+        for (int j = 0; j < 69; j++) sscanf(pairs[i] + 2 * j, "%2hhx", &b[j]);
+        flap_handle_frame(&f, b, sizeof b, at(17, 32 + 14 * i, 0), 10000000 * (i + 1));
+    }
+    CHECK(f.st.chip_key.known == 3 && f.st.calib.out_known == 3);
+    CHECK(flap_passage_slot(&f, newest(&f)) == FLAP_NOT_A_PET);
+    CHECK(f.st.chip_key_sure == 3);
+
+    // 2026-12-15, after a restart (what was seen is forgotten, the keys are kept) and with
+    // the cat added: in (69 B, no chip as record 2), out, then the record without a chip.
+    // The cat's value was then the more frequent one in record 1, and replaced the key.
+    uint8_t number[FLAP_CHIP_LEN];
+    CHECK(flap_passage_number(&f, &f.passages[0], number));
+    flap_cfg_t cfg = f.cfg;
+    flap_state_t saved = f.st;
+    flap_t g;
+    flap_init(&g, &cfg, &OPS, &saved);
+    CHECK(flap_add_pet(&g, number, "Barry") >= 1);
+    static const char *const later[] = {
+        "0118c93f87b45311de9c8289405dcdc24cc7f10508e35eae22ac8dcfbc397eccc02293e8a31b5c93efb757771afd3ff828c403b51e32dd978c52aafa7e226393faac146308",
+        "01b0c93fe0b45311de9e82e3a05ccdc24cc7f160ff3e5eaf23ac8dcfbc397eccc22393e8a33d",
+        "01b3c93fe0b45311de9f82e7a05ccdc24cc7f1c0a0535ead2195d4bae87b90cdc22393e8a346",
+    };
+    for (int i = 0; i < 3; i++) {
+        uint8_t b[69];
+        size_t n = strlen(later[i]) / 2;
+        for (size_t j = 0; j < n; j++) sscanf(later[i] + 2 * j, "%2hhx", &b[j]);
+        flap_handle_frame(&g, b, n, at(14 + i, 27, 0), 100000000LL * (i + 1));
+    }
+    CHECK(!memcmp(g.st.chip_key.key[0], saved.chip_key.key[0], FLAP_CHIP_LEN));
+    CHECK(flap_passage_slot(&g, newest(&g)) == FLAP_NOT_A_PET);
+}
+
 static void test_chip_key_moves_the_pets_seen_just_before(void)
 {
     flap_t f = make_numbered();
@@ -1250,7 +1505,9 @@ static void test_records_lock_is_sent_and_confirmed(void)
     flap_handle_frame(&f, b, n, utc_at(UTC + 20), 20000);
     CHECK(f.st.lock_mode == FLAP_LOCK_UNLOCKED && spy.failures == 2 && strstr(f.cmd_status, "instead of Keep Out"));
     flap_request_lock(&f, FLAP_LOCK_KEEP_OUT, 30000);
-    flap_tick(&f, utc_at(UTC + 70), 30000 + FLAP_CMD_TIMEOUT_MS);
+    flap_tick(&f, utc_at(UTC + 70), 30000 + FLAP_REC_TIMEOUT_MS - 1);
+    CHECK(f.pending_target == FLAP_LOCK_KEEP_OUT && spy.failures == 2);     // its answers come late
+    flap_tick(&f, utc_at(UTC + 70), 30000 + FLAP_REC_TIMEOUT_MS);
     CHECK(f.pending_target < 0 && spy.failures == 3 && strstr(f.cmd_status, "timeout"));
 }
 
@@ -1323,12 +1580,13 @@ static void test_records_curfew_applied_by_the_hub(void)
 
     flap_tick(&f, clock_at(18, 30), 300000);
     CHECK(spy.records == 2 && sent_value(&f) == REC_KEEP_IN);
-    // no answer: sent again a minute after the failure at the earliest
-    flap_tick(&f, clock_at(18, 31), 300000 + FLAP_CMD_TIMEOUT_MS);
-    CHECK(spy.failures == 1 && spy.records == 2);
-    flap_tick(&f, clock_at(18, 31), 300000 + FLAP_CURFEW_RETRY_MS);
+    // no answer: sent again once it is given up
+    flap_tick(&f, clock_at(18, 31), 300000 + FLAP_REC_TIMEOUT_MS - 1);
+    CHECK(spy.failures == 0 && spy.records == 2);
+    flap_tick(&f, clock_at(18, 31), 300000 + FLAP_REC_TIMEOUT_MS);
+    CHECK(spy.failures == 1);
     CHECK(spy.records == 3 && sent_value(&f) == REC_KEEP_IN);
-    confirm(&f, REC_KEEP_IN, UTC + 400, 365000);
+    confirm(&f, REC_KEEP_IN, UTC + 400, 395000);
     flap_tick(&f, clock_at(23, 0), 900000);
     flap_tick(&f, clock_at(5, 59), 1000000);
     CHECK(spy.records == 3 && f.st.lock_mode == FLAP_LOCK_KEEP_IN);
@@ -1425,6 +1683,26 @@ static void test_records_curfew_other_windows(void)
     CHECK(!flap_in_curfew(&f, clock_at(12, 30)));
 }
 
+// Only a flap keeping its curfew itself offers it unasked.
+static void test_curfew_offered(void)
+{
+    flap_t f = { 0 };
+    CHECK(!flap_curfew_offered(&f, false));    // no telling yet what kind of flap it is
+    CHECK(flap_curfew_offered(&f, true));
+    // a register key verified, or the curfew of the flap itself reported
+    f.st.sessions[1].verified = true;
+    CHECK(flap_curfew_offered(&f, false));
+    f.st.sessions[1].verified = false;
+    f.st.curfew.valid = true;
+    CHECK(flap_curfew_offered(&f, false));
+    // a flap using records: on request, or while it is on, as it must not run unseen
+    f.st.records.key.valid = true;
+    CHECK(!flap_curfew_offered(&f, false));
+    CHECK(flap_curfew_offered(&f, true));
+    f.st.hub_curfew = true;
+    CHECK(flap_curfew_offered(&f, false));
+}
+
 static void test_records_curfew_ends(void)
 {
     // a lock mode chosen by hand ends it
@@ -1489,7 +1767,7 @@ static void test_records_access_needs_the_place_of_the_chip(void)
     CHECK(flap_pet_access(&f, 2) == 1 && !f.pending_pet && !strcmp(f.cmd_status, "confirmed"));
 
     flap_request_access(&f, 2, FLAP_ACCESS_OUTDOOR, 20000);
-    flap_tick(&f, utc_at(UTC + 60), 20000 + FLAP_CMD_TIMEOUT_MS);
+    flap_tick(&f, utc_at(UTC + 60), 20000 + FLAP_REC_TIMEOUT_MS);
     CHECK(!f.pending_pet && strstr(f.cmd_status, "timeout") && flap_pet_access(&f, 2) == 1);
 }
 
@@ -1827,7 +2105,7 @@ static void test_chip_removed_from_the_flap(void)
     n = setting_report(b, &f.st.records.key, target, REC_INDOOR, 6);
     flap_handle_frame(&f, b, n, utc_at(UTC + 20), 20000);
     flap_request_removal(&f, 2, 21000);
-    flap_tick(&f, utc_at(UTC + 60), 21000 + FLAP_CMD_TIMEOUT_MS);
+    flap_tick(&f, utc_at(UTC + 60), 21000 + FLAP_REC_TIMEOUT_MS);
     CHECK(!f.pending_pet && strstr(f.cmd_status, "timeout") && flap_pet_access(&f, 2) == 1);
 }
 
@@ -2017,7 +2295,7 @@ static void test_set_time_failures(void)
     CHECK(strstr(f.time_set.status, "waiting") && !f.time_set.pending && f.st.records.key.number == 100);
     spy.record_busy = false;
     flap_set_time(&f, 0, 0);
-    flap_tick(&f, utc_at(UTC + 40), FLAP_CMD_TIMEOUT_MS);
+    flap_tick(&f, utc_at(UTC + 40), FLAP_REC_TIMEOUT_MS);
     CHECK(!f.time_set.pending && strstr(f.time_set.status, "no answer"));
     flap_tick(&f, (flap_time_t){ 0 }, 0);
     flap_set_time(&f, 0, 0);
@@ -2040,14 +2318,14 @@ static void test_records_unchanged_setting_is_confirmed(void)
     CHECK(f.pending_target == FLAP_LOCK_KEEP_IN);
     feed_bare_ack(&f, 101, 5000);
     CHECK(f.pending_target < 0 && !strcmp(f.cmd_status, "confirmed") && spy.failures == 0);
-    flap_tick(&f, utc_at(UTC + 60), 5000 + FLAP_CMD_TIMEOUT_MS);
+    flap_tick(&f, utc_at(UTC + 60), 5000 + FLAP_REC_TIMEOUT_MS);
     CHECK(spy.failures == 0 && spy.passages == 0);
 
     // an acknowledgement alone does not confirm a change
     flap_request_lock(&f, FLAP_LOCK_UNLOCKED, 100000);
     feed_bare_ack(&f, 102, 105000);
     CHECK(f.pending_target == FLAP_LOCK_UNLOCKED && f.st.lock_mode == FLAP_LOCK_KEEP_IN);
-    flap_tick(&f, utc_at(UTC + 140), 100000 + FLAP_CMD_TIMEOUT_MS);
+    flap_tick(&f, utc_at(UTC + 140), 100000 + FLAP_REC_TIMEOUT_MS);
     CHECK(spy.failures == 1);
 
     // the access of a pet asked again, then the opposite right away
@@ -2309,7 +2587,9 @@ static void test_states_of_earlier_firmwares_load(void)
     CHECK(flap_state_size_ok(684));     // before the chip key
     CHECK(flap_state_size_ok(704));     // before the records
     CHECK(flap_state_size_ok(808));     // before the hub curfew
-    CHECK(flap_state_size_ok(812) && sizeof(flap_state_t) == 812);
+    CHECK(flap_state_size_ok(812));     // before the keys learnt by session
+    CHECK(flap_state_size_ok(1068));    // with eight of them
+    CHECK(flap_state_size_ok(1836) && sizeof(flap_state_t) == 1836);
     CHECK(!flap_state_size_ok(0) && !flap_state_size_ok(706) && !flap_state_size_ok(816));
 }
 
@@ -2526,6 +2806,53 @@ static void test_chained_curfew_write(void)
     CHECK(!g.curfew_chain.active && strstr(g.curfew_write.status, "ten minutes"));
 }
 
+// What was read of the flap's curfew belongs to its session: a new one starts without it. And the
+// outcome of an earlier write must not stand for a reading asked for after it.
+static void test_curfew_status_is_not_stale(void)
+{
+    flap_t f = make_records(true);
+    f.utc = UTC;
+    rec_curfew_entry_t entries[4] = {
+        { .start_hour = 1, .start_min = 5, .end_hour = 6, .end_min = 10, .on = true },
+    };
+    uint8_t raw[80];
+    curfew_memory_report(entries, raw);
+    flap_note_session_open(&f, raw, sizeof raw);
+    flap_resolve_curfew_key(&f, entries, 0);
+    flap_handle_frame(&f, raw, sizeof raw, utc_at(UTC + 5), 5000);
+    CHECK(f.curfew_read.got && f.curfew_read.reach[0] == 9 && f.curfew_read.entries[0].on);
+    // another record while the answers are still logged does not wipe what was read
+    raw[1]++;
+    raw[19] ^= REC_CURFEW ^ 0x11;
+    flap_handle_frame(&f, raw, sizeof raw, utc_at(UTC + 10), 10000);
+    CHECK(f.curfew_read.reach[0] == 9 && f.curfew_read.entries[0].on);
+    flap_tick(&f, utc_at(UTC + 70), 5000 + 61000);
+    CHECK(f.curfew_read.got && f.curfew_resolve.status[0]);
+
+    // a write the flap never answers, and a reading asked for meanwhile: both outcomes are kept
+    flap_write_curfew_memory(&f, entries, 100000);
+    CHECK(f.curfew_write.pending);
+    flap_read_curfew(&f, 101000);
+    CHECK(f.curfew_read.queued && strstr(f.curfew_write.status, "sent"));
+    flap_tick(&f, utc_at(UTC + 200), 100000 + FLAP_REC_TIMEOUT_MS);
+    CHECK(f.curfew_read.pending && strstr(f.curfew_write.status, "no answer"));
+    flap_tick(&f, utc_at(UTC + 300), 100000 + FLAP_REC_TIMEOUT_MS + 61000);
+
+    // asked for once the write is over: its outcome goes
+    flap_read_curfew(&f, 400000);
+    CHECK(f.curfew_read.pending && !f.curfew_write.status[0]);
+    flap_tick(&f, utc_at(UTC + 500), 400000 + 61000);
+
+    // the same session heard again keeps the reading, a new one does not
+    snprintf(f.curfew_write.status, sizeof f.curfew_write.status, "failed: no answer from the flap");
+    flap_note_session_open(&f, raw, sizeof raw);
+    CHECK(f.curfew_read.got && f.curfew_write.status[0]);
+    raw[2] ^= 0xff;
+    flap_note_session_open(&f, raw, sizeof raw);
+    CHECK(!f.curfew_read.got && !f.curfew_read.status[0]);
+    CHECK(!f.curfew_resolve.status[0] && !f.curfew_write.status[0]);
+}
+
 int main(void)
 {
     test_learns_key_and_pushes_after_parity();
@@ -2541,6 +2868,7 @@ int main(void)
     test_state_request();
     test_resolve_curfew_key();
     test_chained_curfew_write();
+    test_curfew_status_is_not_stale();
     test_records_curfew_other_windows();
     test_command_status_failures();
     test_curfew_written_into_the_flap();
@@ -2570,6 +2898,12 @@ int main(void)
     test_chips_recognised_by_number();
     test_chip_key_needs_the_record_without_chip();
     test_chip_key_recovers_from_an_unusual_order();
+    test_single_pet_tells_the_record_without_chip_by_its_direction();
+    test_single_cat_capture();
+    test_battery_from_checkin();
+    test_battery_in_mv_is_kept_at_the_check_ins();
+    test_single_pet_second_record();
+    test_single_pet_second_record_with_command_key();
     test_chip_key_moves_the_pets_seen_just_before();
     test_chip_key_follows_the_session_and_survives_reboots();
     test_countries_and_chip_lists();
@@ -2583,6 +2917,7 @@ int main(void)
     test_curfew_times_changed_while_running();
     test_records_have_no_curfew_but_that_of_the_hub();
     test_records_curfew_ends();
+    test_curfew_offered();
     test_records_access_needs_the_place_of_the_chip();
     test_records_keep_out_and_locked_for_one_pet();
     test_records_other_flaps_are_unchanged();
