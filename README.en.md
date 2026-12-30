@@ -38,7 +38,7 @@ No cloud account, no official SureFlap Hub, no companion server, no TLS hacks, a
 The hub serves its own web page, in English and German. The names, chip numbers, times and network details in the pictures are made up.
 
 <p align="center">
-  <img src="docs/images/status-en.png" width="620" alt="Status page with the lock, battery, signal strength, pets and passages">
+  <img src="docs/images/status-en.png" width="620" alt="Status page with the lock, battery, flap signal, Wi-Fi signal, pets and passages">
 </p>
 
 The top tells whether the flap and MQTT are connected. Once the hub has not heard the flap for 30 seconds, it reads **Flap not connected**.

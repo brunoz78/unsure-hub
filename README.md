@@ -40,7 +40,7 @@ Kein Cloud-Konto, kein offizieller SureFlap-Hub, kein Begleitserver, keine TLS-T
 Der Hub bringt seine eigene Webseite mit, auf Deutsch und Englisch. Namen, Chipnummern, Zeiten und Netzwerkangaben in den Bildern sind erfunden.
 
 <p align="center">
-  <img src="docs/images/status-de.png" width="620" alt="Statusseite mit Verriegelung, Batterie, Signalstärke, Tieren und Durchgängen">
+  <img src="docs/images/status-de.png" width="620" alt="Statusseite mit Verriegelung, Batterie, Signal der Klappe, WLAN-Signal, Tieren und Durchgängen">
 </p>
 
 Oben steht, ob die Klappe und MQTT verbunden sind. Hört der Hub 30 Sekunden lang nichts von der Klappe, wechselt die Anzeige auf «Klappe nicht verbunden».
