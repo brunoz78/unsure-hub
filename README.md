@@ -73,7 +73,7 @@ Geprüft am 30.12.2026 mit dem FireBeetle 2 ESP32-C5 und einer Klappe mit Record
 | Uhr der Klappe nach einem Batteriewechsel | wird automatisch neu gestellt |
 | **Entriegelt** und **Verriegelt** | mit einem Tier an der Klappe bestätigt |
 | Chips lesen, Tiere erkennen | funktioniert, auch wenn das Tier nicht hindurchgeht |
-| Home Assistant über MQTT | Anzeige funktioniert; Umschalten von dort noch nicht geprüft |
+| Home Assistant über MQTT | Anzeige sowie Umschalten auf **Verriegelt** und **Entriegelt** bestätigt |
 | Durchgang hinein und hinaus | noch nicht geprüft |
 | **Nur hinein**, **Nur hinaus**, Rechte einzelner Tiere | noch nicht geprüft |
 | Ausgangssperre, vom Hub gesteuert oder in der Klappe gespeichert | **experimentell**, noch nicht geprüft |
