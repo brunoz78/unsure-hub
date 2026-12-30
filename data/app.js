@@ -352,15 +352,25 @@ function showBattery(battery) {
     meter.firstElementChild.style.width = `${battery?.pct ?? 0}%`;
 }
 
-// How strongly the hub receives the flap, in dBm: the closer to 0, the better.
-function showSignal(dbm) {
+// A signal in dBm, the closer to 0 the better: very good, good and weak from the given levels on.
+function showLevel(id, dbm, [best, good, weak], none, more = '') {
     const known = typeof dbm === 'number';
-    const quality = dbm >= -65 ? L('sehr gut', 'very good') : dbm >= -75 ? L('gut', 'good') : dbm >= -85 ? L('knapp', 'weak') : L('unzuverlässig', 'unreliable');
-    setText('signal', known ? `${dbm} dBm · ${quality}` : L('keine Verbindung', 'no connection'));
-    const meter = document.getElementById('signal-meter');
+    const quality = dbm >= best ? L('sehr gut', 'very good') : dbm >= good ? L('gut', 'good') : dbm >= weak ? L('knapp', 'weak') : L('unzuverlässig', 'unreliable');
+    setText(id, known ? `${dbm} dBm · ${quality}${more}` : none);
+    const meter = document.getElementById(`${id}-meter`);
     meter.hidden = !known;
-    meter.classList.toggle('low', known && dbm < -75);
+    meter.classList.toggle('low', known && dbm < good);
     meter.firstElementChild.style.width = `${known ? Math.max(4, Math.min(100, (dbm + 95) * 2)) : 0}%`;
+}
+
+// How strongly the hub receives the flap, and its Wi-Fi, which needs a stronger signal.
+function showSignal(dbm) {
+    showLevel('signal', dbm, [-65, -75, -85], L('keine Verbindung', 'no connection'));
+}
+
+function showWifi(wifi) {
+    showLevel('wifi', wifi?.signal, [-60, -70, -80], L('wird gemessen', 'measuring'),
+        L(` · Kanal ${wifi?.channel}`, ` · channel ${wifi?.channel}`));
 }
 
 // The session of the flap, and the state of its register key where one is expected.
@@ -545,6 +555,7 @@ function showStatus(s) {
     setText('command-status', de(s.command_status));
     showBattery(s.battery);
     showSignal(s.signal);
+    showWifi(s.wifi);
     setText('hub-summary', `· ${s.firmware}`);
     setText('last-event', eventDe(s.last_event));
     showPets(s);

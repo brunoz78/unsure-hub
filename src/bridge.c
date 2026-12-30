@@ -210,6 +210,19 @@ static void push_signal(void)
     publish_sub("signal/state", text, true);
 }
 
+static void push_wifi_signal(void)
+{
+    int dbm, channel;
+    char text[8] = "None";
+    cJSON *a = cJSON_CreateObject();
+    if (hub_wifi_signal(&dbm, &channel)) {
+        snprintf(text, sizeof text, "%d", dbm);
+        cJSON_AddNumberToObject(a, "channel", channel);
+    }
+    publish_sub("wifi_signal/state", text, true);
+    publish_json("wifi_signal/attrs", a, true);
+}
+
 static void push_last_event(void)
 {
     if (!s_flap.st.has_event) return;
@@ -595,6 +608,14 @@ static void announce_fixed(void)
     cJSON_AddStringToObject(strength, "entity_category", "diagnostic");
     add_topic(strength, "state_topic", "signal/state");
     publish_entity("sensor", "sureflap_signal", strength);
+
+    cJSON *wifi = entity("WLAN-Signal des Hubs", "sureflap_catflap_wifi_signal", "sensor.catflap_wifi_signal",
+                         "mdi:wifi");
+    cJSON_AddStringToObject(wifi, "device_class", "signal_strength");
+    cJSON_AddStringToObject(wifi, "state_class", "measurement");
+    cJSON_AddStringToObject(wifi, "unit_of_measurement", "dBm");
+    cJSON_AddStringToObject(wifi, "entity_category", "diagnostic");
+    publish_sensor("sureflap_wifi_signal", "wifi_signal", wifi);
 }
 
 static void announce_windows(void)
@@ -674,6 +695,7 @@ static int push_step(int step)
         push_lock();
         push_battery();
         push_signal();
+        push_wifi_signal();
         push_last_event();
         break;
     default:
@@ -1193,7 +1215,7 @@ static void bridge_task(void *arg)
 {
     int64_t last_push = 0;
     bool had_time = false;
-    rssi_report_t signal_told = { 0 };
+    rssi_report_t signal_told = { 0 }, wifi_told = { 0 };
     msg_t m;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     flap_sync_key(&s_flap);     // a verified key survives reboots
@@ -1384,6 +1406,9 @@ static void bridge_task(void *arg)
         int dbm = 0;
         bool heard = hub_flap_signal(&dbm);
         if (rssi_due(&signal_told, heard, dbm, now_ms())) push_signal();
+        int channel;
+        bool wifi = hub_wifi_signal(&dbm, &channel);
+        if (rssi_due(&wifi_told, wifi, dbm, now_ms())) push_wifi_signal();
         int64_t us = esp_timer_get_time();
         bool time_ok = t.valid;
         if ((time_ok && !had_time) || us - last_push >= REPUBLISH_US) {

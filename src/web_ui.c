@@ -567,6 +567,14 @@ static void send_status(json_stream_t *js, const bridge_status_t *s)
     int dbm;
     if (hub_flap_signal(&dbm)) cJSON_AddNumberToObject(o, "signal", dbm);
     else cJSON_AddNullToObject(o, "signal");
+    int channel;
+    if (hub_wifi_signal(&dbm, &channel)) {
+        cJSON *wifi = cJSON_AddObjectToObject(o, "wifi");
+        cJSON_AddNumberToObject(wifi, "signal", dbm);
+        cJSON_AddNumberToObject(wifi, "channel", channel);
+    } else {
+        cJSON_AddNullToObject(o, "wifi");
+    }
     char event[80] = "";
     if (f->st.has_event) flap_format_event(f, &f->st.last_event, event, sizeof event);
     add_opt_string(o, "last_event", event);

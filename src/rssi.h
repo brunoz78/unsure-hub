@@ -1,6 +1,6 @@
-// How strongly the flap is received: the average of its last frames, as one alone says little,
-// and when that is worth telling again. Plain C without any ESP-IDF dependency, so it is also
-// unit tested on the host (test/test_rssi.c).
+// How strongly the flap, or the Wi-Fi, is received: the average of the last frames or readings,
+// as one alone says little, and when that is worth telling again. Plain C without any ESP-IDF
+// dependency, so it is also unit tested on the host (test/test_rssi.c).
 #pragma once
 
 #include <stdbool.h>

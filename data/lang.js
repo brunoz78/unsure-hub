@@ -20,6 +20,7 @@ const ENGLISH = {
     'Letzter Befehl:': 'Last command:',
     'Batterie': 'Battery',
     'Signal der Klappe': 'Signal of the flap',
+    'WLAN des Hubs': 'Wi-Fi of the hub',
     'Letztes Ereignis': 'Last event',
     'Tiere': 'Pets',
     'Chips der Klappe lesen': 'Read the chips of the flap',

@@ -259,7 +259,7 @@ A line headed **record 2** (second event of one report) has so far always been a
 
 ## Home Assistant and MQTT
 
-With MQTT configured, the hub appears in Home Assistant through MQTT Discovery, as a **SureFlap Katzenklappe** device (the lock mode, the battery, the signal strength and the last event) and one device per pet, named after it: its location, its name, a location setting and, for a [flap using records](#command-key), its access. Pets are numbered 1 to 8 (the chip slot of a register-based flap), so renaming one keeps its device, entities and history.
+With MQTT configured, the hub appears in Home Assistant through MQTT Discovery, as a **SureFlap Katzenklappe** device (the lock mode, the battery, the signal strength of the flap, the Wi-Fi signal of the hub and the last event) and one device per pet, named after it: its location, its name, a location setting and, for a [flap using records](#command-key), its access. Pets are numbered 1 to 8 (the chip slot of a register-based flap), so renaming one keeps its device, entities and history.
 
 On the status page, each pet is named in its row of **Pets**; saving an empty name forgets the pet, with its chip and position. When a pet used another door, set its position there with **Inside** / **Outside**, or from Home Assistant.
 
@@ -376,7 +376,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I src src/rssi.c test/test_rssi.c -o test_
 | `src/record.c`, `src/record.h` | records of some flaps: setting commands and the key to send them, in plain C |
 | `src/capture.c`, `src/capture.h` | capture of a whole command of another hub, in plain C |
 | `src/rawdump.c`, `src/rawdump.h` | raw dump of the last frames heard from another hub, in plain C |
-| `src/rssi.c`, `src/rssi.h` | signal strength of the flap, in plain C |
+| `src/rssi.c`, `src/rssi.h` | average of the signal strengths (flap, Wi-Fi), in plain C |
 | `src/bridge.c` | MQTT, Home Assistant discovery, time and saved flap state |
 | `src/web_ui.c`, `src/captive_dns.c` | web interface, captive portal of the setup network |
 | `src/hub_config.c` | configuration stored in flash |

@@ -98,6 +98,8 @@ static volatile int64_t tx_start_us;
 static volatile int32_t tx_us;    // from the last transmit request to its completion
 static volatile int8_t last_rssi;
 static rssi_t flap_rssi;             // of the frames of the flap only; guarded by rssi_mux
+static rssi_t wifi_rssi;             // guarded by rssi_mux, like its channel
+static uint8_t wifi_channel;
 static portMUX_TYPE rssi_mux = portMUX_INITIALIZER_UNLOCKED;
 static uint8_t hub_seq, hub_txseq, dev_ctr;
 // The latest MAC sequence number heard from the hub role while listening (listen_frame): this
@@ -353,6 +355,33 @@ bool hub_flap_signal(int *dbm)
     bool heard = rssi_get(&flap_rssi, now_ms, dbm);
     taskEXIT_CRITICAL(&rssi_mux);
     return heard;
+}
+
+// Measured by the watchdog task, every 5 s.
+static void note_wifi_signal(void)
+{
+    wifi_ap_record_t ap;
+    bool ok = wifi_up && esp_wifi_sta_get_ap_info(&ap) == ESP_OK;
+    int64_t now_ms = esp_timer_get_time() / 1000;
+    taskENTER_CRITICAL(&rssi_mux);
+    if (ok && ap.primary != wifi_channel) wifi_rssi.any = false;    // another access point, maybe
+    if (ok) {
+        rssi_add(&wifi_rssi, ap.rssi, now_ms);
+        wifi_channel = ap.primary;
+    } else {
+        wifi_rssi.any = false;
+    }
+    taskEXIT_CRITICAL(&rssi_mux);
+}
+
+bool hub_wifi_signal(int *dbm, int *channel)
+{
+    int64_t now_ms = esp_timer_get_time() / 1000;
+    taskENTER_CRITICAL(&rssi_mux);
+    bool known = wifi_up && rssi_get(&wifi_rssi, now_ms, dbm);
+    *channel = wifi_channel;
+    taskEXIT_CRITICAL(&rssi_mux);
+    return known;
 }
 
 void hub_get_radio(hub_radio_t *out)
@@ -932,6 +961,7 @@ static void wd_task(void *a)
         if (hb != last_hb) { last_hb = hb; stuck = 0; }
         else if ((stuck += 5) >= 90) { crumb[3] = 2; esp_restart(); }
 
+        note_wifi_signal();
         down = wifi_up ? 0 : down + 5;
         static int up;
         up = wifi_up ? up + 5 : 0;
