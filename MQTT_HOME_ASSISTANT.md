@@ -1,6 +1,6 @@
 # Unsure Hub — MQTT / Home Assistant
 
-The hub publishes the state of the cat flap through MQTT and creates the Home Assistant entities with MQTT Discovery, in a **SureFlap Cat Flap** device and one device per pet. No Home Assistant token or YAML is needed.
+The hub publishes the state of the cat flap through MQTT and creates the Home Assistant entities with MQTT Discovery, in a **SureFlap Katzenklappe** device and one device per pet. No Home Assistant token or YAML is needed.
 
 Everything below is relative to the topic prefix, `sureflap` by default (**Topic prefix** on the configuration page).
 
@@ -95,10 +95,20 @@ Each `state` topic holds a plain value, and the matching `attrs` topic a JSON ob
 
 | Entity | Role |
 |---|---|
-| `sensor.catflap_pet_1` | location (`inside` / `outside`), shown under the pet name |
+| `sensor.catflap_pet_1` | location (`Drinnen` / `Draussen`), shown under the pet name |
 | `text.catflap_pet_1_name` | the pet name (device page of the pet, *Configuration* section) |
-| `select.catflap_pet_1_location` | sets the location to `inside` or `outside` |
+| `select.catflap_pet_1_location` | sets the location to `Drinnen` or `Draussen` |
 | `select.catflap_pet_1_access` | [pet access](#pet-access), for a flap using records |
+
+In this fork the entities have German names, and Home Assistant shows and expects German states: the discovery messages carry templates translating them (`src/ha_text.c`). The entity IDs, the topics and the payloads stay English. In automations, use the German states of the entities:
+
+| Entity | Topic | Home Assistant |
+|---|---|---|
+| lock mode | `Unlocked`, `Keep In`, `Keep Out`, `Locked`, `Curfew`, `Unknown` | `Entriegelt`, `Nur hinein`, `Nur hinaus`, `Verriegelt`, `Ausgangssperre`, `Unbekannt` |
+| pet access | `Unlocked`, `Indoor only`, `Keep Out`, `Locked` | `Frei`, `Nur drinnen`, `Nur hinaus`, `Gesperrt` |
+| location | `inside`, `outside` | `Drinnen`, `Draussen` |
+| curfew | `locked`, `open` | `Gesperrt`, `Offen` |
+| last event | `Luna in · 18:22` | `Luna kam herein · 18:22` |
 
 An example dashboard section and optional automations are in [`homeassistant/`](homeassistant/README.md).
 

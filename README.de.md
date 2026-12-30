@@ -34,7 +34,7 @@ Kein Cloud-Konto, kein offizieller SureFlap-Hub, kein Begleitserver, keine TLS-T
 ## Funktionen
 
 * **Lokale Steuerung in beide Richtungen:** Der Verriegelungsmodus (**Unlocked**, **Keep In**, **Keep Out**, **Locked**, **Curfew**) lässt sich direkt in Home Assistant setzen.
-* **MQTT Discovery für Home Assistant:** ein Gerät **SureFlap Cat Flap** mit Batterie, Curfew und Auswahlliste für den Verriegelungsmodus, dazu ein Gerät pro Tier mit Aufenthaltsort und einer Liste, um ihn zu korrigieren. Weder HA-Token noch YAML nötig.
+* **MQTT Discovery für Home Assistant:** ein Gerät **SureFlap Katzenklappe** mit Batterie, Curfew und Auswahlliste für den Verriegelungsmodus, dazu ein Gerät pro Tier mit Aufenthaltsort und einer Liste, um ihn zu korrigieren. Weder HA-Token noch YAML nötig.
 * **Automatische Uhr und Curfew in der Klappe (registerbasierte Klappen):** Der Hub hält die Uhr der Klappe auf NTP-Zeit. Die Statusseite schreibt die Curfew-Zeiten in die Register der Klappe (`519–523`), sodass sie auch bei Ausfall von WLAN oder Home Assistant gelten.
 * **Tiere und Messwerte in Echtzeit:** drinnen/draussen pro Tier (mit wählbarem Umschaltmodus für Pet Door Connect-Geräte, die `0x61` für Eintritte und für Austritte in normalem Tempo senden), Erkennung von `0x40` (Tier hat nur hineingeschaut, `looked in`), letztes Ereignis, Batteriespannung und -prozent (gerechnet für die auf der Konfigurationsseite gewählten Zellen: Alkaline oder 4 bzw. 5 NiMH-Akkus), Uhr der Klappe und Curfew-Zustand.
 * **Durchgänge aus langen Meldungen:** [Tiere werden an ihrer Chipnummer erkannt](#durchgaenge). Die Richtung wird mit dem [Command Key](#command-key) gelesen oder einmal auf der Statusseite angegeben.
@@ -44,7 +44,7 @@ Kein Cloud-Konto, kein offizieller SureFlap-Hub, kein Begleitserver, keine TLS-T
 * **Status-LED:** die RGB-LED auf dem Board. Grün: Klappe verbunden. Violett: verbunden, und ein Tier ist draussen. Orange blinkend: Hub wartet auf sie. Blau: [Mithörmodus](#mithoeren). Rot blinkend: kein WLAN.
 * **Mithörmodus:** Auf der Statusseite einschaltbar. Der Hub bleibt stumm und [protokolliert den Austausch der Klappe mit einem anderen Hub](#mithoeren).
 * **Klappen mit «Records»:** Mit einem Schlüssel, den der Hub [selbst ermittelt oder im Mithörmodus lernt](#command-key), lassen sich Verriegelungsmodus, ein vom Hub angewendeter Curfew und die Rechte jedes Tiers in Home Assistant oder auf der Weboberfläche setzen, Durchgänge verfolgen und die Batterie der Klappe ablesen. Beim Verbinden [liest der Hub die Chips der Klappe](#chips-der-klappe).
-* **Weboberfläche und Updates über WLAN:** Statusseite mit Funkprotokoll, Konfigurationsseite und Updates nach dem ArduinoOTA-Protokoll. Die Oberfläche ist deutsch. In Home Assistant, in der API und im Log bleiben die englischen Namen: **Unlocked** heisst auf der Statusseite «Entriegelt» (als Recht eines Tiers «Frei»), **Keep In** «Nur hinein», **Keep Out** «Nur hinaus», **Locked** «Verriegelt» (als Recht «Gesperrt»), **Indoor only** «Nur drinnen» und **Curfew** «Ausgangssperre».
+* **Weboberfläche und Updates über WLAN:** Statusseite mit Funkprotokoll, Konfigurationsseite und Updates nach dem ArduinoOTA-Protokoll. Die Oberfläche und die Texte in Home Assistant sind deutsch. In den MQTT-Topics, in der API und im Log bleiben die englischen Namen: **Unlocked** heisst auf der Statusseite und in Home Assistant «Entriegelt» (als Recht eines Tiers «Frei»), **Keep In** «Nur hinein», **Keep Out** «Nur hinaus», **Locked** «Verriegelt» (als Recht «Gesperrt»), **Indoor only** «Nur drinnen» und **Curfew** «Ausgangssperre».
 
 ---
 
@@ -175,7 +175,7 @@ Die Abfragen ändern keine Einstellung der Klappe, nur ihre Uhr wird gestellt. D
 Auf der Statusseite steht bei **Befehlsschlüssel** nun `bereit`. Statusseite und Home Assistant können dann:
 
 * den Verriegelungsmodus **Unlocked**, **Keep In**, **Keep Out** und **Locked** setzen. Locked verhindert, dass Tiere von draussen hereinkommen; der Wert stammt von [PetHubLocal](https://github.com/plambrechtsen/pethublocal);
-* den **Curfew des Hubs** einschalten, mit dem Modus `Curfew` in Home Assistant: Der Hub sendet zu den Zeiten seiner [Curfew-Fenster](#curfew) **Keep In** und **Unlocked**. Umgeschaltet wird darum nur, solange der Hub Strom hat und die Klappe hört. Eine misslungene Änderung wird erneut gesendet, wenn die Klappe nach 90 Sekunden nicht geantwortet hat. Ein anderer Verriegelungsmodus beendet den Curfew. Einen Curfew in die Klappe selbst zu schreiben, ist [experimentell](#curfew);
+* den **Curfew des Hubs** einschalten, mit dem Modus `Ausgangssperre` in Home Assistant: Der Hub sendet zu den Zeiten seiner [Curfew-Fenster](#curfew) **Keep In** und **Unlocked**. Umgeschaltet wird darum nur, solange der Hub Strom hat und die Klappe hört. Eine misslungene Änderung wird erneut gesendet, wenn die Klappe nach 90 Sekunden nicht geantwortet hat. Ein anderer Verriegelungsmodus beendet den Curfew. Einen Curfew in die Klappe selbst zu schreiben, ist [experimentell](#curfew);
 * die Rechte jedes Tiers setzen: **Unlocked**, **Indoor only**, **Keep Out** oder **Locked**, in der Liste neben dem aktuellen Recht auf der Statusseite oder in Home Assistant. Die Listen sind ausgegraut, bis die Klappe gemeldet hat, wo sie den Chip speichert. **Keep Out** lässt das Tier hinaus, aber nicht wieder herein; **Locked** sperrt beide Richtungen. Achte darauf, wo das Tier gerade ist, sonst wird es womöglich ausgesperrt.
 
 Mit demselben Schlüssel liest der Hub aus den Meldungen die Richtung der [Durchgänge](#durchgaenge) und die Batteriespannung. Letztere sendet die Klappe selten (beobachtet: einmal in einer Nacht). Bis dahin, und auch ohne Schlüssel, stammt der Wert aus den regelmässigen Anmeldungen der Klappe, die ihn unverschlüsselt enthalten.
@@ -227,7 +227,7 @@ Eine Zeile mit **Record 2** (zweites Ereignis einer Meldung) war bisher immer ei
 
 ## Home Assistant und MQTT
 
-Ist MQTT konfiguriert, erscheint der Hub über MQTT Discovery in Home Assistant: als Gerät **SureFlap Cat Flap** (Verriegelungsmodus, Curfew, Batterie und letztes Ereignis) und mit einem Gerät pro Tier, das dessen Namen trägt: Aufenthaltsort, Name, Einstellung des Aufenthaltsorts und bei einer [Klappe mit Records](#command-key) das Recht. Die Tiere sind von 1 bis 8 nummeriert (der Chipplatz einer registerbasierten Klappe). Beim Umbenennen bleiben Gerät, Entitäten und Verlauf darum erhalten.
+Ist MQTT konfiguriert, erscheint der Hub über MQTT Discovery in Home Assistant: als Gerät **SureFlap Katzenklappe** (Verriegelungsmodus, Curfew, Batterie und letztes Ereignis) und mit einem Gerät pro Tier, das dessen Namen trägt: Aufenthaltsort, Name, Einstellung des Aufenthaltsorts und bei einer [Klappe mit Records](#command-key) das Recht. Die Tiere sind von 1 bis 8 nummeriert (der Chipplatz einer registerbasierten Klappe). Beim Umbenennen bleiben Gerät, Entitäten und Verlauf darum erhalten.
 
 Auf der Statusseite wird jedes Tier in seiner Zeile unter **Tiere** benannt. Ein leerer Name vergisst das Tier samt Chip und Aufenthaltsort. Hat ein Tier eine andere Tür benutzt, dort mit **Drinnen** / **Draussen** oder in Home Assistant den Aufenthaltsort setzen.
 
@@ -283,7 +283,7 @@ Unbeaufsichtigtes Schreiben mit falschem Schlüssel würde die Uhr und damit den
 
 Hier gibt es zwei getrennte Curfews. **Keiner davon ist bisher eine bewährte Rückfallebene: Prüfe an der Klappe, was sie tatsächlich tut.**
 
-* **Curfew des Hubs, über Home Assistant.** Im Modus `Curfew` sendet der Hub selbst **Keep In** und **Unlocked**, in bis zu vier Zeitfenstern: `text.catflap_curfew_window_1` bis `text.catflap_curfew_window_4`, im Format `HH:MM-HH:MM` (das erste darf nicht leer sein, die anderen schon; ein Fenster darf über Mitternacht gehen). Das funktioniert nur, solange der Hub Strom hat und die Klappe hört: Fällt er aus, bleibt die Klappe im letzten Modus.
+* **Curfew des Hubs, über Home Assistant.** Im Modus `Ausgangssperre` sendet der Hub selbst **Keep In** und **Unlocked**, in bis zu vier Zeitfenstern: `text.catflap_curfew_window_1` bis `text.catflap_curfew_window_4`, im Format `HH:MM-HH:MM` (das erste darf nicht leer sein, die anderen schon; ein Fenster darf über Mitternacht gehen). Das funktioniert nur, solange der Hub Strom hat und die Klappe hört: Fällt er aus, bleibt die Klappe im letzten Modus.
 * **Curfew im Speicher der Klappe, über die Statusseite (experimentell).** Die Karte **Ausgangssperre** liest die vier Fenster der Klappe (**Aus der Klappe lesen**) und schreibt sie (**In die Klappe schreiben**). Nötig sind der Command Key und, damit ein Fenster als `geprüft` gilt, der [tiefere Schlüssel](#befehl-aufzeichnen). Ein Fenster mit `geraten` kann die Klappe ablehnen oder zu einer anderen Zeit anwenden. Beim letzten dokumentierten Test (2026-12-16, siehe [`docs/PROTOCOL.md`](docs/PROTOCOL.md)) bestätigte die Klappe einen solchen Schreibbefehl im Mithörmodus bei eingestecktem offiziellem Hub, im Normalbetrieb aber **nie einen von diesem Hub erzeugten**. Verlass dich nur darauf, wenn die Karte das Geschriebene nach dem Zurücklesen bestätigt.
 
 ### Registerbasierte Klappen
@@ -294,8 +294,8 @@ Diese Klappen führen ihren eigenen Curfew in den Registern `519–523`. **Zeite
 
 1. Auf der Statusseite die täglichen Zeiten setzen und **Ausgangssperre einschalten** drücken (siehe oben).
 2. Die Klappe im Modus **Curfew** lassen: Sie sperrt und entsperrt selbstständig, auch wenn Netzwerk oder Home Assistant ausfallen.
-3. `select.catflap_lock_mode` in Home Assistant für Ausnahmen verwenden (`Keep In` vor dem Tierarztbesuch, `Unlocked`, um ein Tier kurz hinauszulassen).
-4. Die Sicherheitsautomation in [`homeassistant/packages/sureflap_local.yaml`](homeassistant/packages/sureflap_local.yaml) einschalten. Ein versehentliches `Unlocked` springt damit zu Beginn des Curfews wieder auf `Curfew`.
+3. `select.catflap_lock_mode` in Home Assistant für Ausnahmen verwenden (`Nur hinein` vor dem Tierarztbesuch, `Entriegelt`, um ein Tier kurz hinauszulassen).
+4. Die Sicherheitsautomation in [`homeassistant/packages/sureflap_local.yaml`](homeassistant/packages/sureflap_local.yaml) einschalten. Ein versehentliches `Entriegelt` springt damit zu Beginn des Curfews wieder auf `Ausgangssperre`.
 
 ---
 

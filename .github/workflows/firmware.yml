@@ -36,6 +36,9 @@ jobs:
           gcc -std=gnu11 -Wall -Wextra -Werror -I src \
             src/rawdump.c test/test_rawdump.c -o /tmp/test_rawdump
           /tmp/test_rawdump
+          gcc -std=gnu11 -Wall -Wextra -Werror -I src \
+            src/ha_text.c src/flap.c src/record.c test/test_ha_text.c -lm -o /tmp/test_ha_text
+          /tmp/test_ha_text
 
   build-firmware:
     runs-on: ubuntu-latest

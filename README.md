@@ -31,7 +31,7 @@ No cloud account, no official SureFlap Hub, no companion server, no TLS hacks, a
 ## Features
 
 * **Full two-way local control:** Set lock mode (**Unlocked**, **Keep In**, **Keep Out**, **Locked**, **Curfew**) directly from Home Assistant.
-* **Native Home Assistant MQTT Auto-Discovery:** a **SureFlap Cat Flap** device with the battery, the curfew and the lock-mode `select`, and a device per pet with its location and the list correcting it — no HA token or YAML needed.
+* **Native Home Assistant MQTT Auto-Discovery:** a **SureFlap Katzenklappe** device with the battery, the curfew and the lock-mode `select`, and a device per pet with its location and the list correcting it — no HA token or YAML needed.
 * **Automatic clock sync + onboard curfew (register-based flaps):** the hub keeps the flap clock on NTP time, and the status page writes the curfew times into the flap's registers (`519–523`), so that the flap applies them even if Wi-Fi or Home Assistant goes down.
 * **Real-time pet tracking & telemetry:** per-pet inside/outside state (with an optional toggle mode for Pet Door Connect units that send `0x61` for both entries and normal-speed exits), `0x40` peek (`looked in`) decoding, last event, battery voltage/percentage (the percentage follows the cells chosen on the configuration page: alkaline, or 4 or 5 NiMH rechargeables), flap clock, and curfew state.
 * **Pet passages from long reports:** [pets recognised by their chip number](#passages), with the direction read with the [command key](#command-key), or told once on the status page.
@@ -41,7 +41,7 @@ No cloud account, no official SureFlap Hub, no companion server, no TLS hacks, a
 * **Status LED:** on the on-board RGB LED, green while the flap is connected (purple while it is connected and a pet is outside, green again once every pet with a known location is inside), blinking orange while the hub waits for it, blue in [listening mode](#listening), blinking red without Wi-Fi.
 * **Listening mode:** from the status page, the hub stays silent and [logs the exchanges of the flap with another hub](#listening).
 * **Flaps using records:** with a key [worked out by the hub or learnt in listening mode](#command-key), set the lock modes, a curfew applied by the hub and what each pet may do, from Home Assistant or the web pages, and follow the pets going in and out, with the battery of the flap. The hub [reads the chips of the flap](#flap-chips) when it connects.
-* **Web interface and wireless updates:** status page with a radio debug log, configuration page and ArduinoOTA-compatible updates. In this fork the pages are in German (`data/`; the states sent by the hub are translated in `data/app.js`, the API, MQTT and the log stay in English). This document names buttons and fields in English, as upstream has them; the [German README](README.de.md) uses the labels shown.
+* **Web interface and wireless updates:** status page with a radio debug log, configuration page and ArduinoOTA-compatible updates. In this fork the pages and the Home Assistant entities are in German (`data/app.js` and [`src/ha_text.c`](MQTT_HOME_ASSISTANT.md#home-assistant-entities) translate the states sent by the hub; the API, the MQTT topics and the log stay in English). This document names buttons and fields in English, as upstream has them; the [German README](README.de.md) uses the labels shown.
 
 ---
 
@@ -225,7 +225,7 @@ A line headed **record 2** (second event of one report) has so far always been a
 
 ## Home Assistant and MQTT
 
-With MQTT configured, the hub appears in Home Assistant through MQTT Discovery, as a **SureFlap Cat Flap** device (the lock mode, the curfew, the battery and the last event) and one device per pet, named after it: its location, its name, a location setting and, for a [flap using records](#command-key), its access. Pets are numbered 1 to 8 (the chip slot of a register-based flap), so renaming one keeps its device, entities and history.
+With MQTT configured, the hub appears in Home Assistant through MQTT Discovery, as a **SureFlap Katzenklappe** device (the lock mode, the curfew, the battery and the last event) and one device per pet, named after it: its location, its name, a location setting and, for a [flap using records](#command-key), its access. Pets are numbered 1 to 8 (the chip slot of a register-based flap), so renaming one keeps its device, entities and history.
 
 On the status page, each pet is named in its row of **Pets**; saving an empty name forgets the pet, with its chip and position. When a pet used another door, set its position there with **Inside** / **Outside**, or from Home Assistant.
 
