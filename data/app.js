@@ -243,7 +243,6 @@ function showPets(s) {
 
 let shownTimes;     // the curfew times (register flap) last put in their fields
 let shownMemory;    // the curfew memory (records flap) last put in its fields, see showCurfewMemory
-let curfewMemoryReadOnce = false;    // one read fetched without being asked, see showCurfewMemory
 let curfewMemoryUnknown = [0, 1, 2, 3];    // windows never fully read, as of the last status
 
 // The curfew of a flap keeping its own, in registers: one window, written as soon as saved.
@@ -309,17 +308,12 @@ function showCurfewMemory(s) {
     });
     const ready = !!s.command_key.ready;
     document.getElementById('curfew-memory-read-button').disabled = !ready;
-    document.getElementById('curfew-memory-write-button').disabled = !ready;
+    // Only read when asked: opening the page sends nothing, which would ask for the password. A write
+    // sends all four windows, so not before they were read.
+    document.getElementById('curfew-memory-write-button').disabled = !ready || !s.curfew_memory;
     setText('curfew-memory-status', de(s.curfew_write?.status ?? s.curfew_read_status) ?? '');
     const used = windows.filter(w => w?.on !== null && w?.on !== undefined).length;
     setText('curfew-summary', L(`· ${used} Fenster gelesen`, `· ${used} window${used === 1 ? '' : 's'} read`));
-    // fetched once, not a form submission: the table then fills in on its own at the next
-    // status refresh, instead of starting blank and risking a write before it is read
-    if (ready && !s.curfew_memory && !curfewMemoryReadOnce) {
-        curfewMemoryReadOnce = true;
-        fetch('/command', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-            body: 'curfew_memory=read'});
-    }
 }
 
 // The first window of a table of curfew entries lacking a time, or null: to write, one left empty

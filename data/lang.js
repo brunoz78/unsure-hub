@@ -33,8 +33,8 @@ const ENGLISH = {
     'Aus der Klappe lesen': 'Read from the flap',
     'In die Klappe schreiben': 'Write to the flap',
     'Was heissen «geprüft» und «geraten»?': 'What do “verified” and “guessed” mean?',
-    'Beginn, Ende und Aktiv sind die Einträge der Klappe selbst. Sie werden gelesen, sobald der Schlüssel bereit ist, damit beim Ändern eines Fensters die anderen erhalten bleiben. Bei einem Fenster mit «geraten» reicht der Schlüssel nicht weit genug: Die Klappe kann es ablehnen oder eine andere Zeit anwenden als die eingegebene.':
-        'Start, end and on are the entries of the flap itself. They are read once the key is ready, so that changing one window keeps the others. For a window marked “guessed” the key does not reach far enough: the flap may reject it, or apply another time than the one entered.',
+    'Beginn, Ende und Aktiv sind die Einträge der Klappe selbst. Lies sie zuerst aus der Klappe, damit beim Ändern eines Fensters die anderen erhalten bleiben. Bei einem Fenster mit «geraten» reicht der Schlüssel nicht weit genug: Die Klappe kann es ablehnen oder eine andere Zeit anwenden als die eingegebene.':
+        'Start, end and on are the entries of the flap itself. Read them from the flap first, so that changing one window keeps the others. For a window marked “guessed” the key does not reach far enough: the flap may reject it, or apply another time than the one entered.',
     'Ausgangssperre einschalten': 'Enable curfew',
     'Dieses Fenster leeren': 'Empty this window',
     'Zeiten speichern': 'Save times',
