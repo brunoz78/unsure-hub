@@ -64,15 +64,15 @@ Each `state` topic holds a plain value, and the matching `attrs` topic a JSON ob
 {"pet":"Luna","slot":1,"direction":"in","flap_time":"18:22","inferred":false,"time":"18:22:47"}
 ```
 
-`direction` is `in`, `out`, `tried to go out` or `looked in`. A flap [using records](README.md#command-key) also reports a pet which it read and which stayed where it was: `did not go out` when read inside, `did not come in` when read outside, `did not go through` for a reading the hub cannot place.
+`direction` is `in`, `out`, `tried to go out` or `looked in`. A flap [using records](README.en.md#command-key) also reports a pet which it read and which stayed where it was: `did not go out` when read inside, `did not come in` when read outside, `did not go through` for a reading the hub cannot place.
 
-`<prefix>/passage` follows the list of the status page, for the flaps sending [long reports](README.md#passages): every line is published, whether its chip is that of a pet or not. A record known to have no chip is not:
+`<prefix>/passage` follows the list of the status page, for the flaps sending [long reports](README.en.md#passages): every line is published, whether its chip is that of a pet or not. A record known to have no chip is not:
 
 ```json
 {"id":12,"time":"18:22:47","record":1,"chip":"0123456789ab","code":"d15d","slot":1,"pet":"Luna","direction":"in","chip_number":"250268500000001"}
 ```
 
-`slot` is `0`, and `pet`, `direction` or `chip_number` are `null`, while they are unknown. `direction` takes the values of the events, read with the [command key](README.md#command-key) or the calibration of the status page. The first passage after a pairing is published before the chip can be read. Filter on `pet` and `direction` in your automations.
+`slot` is `0`, and `pet`, `direction` or `chip_number` are `null`, while they are unknown. `direction` takes the values of the events, read with the [command key](README.en.md#command-key) or the calibration of the status page. The first passage after a pairing is published before the chip can be read. Filter on `pet` and `direction` in your automations.
 
 `<prefix>/command_failed` gives the `target` (a lock mode, a pet and its access, or `curfew times`), the `reason`, the `actual_lock_mode` and the `time`.
 
@@ -86,7 +86,7 @@ Each `state` topic holds a plain value, and the matching `attrs` topic a JSON ob
 | `sensor.catflap_lock_mode` | lock mode reported by the flap |
 | `sensor.catflap_curfew` | curfew state |
 | `text.catflap_curfew_window_1` … `_4` | the four curfew windows of the hub, `HH:MM-HH:MM` (the last three may be empty); several windows are for a flap using records |
-| `button.catflap_set_time`, `button.catflap_read_chips` | set the time of the flap, read its chips ([flap using records](README.md#flap-chips)) |
+| `button.catflap_set_time`, `button.catflap_read_chips` | set the time of the flap, read its chips ([flap using records](README.en.md#flap-chips)) |
 | `sensor.catflap_battery` | battery voltage |
 | `sensor.catflap_battery_level` | battery in % |
 | `sensor.catflap_last_event` | last passage |
@@ -114,15 +114,15 @@ An example dashboard section and optional automations are in [`homeassistant/`](
 
 ## Lock mode commands
 
-Publish `Unlocked`, `Keep In`, `Keep Out`, `Locked` or `Curfew` to `<prefix>/lock_mode/set`, or use `select.catflap_lock_mode`. Commands are refused until the hub has [verified the session key](README.md#flap-clock), and in [listening mode](README.md#listening); a refused or unanswered command is reported on `<prefix>/command_failed`.
+Publish `Unlocked`, `Keep In`, `Keep Out`, `Locked` or `Curfew` to `<prefix>/lock_mode/set`, or use `select.catflap_lock_mode`. Commands are refused until the hub has [verified the session key](README.en.md#flap-clock), and in [listening mode](README.en.md#listening); a refused or unanswered command is reported on `<prefix>/command_failed`.
 
-With a flap [using records](README.md#command-key), commands need the command key of the flap's session, and the state changes when the flap confirms them. `Curfew` is [applied by the hub](README.md#command-key): the lock mode then reads `Curfew`, and its `flap_mode` attribute gives the mode the flap is in. Any other mode ends it. `Locked` keeps the pets outside from coming in.
+With a flap [using records](README.en.md#command-key), commands need the command key of the flap's session, and the state changes when the flap confirms them. `Curfew` is [applied by the hub](README.en.md#command-key): the lock mode then reads `Curfew`, and its `flap_mode` attribute gives the mode the flap is in. Any other mode ends it. `Locked` keeps the pets outside from coming in.
 
 <a id="pet-access"></a>
 
 ## Pet access
 
-With such a flap, each pet gets a list with `Unlocked`, `Indoor only`, `Keep Out` and `Locked`, unavailable until the flap has told where it keeps its chip, which the hub [reads when the flap connects](README.md#flap-chips). Publish one of these to `<prefix>/pet/<slot>/access/set`, or use `select.catflap_pet_<slot>_access`. The state changes when the flap confirms, and a failure is reported on `<prefix>/command_failed`, with the pet and the access as target, such as `<name> Indoor only`. One command is sent at a time: another one made before the flap has answered is refused.
+With such a flap, each pet gets a list with `Unlocked`, `Indoor only`, `Keep Out` and `Locked`, unavailable until the flap has told where it keeps its chip, which the hub [reads when the flap connects](README.en.md#flap-chips). Publish one of these to `<prefix>/pet/<slot>/access/set`, or use `select.catflap_pet_<slot>_access`. The state changes when the flap confirms, and a failure is reported on `<prefix>/command_failed`, with the pet and the access as target, such as `<name> Indoor only`. One command is sent at a time: another one made before the flap has answered is refused.
 
 > [!WARNING]
 > `Keep Out` lets the pet go out and keeps it from coming back in, and `Locked` keeps it from going through either way: mind where the pet is, as it may be shut outside.

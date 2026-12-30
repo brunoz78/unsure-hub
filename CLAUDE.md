@@ -93,5 +93,5 @@ Hinweise von upstream:
 - Das Drehrad an der Klappe muss auf **Position 1 (Unlocked)** stehen, sonst reagiert die Motorsperre nicht auf Funkbefehle.
 - Nie Code an der produktiven Klappe testen, solange Tiere darauf angewiesen sind.
 - Curfew immer **in der Klappe** speichern (onboard), damit sie auch bei WLAN-, HA- oder Hub-Ausfall gilt.
-- Zurück zum offiziellen Hub: siehe README, Abschnitt „Returning to the official SureFlap hub“.
+- Zurück zum offiziellen Hub: siehe README, Abschnitt „Zurück zum offiziellen SureFlap-Hub“.
 - Keine Secrets (WLAN, MQTT, OTA-Passwort) ins Repo. Konfiguration läuft zur Laufzeit über NVS bzw. den Setup-Hotspot.
