@@ -172,7 +172,7 @@ Die Abfragen ändern keine Einstellung der Klappe, nur ihre Uhr wird gestellt. D
 2. In dessen App den Verriegelungsmodus ein- oder zweimal ändern, zuletzt auf den gewünschten. Im Log erscheint `Command key learnt for session …`. Nach der **letzten** Änderung darauf warten, denn jederzeit kann eine neue Sitzung beginnen.
 3. Den anderen Hub ausstecken, dann **Mithören beenden** drücken.
 
-Auf der Statusseite steht bei **Befehlsschlüssel** nun `bereit`. Statusseite und Home Assistant können dann:
+Auf der Statusseite steht unter **Hub** bei **Befehlsschlüssel** nun `bereit`. Statusseite und Home Assistant können dann:
 
 * den Verriegelungsmodus **Unlocked**, **Keep In**, **Keep Out** und **Locked** setzen. Locked verhindert, dass Tiere von draussen hereinkommen; der Wert stammt von [PetHubLocal](https://github.com/plambrechtsen/pethublocal);
 * den **Curfew des Hubs** einschalten, mit dem Modus `Ausgangssperre` in Home Assistant: Der Hub sendet zu den Zeiten seiner [Curfew-Fenster](#curfew) **Keep In** und **Unlocked**. Umgeschaltet wird darum nur, solange der Hub Strom hat und die Klappe hört. Eine misslungene Änderung wird erneut gesendet, wenn die Klappe nach 90 Sekunden nicht geantwortet hat. Ein anderer Verriegelungsmodus beendet den Curfew. Einen Curfew in die Klappe selbst zu schreiben, ist [experimentell](#curfew);

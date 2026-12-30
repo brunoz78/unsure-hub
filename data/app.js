@@ -140,7 +140,7 @@ function flapClockText(clock, records) {
     if (clock.synced_at) return `gestellt um ${clock.synced_at}`;
     if (clock.key_proven) return 'wird demnächst gestellt';
     // such a flap does not send the reports the key of its clock is learnt from
-    if (records) return 'wird bei einer Klappe mit Records nicht laufend gestellt';
+    if (records) return 'wird gestellt, wenn die Klappe neu startet';
     return 'wartet auf genügend stündliche Meldungen der Uhr (bis zu 9 Stunden)';
 }
 
@@ -172,16 +172,22 @@ const ACCESS_NAMES = ['Unlocked', 'Indoor only', 'Keep Out', 'Locked'];
 // The list changing what a flap using records lets a pet do, showing its current access.
 function accessForm(pet, ready) {
     const known = pet.access !== null;
-    const select = element('select', {name: 'access', required: true, disabled: !known || !ready},
+    const select = element('select', {name: 'access', required: true, disabled: !known || !ready, ariaLabel: `Recht von ${pet.name}`},
         ...ACCESS_NAMES.map(name => element('option', {value: name, selected: pet.access === name}, accessDe(name))));
     const button = element('button', {type: 'submit', name: 'pet', value: pet.slot, disabled: !known || !ready,
         className: 'btn btn-light btn-small'}, 'Setzen');
     button.dataset.pet = pet.name;
-    const remove = element('button', {type: 'submit', name: 'remove', value: pet.slot, disabled: !known || !ready,
-        className: 'btn btn-light btn-small', title: 'Den Chip aus dem Speicher der Klappe löschen'}, 'Entfernen');
-    remove.dataset.pet = pet.name;
     return element('form', {method: 'POST', action: '/command',
-        title: known ? '' : 'Die Klappe hat nicht gemeldet, wo sie diesen Chip speichert'}, select, button, remove);
+        title: known ? '' : 'Die Klappe hat nicht gemeldet, wo sie diesen Chip speichert'}, select, button);
+}
+
+// Takes the chip of a pet out of the memory of the flap.
+function removeForm(pet, ready) {
+    const button = element('button', {type: 'submit', name: 'remove', value: pet.slot, disabled: pet.access === null || !ready,
+        className: 'btn btn-light btn-small btn-danger', title: 'Den Chip aus dem Speicher der Klappe löschen'},
+        'Aus der Klappe entfernen');
+    button.dataset.pet = pet.name;
+    return element('form', {method: 'POST', action: '/command'}, button);
 }
 
 // The name of a pet, in a field changing it.
@@ -190,28 +196,25 @@ function nameForm(pet) {
     button.dataset.pet = pet.name;
     return element('form', {method: 'POST', action: '/pets'},
         element('input', {type: 'hidden', name: 'slot', value: pet.slot}),
-        element('input', {name: 'name', defaultValue: pet.name, maxLength: 31,
+        element('input', {name: 'name', defaultValue: pet.name, maxLength: 31, ariaLabel: 'Name des Tiers',
             title: 'Name des Tiers; leer speichern, um das Tier zu vergessen'}),
         button);
 }
 
-function petRow(pet, key) {
-    const cell = (...content) => element('td', {}, ...content);
-    const name = cell(nameForm(pet));
-    if (pet.chip) name.append(element('div', {className: 'muted chip'}, `Chip ${pet.chip}`));
-    const row = element('tr', {}, name, cell(LOCATION_DE[pet.location] ?? pet.location), cell(positionForm(pet)));
-    if (key) row.append(cell(element('strong', {}, accessDe(pet.access) ?? 'unbekannt')), cell(accessForm(pet, key.ready)));
-    return row;
-}
-
-// One row per pet: its position and, for a flap using records, its access, each followed
-// by the controls changing it.
-function petTable(pets, key) {
-    const title = (text, colSpan = 1) => element('th', {colSpan}, text);
-    const titles = element('tr', {}, title('Tier'), title('Aufenthaltsort', 2));
-    if (key) titles.append(title('Recht', 2));
-    return element('table', {className: 'pets'}, element('thead', {}, titles),
-        element('tbody', {}, ...pets.map(pet => petRow(pet, key))));
+// A pet: its position and, for a flap using records, its access, each with the controls changing
+// it; what is seldom needed is folded.
+function petCard(pet, key) {
+    const label = text => element('div', {className: 'label'}, text);
+    const card = element('div', {className: 'pet'},
+        element('div', {className: 'pet-head'}, element('span', {}, pet.name),
+            element('span', {className: `place ${pet.location}`}, LOCATION_DE[pet.location] ?? pet.location)),
+        label('Aufenthaltsort'), positionForm(pet));
+    if (key) card.append(label(`Recht${pet.access === null ? ': unbekannt' : ''}`), accessForm(pet, key.ready));
+    const more = element('details', {}, element('summary', {}, 'Name und Chip'), nameForm(pet));
+    if (pet.chip) more.append(element('div', {className: 'muted'}, `Chip ${pet.chip}`));
+    if (key) more.append(removeForm(pet, key.ready));
+    card.append(more);
+    return card;
 }
 
 let shownPets = '';
@@ -223,8 +226,8 @@ function showPets(s) {
     const content = JSON.stringify([s.pets, s.command_key]);
     if (content === shownPets || list.contains(document.activeElement)) return;
     shownPets = content;
-    if (s.pets.length) list.replaceChildren(petTable(s.pets, s.command_key));
-    else list.textContent = 'Noch kein Tier: Sie erscheinen, sobald die Klappe sie meldet';
+    if (s.pets.length) list.replaceChildren(...s.pets.map(pet => petCard(pet, s.command_key)));
+    else list.replaceChildren(element('div', {className: 'empty'}, 'Noch kein Tier: Sie erscheinen, sobald die Klappe sie meldet'));
 }
 
 let shownTimes;     // the curfew times (register flap) last put in their fields
@@ -268,7 +271,7 @@ function showCurfew(s, ready) {
 function showCurfewMemory(s) {
     const form = document.getElementById('curfew-memory-controls');
     form.hidden = !s.command_key;
-    document.getElementById('curfew-memory-note').hidden = !s.command_key;
+    document.getElementById('curfew-memory-help').hidden = !s.command_key;
     if (!s.command_key) return;
     const windows = s.curfew_memory ?? [null, null, null, null];
     // a window not fully read (reach < 9, "on" null) is shown blank/off here: writing now would
@@ -289,17 +292,12 @@ function showCurfewMemory(s) {
     const verified = s.curfew_write?.verified ?? [false, false, false, false];
     document.querySelectorAll('#curfew-memory-table tbody tr').forEach((row, i) => {
         row.lastElementChild.textContent = verified[i] ? 'geprüft' : 'geraten';
+        row.lastElementChild.classList.toggle('sure', verified[i]);
     });
     const ready = !!s.command_key.ready;
     document.getElementById('curfew-memory-read-button').disabled = !ready;
     document.getElementById('curfew-memory-write-button').disabled = !ready;
     setText('curfew-memory-status', de(s.curfew_write?.status ?? s.curfew_read_status) ?? '');
-    setText('curfew-memory-note',
-        'Beginn, Ende und Aktiv sind die Einträge der Klappe selbst (Typ 0x12). Sie werden gelesen, sobald ' +
-        'der Schlüssel bereit ist, damit beim Ändern eines Fensters die anderen erhalten bleiben. Bei einem ' +
-        'Fenster mit «geraten» reicht der Schlüssel nicht weit genug: Die Klappe kann es ablehnen oder eine ' +
-        'andere Zeit anwenden als die eingegebene.');
-    document.getElementById('curfew-memory-note').hidden = false;
     const used = windows.filter(w => w?.on !== null && w?.on !== undefined).length;
     setText('curfew-summary', `· ${used} Fenster gelesen`);
     // fetched once, not a form submission: the table then fills in on its own at the next
@@ -356,22 +354,38 @@ document.getElementById('curfew-table').addEventListener('click', event => {
     event.target.closest('tr').querySelectorAll('input').forEach(input => { input.value = ''; });
 });
 
-let shownLock;    // the mode of the flap last put in the lock list
+// What each mode does, and the look of its icon.
+const LOCK_LOOK = {
+    Unlocked: ['open', 'Angelernte Tiere kommen hinein und hinaus'],
+    'Keep In': ['part', 'Tiere kommen herein, aber nicht hinaus'],
+    'Keep Out': ['part', 'Tiere kommen hinaus, aber nicht herein'],
+    Locked: ['shut', 'Kein Tier kommt hindurch']
+};
 
-// The lock mode, and the list changing it.
+// The lock mode, and the buttons changing it.
 function showLock(s, ready) {
     // during the curfew of the hub, the mode the flap is in too
     setText('lock-mode', s.lock_mode === s.flap_mode ? lockDe(s.lock_mode)
         : `${lockDe(s.lock_mode)} (${lockDe(s.flap_mode)})`);
-    const form = document.getElementById('lock-controls');
-    const list = form.elements.lock;
-    // only on a change, so that a choice not yet sent is kept
-    if (s.flap_mode !== shownLock) {
-        shownLock = s.flap_mode;
-        list.value = shownLock;
-    }
-    list.disabled = !ready;
-    form.querySelector('button').disabled = !ready;
+    const [look, help] = LOCK_LOOK[s.flap_mode] ?? ['', ''];
+    const icon = document.getElementById('lock-icon');
+    icon.className = `state-icon ${look}`;
+    icon.querySelector('use').setAttribute('href', look === 'open' ? '#i-unlock' : '#i-lock');
+    setText('lock-help', help);
+    document.querySelectorAll('#lock-controls button').forEach(button => {
+        const current = button.value === s.lock_mode;
+        button.disabled = !ready;
+        button.classList.toggle('active', current);
+        button.setAttribute('aria-pressed', current);
+    });
+}
+
+function showBattery(battery) {
+    setText('battery', battery ? `${battery.pct} % · ${battery.volts.toFixed(2)} V` : 'wartet');
+    const meter = document.getElementById('battery-meter');
+    meter.hidden = !battery;
+    meter.classList.toggle('low', !!battery && battery.pct <= 25);
+    meter.firstElementChild.style.width = `${battery?.pct ?? 0}%`;
 }
 
 // The session of the flap, and the state of its register key where one is expected.
@@ -447,11 +461,8 @@ function passageRow(passage) {
     const record = passage.record > 1 ? `, Record ${passage.record}` : '';
     const direction = DIRECTION_DE[passage.direction] ?? passage.direction ?? 'Richtung unbekannt';
     const row = element('div', {className: 'passage'},
-        element('p', {},
-            element('strong', {}, `${passage.time ?? '--:--:--'} ${who}`),
-            ` - ${direction} `,
-            element('span', {className: 'muted'},
-                `(Chip ${passage.chip_number ?? passage.chip}, Code ${passage.code}${record})`)));
+        element('p', {}, element('time', {}, passage.time ?? '--:--:--'), element('strong', {}, who), direction),
+        element('div', {className: 'muted code'}, `Chip ${passage.chip_number ?? passage.chip}, Code ${passage.code}${record}`));
     // the direction bytes of other records mean nothing: only those of a pet calibrate them
     if (passage.slot && !passage.direction) {
         const option = (value, label) => element('option', {value}, label);
@@ -563,7 +574,8 @@ function showStatus(s) {
     setText('command-key', commandKeyText(s.command_key, s.session, s.capture, s.listening));
     setText('key-search', de(s.key_search) || '-');
     setText('command-status', de(s.command_status));
-    setText('battery', s.battery ? `${s.battery.volts.toFixed(2)} V (${s.battery.pct} %)` : 'wartet');
+    showBattery(s.battery);
+    setText('hub-summary', `· ${s.firmware}`);
     setText('last-event', eventDe(s.last_event));
     showPets(s);
     showControls(s);
@@ -795,7 +807,7 @@ document.getElementById('pets').addEventListener('submit', event => {
     }
 });
 document.getElementById('lock-controls').addEventListener('submit', event => {
-    const mode = event.target.elements.lock.value;
+    const mode = event.submitter?.value;
     if ((mode === 'Locked' || mode === 'Keep Out')
         && !confirm(`${lockDe(mode)}: Tiere, die draussen sind, kommen nicht mehr herein. Fortfahren?`)) {
         event.preventDefault();

@@ -13,39 +13,38 @@
         <p class="muted">WLAN, MQTT und Katzenklappe einrichten. Ein leeres Passwortfeld behält das bisherige Passwort. Das WLAN-Passwort wird aber gelöscht, wenn sich die SSID ändert, und das MQTT-Passwort, wenn kein Benutzer angegeben ist.</p>
         <form method="POST" action="/config">
             <div class="section-title"><h3>WLAN</h3></div>
-            <div class="field"><label>SSID (5-GHz-Netz)</label><input name="w5s" maxlength="32" value="{{W5S}}" required></div>
-            <div class="field"><label>Passwort</label><input name="w5p" maxlength="64" autocomplete="new-password" placeholder="{{W5P_HINT}}"></div>
-            <div class="field"><label>Ländercode (2 Buchstaben nach ISO, z. B. CH, DE, AT)</label><input name="cc" maxlength="2" value="{{CC}}"></div>
+            <div class="field"><label>SSID (5-GHz-Netz)<input name="w5s" maxlength="32" value="{{W5S}}" required></label></div>
+            <div class="field"><label>Passwort<input name="w5p" maxlength="64" autocomplete="new-password" placeholder="{{W5P_HINT}}"></label></div>
+            <div class="field"><label>Ländercode (2 Buchstaben nach ISO, z. B. CH, DE, AT)<input name="cc" maxlength="2" value="{{CC}}"></label></div>
 
             <div class="section-title"><h3>MQTT / Home Assistant</h3></div>
-            <div class="field"><label>MQTT-Server (IP oder Hostname)</label><input name="mqh" maxlength="64" value="{{MQH}}" required></div>
-            <div class="field"><label>MQTT-Port</label><input type="number" name="mqp" min="1" max="65535" value="{{MQP}}" required></div>
-            <div class="field"><label>MQTT-Benutzer</label><input name="mqu" maxlength="64" value="{{MQU}}"></div>
-            <div class="field"><label>MQTT-Passwort</label><input type="password" name="mqw" maxlength="64" autocomplete="new-password" placeholder="{{MQW_HINT}}"></div>
-            <div class="field"><label>Topic-Präfix</label><input name="mqpre" maxlength="32" value="{{MQPRE}}"></div>
-            <div class="field"><label>Discovery-Präfix</label><input name="mqdis" maxlength="32" value="{{MQDIS}}"></div>
+            <div class="field"><label>MQTT-Server (IP oder Hostname)<input name="mqh" maxlength="64" value="{{MQH}}" required></label></div>
+            <div class="field"><label>MQTT-Port<input type="number" name="mqp" min="1" max="65535" value="{{MQP}}" required></label></div>
+            <div class="field"><label>MQTT-Benutzer<input name="mqu" maxlength="64" value="{{MQU}}"></label></div>
+            <div class="field"><label>MQTT-Passwort<input type="password" name="mqw" maxlength="64" autocomplete="new-password" placeholder="{{MQW_HINT}}"></label></div>
+            <div class="field"><label>Topic-Präfix<input name="mqpre" maxlength="32" value="{{MQPRE}}"></label></div>
+            <div class="field"><label>Discovery-Präfix<input name="mqdis" maxlength="32" value="{{MQDIS}}"></label></div>
 
             <div class="section-title"><h3>Katzenklappe</h3></div>
             <div class="field"><label class="check"><input type="checkbox" name="toggle" value="1" {{TOGGLE_CHECKED}}>Bei jeder Eintrittsmeldung zwischen drinnen und draussen wechseln (für Klappen, die Austritte als Eintritte melden)</label></div>
-            <div class="field"><label>Batterien (für die Anzeige in Prozent)</label><select name="batt">
+            <div class="field"><label>Batterien (für die Anzeige in Prozent)<select name="batt">
                 <option value="0" {{BATT0}}>Alkaline, 4 Zellen (4,4 V leer, 6,0 V voll)</option>
                 <option value="1" {{BATT1}}>NiMH-Akkus, 4 Zellen</option>
                 <option value="2" {{BATT2}}>NiMH-Akkus, 5 Zellen</option>
-            </select></div>
+            </select></label></div>
 
             <div class="section-title"><h3>Uhr</h3></div>
-            <div class="field"><label>Zeitzone (POSIX-TZ-Angabe, muss zur Uhr der Klappe passen)</label><input name="tz" maxlength="47" value="{{TZ}}"></div>
-            <div class="field"><label>NTP-Server</label><input name="ntp" maxlength="64" value="{{NTP}}"></div>
+            <div class="field"><label>Zeitzone (POSIX-TZ-Angabe, muss zur Uhr der Klappe passen)<input name="tz" maxlength="47" value="{{TZ}}"></label></div>
+            <div class="field"><label>NTP-Server<input name="ntp" maxlength="64" value="{{NTP}}"></label></div>
 
             <div class="section-title"><h3>Sicherheit</h3></div>
-            <div class="field"><label>OTA-Passwort, mindestens 8 Zeichen (gilt auch für diese Weboberfläche, Benutzer: admin)</label><input type="password" name="ota" maxlength="64" autocomplete="new-password" placeholder="{{OTA_HINT}}"></div>
+            <div class="field"><label>OTA-Passwort, mindestens 8 Zeichen (gilt auch für diese Weboberfläche, Benutzer: admin)<input type="password" name="ota" maxlength="64" autocomplete="new-password" placeholder="{{OTA_HINT}}"></label></div>
 
             <button class="btn btn-blue" type="submit">Einstellungen speichern</button>
         </form>
         <div {{BACK_HIDDEN}}>
             <div class="section-title"><h3>Firmware aktualisieren</h3></div>
-            <div class="field"><label>Image der Anwendung (.bin, wie an 0x20000 geflasht). Einstellungen und Tiere bleiben erhalten.</label>
-                <input type="file" id="fw" accept=".bin"></div>
+            <div class="field"><label>Image der Anwendung (.bin, wie an 0x20000 geflasht). Einstellungen und Tiere bleiben erhalten.<input type="file" id="fw" accept=".bin"></label></div>
             <button class="btn btn-blue" type="button" id="fw-send">Hochladen und neu starten</button>
             <p id="fw-msg"></p>
         </div>
