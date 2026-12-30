@@ -2800,6 +2800,12 @@ static void test_curfew_status_is_not_stale(void)
     flap_note_session_open(&f, raw, sizeof raw);
     flap_resolve_curfew_key(&f, entries, 0);
     flap_handle_frame(&f, raw, sizeof raw, utc_at(UTC + 5), 5000);
+    CHECK(f.curfew_read.got && f.curfew_read.reach[0] == 9 && f.curfew_read.entries[0].on);
+    // another record while the answers are still logged does not wipe what was read
+    raw[1]++;
+    raw[19] ^= REC_CURFEW ^ 0x11;
+    flap_handle_frame(&f, raw, sizeof raw, utc_at(UTC + 10), 10000);
+    CHECK(f.curfew_read.reach[0] == 9 && f.curfew_read.entries[0].on);
     flap_tick(&f, utc_at(UTC + 70), 5000 + 61000);
     CHECK(f.curfew_read.got && f.curfew_resolve.status[0]);
 
