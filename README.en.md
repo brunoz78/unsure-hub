@@ -26,7 +26,7 @@ No cloud account, no official SureFlap Hub, no companion server, no TLS hacks, a
 - [Home Assistant and MQTT](#home-assistant-and-mqtt)
 - [Wireless updates](#wireless-updates-ota)
 - [Flap clock](#flap-clock)
-- [Curfew](#curfew)
+- [Curfew: do not use](#curfew)
 - [Troubleshooting](#troubleshooting)
 - [Returning to the official hub](#returning-to-the-official-sureflap-hub)
 - [Protocol documentation](#protocol-documentation)
@@ -51,12 +51,6 @@ The hub serves its own web page, in English and German. The names, chip numbers,
 
 The page adapts to a phone and to the light or dark theme of the device.
 
-The **Curfew** card holds up to four windows during which the hub sets the flap to **Keep In** ([experimental](#curfew)):
-
-<p align="center">
-  <img src="docs/images/curfew-en.png" width="620" alt="Curfew card with four windows">
-</p>
-
 Settings for the Wi-Fi, MQTT, the flap and the clock (here the upper part of the page):
 
 <p align="center">
@@ -65,17 +59,17 @@ Settings for the Wi-Fi, MQTT, the flap and the clock (here the upper part of the
 
 ## Features
 
-* **Full two-way local control:** Set lock mode (**Unlocked**, **Keep In**, **Keep Out**, **Locked**, **Curfew**) directly from Home Assistant.
-* **Native Home Assistant MQTT Auto-Discovery:** a **SureFlap Katzenklappe** device with the battery, the curfew and the lock-mode `select`, and a device per pet with its location and the list correcting it — no HA token or YAML needed.
-* **Automatic clock sync + onboard curfew (register-based flaps):** the hub keeps the flap clock on NTP time, and the status page writes the curfew times into the flap's registers (`519–523`), so that the flap applies them even if Wi-Fi or Home Assistant goes down.
-* **Real-time pet tracking & telemetry:** per-pet inside/outside state (with an optional toggle mode for Pet Door Connect units that send `0x61` for both entries and normal-speed exits), `0x40` peek (`looked in`) decoding, last event, signal strength of the flap, battery voltage/percentage (the percentage follows the cells chosen on the configuration page: alkaline, or 4 or 5 NiMH rechargeables), flap clock, and curfew state.
+* **Full two-way local control:** Set lock mode (**Unlocked**, **Keep In**, **Keep Out**, **Locked**) directly from Home Assistant.
+* **Native Home Assistant MQTT Auto-Discovery:** a **SureFlap Katzenklappe** device with the battery, the signal strength and the lock-mode `select`, and a device per pet with its location and the list correcting it — no HA token or YAML needed.
+* **Automatic clock sync (register-based flaps):** the hub keeps the flap clock on NTP time.
+* **Real-time pet tracking & telemetry:** per-pet inside/outside state (with an optional toggle mode for Pet Door Connect units that send `0x61` for both entries and normal-speed exits), `0x40` peek (`looked in`) decoding, last event, signal strength of the flap, battery voltage/percentage (the percentage follows the cells chosen on the configuration page: alkaline, or 4 or 5 NiMH rechargeables), and flap clock.
 * **Pet passages from long reports:** [pets recognised by their chip number](#passages), with the direction read with the [command key](#command-key), or told once on the status page.
 * **Auto-learning session keystream:** the hub recovers the flap's per-session XOR keystream on pair/re-pair and verifies it against NTP time before writing any register.
 * **Wi-Fi and 802.15.4 on one chip:** the ESP32-C5 has a single radio, shared through the ESP-IDF coexistence arbitration with Wi-Fi modem sleep. The hub connects over 5 GHz only.
 * **Takes over from a previous hub:** with the radio address of that hub, the flap keeps talking to "its" hub, without a new pairing. With any other address (the one the ESP32 builds from its own MAC by default), the flap pairs again with its button, or when its batteries are put back.
 * **Status LED:** on the on-board RGB LED, green while the flap is connected (purple while it is connected and a pet is outside, green again once every pet with a known location is inside), blinking orange while the hub waits for it, blue in [listening mode](#listening), blinking red without Wi-Fi.
 * **Listening mode:** from the status page, the hub stays silent and [logs the exchanges of the flap with another hub](#listening).
-* **Flaps using records:** with a key [worked out by the hub or learnt in listening mode](#command-key), set the lock modes, a curfew applied by the hub and what each pet may do, from Home Assistant or the web pages, and follow the pets going in and out, with the battery of the flap. The hub [reads the chips of the flap](#flap-chips) when it connects.
+* **Flaps using records:** with a key [worked out by the hub or learnt in listening mode](#command-key), set the lock modes and what each pet may do, from Home Assistant or the web pages, and follow the pets going in and out, with the battery of the flap. The hub [reads the chips of the flap](#flap-chips) when it connects.
 * **Web interface and wireless updates:** status page with a radio debug log, configuration page and ArduinoOTA-compatible updates. The pages are in German and English, switched at the top (**DE** / **EN**, each browser keeps its choice). The Home Assistant entities are in German ([`src/ha_text.c`](MQTT_HOME_ASSISTANT.md#home-assistant-entities) translates the states sent by the hub); the API, the MQTT topics and the log stay in English.
 
 ---
@@ -107,11 +101,10 @@ Checked on 2026-12-30 with the FireBeetle 2 ESP32-C5 and a flap using records (t
 | Signal strength of the flap, on the status page and in Home Assistant | works |
 | Passages in and out | not checked yet |
 | **Keep In**, **Keep Out**, access of single pets | not checked yet |
-| Curfew applied by the hub | **experimental**: switched at the time set, not checked with a pet yet |
-| Curfew stored in the flap | **experimental**: reading works, the flap did not take over what was written |
+| Curfew | **do not use**: the flap did not take over the times written into it. The switching by the hub was not checked with a pet, and stops when the hub does ([more](#curfew)) |
 
 > [!WARNING]
-> **Pet Safety & Disclaimer:** This is an independent, reverse-engineered open-source project and is **not affiliated with, endorsed by, or connected to Sure Petcare / SureFlap** (all product names and trademarks belong to their respective owners). Software bugs, RF interference, or power loss could cause a flap to lock a pet inside or outside unexpectedly. Always verify lock behavior thoroughly before relying on it, keep the flap's onboard curfew configured as a fallback where the flap supports it (see [Curfew](#curfew)), and never rely on this project as the sole safeguard for your pet's welfare.
+> **Pet Safety & Disclaimer:** This is an independent, reverse-engineered open-source project and is **not affiliated with, endorsed by, or connected to Sure Petcare / SureFlap** (all product names and trademarks belong to their respective owners). Software bugs, RF interference, or power loss could cause a flap to lock a pet inside or outside unexpectedly. Always verify lock behavior thoroughly before relying on it, do not use the [curfew](#curfew), and never rely on this project as the sole safeguard for your pet's welfare.
 
 ---
 
@@ -228,7 +221,6 @@ Requests, acknowledgements and the clock change no setting of the flap. A sessio
 **Command key** on the status page then reads `ready`. The status page and Home Assistant can then:
 
 * set the lock modes **Unlocked**, **Keep In**, **Keep Out** and **Locked**. Locked keeps the pets outside from coming in; its value comes from [PetHubLocal](https://github.com/plambrechtsen/pethublocal);
-* turn on the **curfew of the hub**, with the `Curfew` lock mode in Home Assistant: the hub sends **Keep In** and **Unlocked** at the times of its [curfew windows](#curfew), so it only changes while the hub is powered and hears the flap. A failed change is sent again once the flap has not answered for 90 seconds. Choosing another lock mode ends the curfew. Writing a curfew into the flap itself is [experimental](#curfew);
 * set what each pet may do: **Unlocked**, **Indoor only**, **Keep Out** or **Locked**, from a list next to its current access on the status page, or from its list in Home Assistant. They are greyed out until the flap has told where it keeps the chip. **Keep Out** lets the pet go out and keeps it from coming back in; **Locked** keeps it from going through either way. Mind where the pet is when choosing one of them, as it may be shut outside.
 
 The same key reads, in the reports of the flap, the direction of the [passages](#passages) and the battery voltage. The flap seldom gives the latter (once in one night observed); until it does, and without the key, the battery comes from the check-ins of the flap, which carry it unencrypted (byte 3, `V = 2.1075 + adc * 0.0225`), published when it moves or every 15 minutes.
@@ -246,24 +238,6 @@ Keep in mind:
 
 * The key holds as long as the session of the flap: after its batteries are removed, a new pairing or another hub, the hub works it out again, or takes the one it kept if the flap goes back to an earlier session.
 * This was worked out with one flap over one afternoon: check at the flap that a command did what you expect.
-
-<a id="curfew-capture"></a>
-
-#### The deeper key of a curfew
-
-The [command key](#command-key) only covers a setting command up to its 25th byte: enough for the
-lock mode, a pet's access or the time, but not for a curfew written into the flap itself (its
-record reaches byte 60). The hub learns the rest, for the session under way only, in two ways:
-
-* **By itself:** once the command key is ready, the hub keeps the commands reaching further, with
-  the report of the flap answering them and its acknowledgement, and tries to solve the key from
-  them. In [listening mode](#listening), send **one** curfew from the other hub's app; the
-  **Command key** line of the status page shows the progress (`capturing the curfew key: … kept`).
-* **From known times:** in **Debug**, open **Resolve curfew key**, type the curfew the flap really
-  has (start, end and on for each window) and press **Resolve curfew key**. The hub reads the
-  memory of the flap and deduces the key from it.
-
-The result is not saved: it is lost, like any session key, at the next session.
 
 <a id="passages"></a>
 
@@ -283,7 +257,7 @@ A line headed **record 2** (second event of one report) has so far always been a
 
 ## Home Assistant and MQTT
 
-With MQTT configured, the hub appears in Home Assistant through MQTT Discovery, as a **SureFlap Katzenklappe** device (the lock mode, the curfew, the battery, the signal strength and the last event) and one device per pet, named after it: its location, its name, a location setting and, for a [flap using records](#command-key), its access. Pets are numbered 1 to 8 (the chip slot of a register-based flap), so renaming one keeps its device, entities and history.
+With MQTT configured, the hub appears in Home Assistant through MQTT Discovery, as a **SureFlap Katzenklappe** device (the lock mode, the battery, the signal strength and the last event) and one device per pet, named after it: its location, its name, a location setting and, for a [flap using records](#command-key), its access. Pets are numbered 1 to 8 (the chip slot of a register-based flap), so renaming one keeps its device, entities and history.
 
 On the status page, each pet is named in its row of **Pets**; saving an empty name forgets the pet, with its chip and position. When a pet used another door, set its position there with **Inside** / **Outside**, or from Home Assistant.
 
@@ -329,25 +303,16 @@ An unattended write with a wrong key would corrupt the clock, and therefore the 
 
 ---
 
-## Curfew
+<a id="curfew"></a>
 
-### Flaps using records
+## Curfew: do not use
 
-There are two separate curfews. **Neither is a proven fallback yet: check at the flap what it does.**
+> [!WARNING]
+> This hub has no dependable curfew. The web page and Home Assistant still show one, but it is only an experiment. Do not rely on it, least of all while you are away.
 
-* **Curfew of the hub (experimental).** It is turned on in the **Curfew** card of the status page, or from Home Assistant with the `Curfew` lock mode. The hub then sends **Keep In** and **Unlocked** itself, in up to four windows, in the same card or in Home Assistant as `text.catflap_curfew_window_1` to `text.catflap_curfew_window_4`, written `HH:MM-HH:MM` (in Home Assistant the first cannot be empty; empty the others to not use them; a window may cross midnight). It only works while the hub is powered and hears the flap: if the hub stops, the flap stays in its last mode.
-* **Curfew in the memory of the flap, from the status page (experimental).** The **Curfew in the flap** section of **Diagnostics** reads the four windows of the flap (**Read from the flap**) and writes them (**Write to the flap**). It needs the command key and, for a window marked `verified`, the [deeper key](#curfew-capture); a `guessed` window may be refused by the flap, or applied at another time. When last tested (2026-12-16, see [`docs/PROTOCOL.md`](docs/PROTOCOL.md)), the flap acknowledged such a write in listening mode, with the official hub plugged in, but **never one built by this hub in normal mode**. Two more attempts on 2026-12-30 were not acknowledged either, and the times in the flap did not change. Trust it only if the page confirms the write after reading it back.
-
-### Register-based flaps
-
-These flaps keep their own curfew, in their registers `519–523`. Next to **Curfew** on the status page, **Save times** writes the times into the flap (registers `520–523`), once the session key is verified: one at each check-in, so it takes about half a minute. **Enable curfew** writes them too, turns the curfew of the flap on (register `519`) and chooses the `Curfew` lock mode. The curfew sensor shows these times: the auto-learned key does not cover the whole curfew register, so the hub does not read those of the flap back. Whether the flap is locked in comes from its hourly curfew report, once received.
-
-### Recommended Setup (register-based flaps): Onboard Fallback + HA Control
-
-1. Set your daily times on the status page and press **Enable curfew** (above).
-2. Leave the flap in **Curfew** mode — it will lock and unlock autonomously even if your network or Home Assistant is offline.
-3. Use `select.catflap_lock_mode` in Home Assistant whenever you want an ad-hoc override (`Keep In` before a vet trip, `Unlocked` to let a pet out briefly).
-4. Enable the safety-net automation in [`homeassistant/packages/sureflap_local.yaml`](homeassistant/packages/sureflap_local.yaml) so an accidental manual `Unlocked` automatically reverts to `Curfew` at curfew start.
+* **Stored in the flap:** on the flap tested (using records), the times can be read but not changed. It did not acknowledge two attempts to write them on 2026-12-30, and the times stayed the same.
+* **Applied by the hub:** the hub switched at the time set, but this was not checked with a pet. If the hub or the radio link fails, the flap stays in its last mode: a pet may stay shut out, or go out at night.
+* **Register-based flaps:** the code comes from the original projects and was not tested here.
 
 ---
 
@@ -366,7 +331,7 @@ The hub publishes the messages of its protocol decoding on the `sureflap/debug` 
 * **Lock commands confirm in HA, but the physical pins don't move:** make sure the flap's physical rotary dial is in **Position 1 (Unlocked)** — other dial positions override wireless lock commands. Also check battery voltage (below `4.9 V` the motor can stall).
 * **Entries work, but exits are never detected:** some Connect units emit `0x61` for both entries and normal-speed exits (`0x40` for peeks, `reg 621` only for fast unchipped exits). Tick **Toggle inside / outside** on the configuration page so `0x61` toggles `inside ↔ outside` while unlocked and forces `in` during Curfew / Keep In / Locked. Use `select.catflap_pet_<slot>_location` for manual corrections.
 * **Duplicate `_2` sensors in Home Assistant:** make sure no other bridge publishes to the same broker, remove the stale entities (**Settings → Devices & services → Entities**), and restart the hub.
-* **Curfew or clock stopped working after changing batteries:** removing the 4× C-cell batteries resets the flap's internal clock and onboard curfew schedule. [Write the curfew times again](#curfew); see the note under [Flap Clock](#flap-clock) about the clock. For a flap using records, the hub works out its [command key](#command-key) again and then sets its clock.
+* **The clock of the flap is wrong after changing batteries:** removing the batteries resets it; see the note under [Flap Clock](#flap-clock). For a flap using records, the hub works out its [command key](#command-key) again and then sets its clock.
 
 ---
 
