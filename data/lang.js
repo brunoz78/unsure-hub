@@ -26,6 +26,9 @@ const ENGLISH = {
     'Nichts seit dem Start des Hubs': 'Nothing since the hub started',
     'Ausgangssperre': 'Curfew',
     'Ausgangssperre:': 'Curfew:',
+    'Experimentell': 'Experimental',
+    'Das Schreiben in die Klappe ist noch nicht zuverlässig: Prüfe an der Klappe, ob die Zeiten wirklich gelten.':
+        'Writing to the flap is not reliable yet: check at the flap that the times really apply.',
     'Fenster': 'Window', 'Beginn': 'Start', 'Ende': 'End', 'Aktiv': 'On', 'Von': 'From', 'Bis': 'To',
     'Aus der Klappe lesen': 'Read from the flap',
     'In die Klappe schreiben': 'Write to the flap',

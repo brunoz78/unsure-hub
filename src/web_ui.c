@@ -444,6 +444,7 @@ static void send_status(json_stream_t *js, const bridge_status_t *s)
     const flap_t *f = &s->flap;
     cJSON *o = js->o;
     cJSON_AddStringToObject(o, "firmware", esp_app_get_description()->version);
+    cJSON_AddStringToObject(o, "firmware_built", HUB_BUILT);    // UTC, set by src/CMakeLists.txt
     cJSON_AddBoolToObject(o, "listening", hub_listening());
     add_listening(o);
     send_capture(js, f);

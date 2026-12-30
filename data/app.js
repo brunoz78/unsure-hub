@@ -606,10 +606,19 @@ function showListening(s) {
     showCapture(s);
 }
 
+// The version, and when it was built, in the zone of the browser; a firmware older than these pages
+// does not tell.
+function firmwareText(s) {
+    const built = new Date(s.firmware_built ?? NaN);
+    if (isNaN(built)) return s.firmware;
+    const at = built.toLocaleString(LANG === 'de' ? 'de-CH' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+    return `${s.firmware} · ${L('erstellt am', 'built on')} ${at}`;
+}
+
 function showStatus(s) {
     setConnection(s.mqtt === 'connected', MQTT_TEXT[s.mqtt]);
     showListening(s);
-    setText('firmware', s.firmware);
+    setText('firmware', firmwareText(s));
     setText('time', s.time ?? L('wartet auf NTP', 'waiting for NTP'));
     setText('session', sessionText(s.session, s.command_key));
     setText('flap-clock', flapClockText(s.flap_clock, s.command_key));

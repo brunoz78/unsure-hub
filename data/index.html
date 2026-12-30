@@ -87,10 +87,12 @@
     </section>
     <section class="card">
         <details open id="curfew-card">
-            <summary><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg>Ausgangssperre <span class="muted" id="curfew-summary"></span></summary>
+            <summary><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg>Ausgangssperre <span class="mark-experimental">Experimentell</span> <span class="muted" id="curfew-summary"></span></summary>
             <!-- a flap using records: its own curfew memory, read and written directly
                  (rec_build_curfew, rec_read_curfew) -- replaces the hub re-locking it at times -->
             <form method="POST" action="/command" id="curfew-memory-controls" hidden>
+                <p class="muted">Das Schreiben in die Klappe ist noch nicht zuverlässig: Prüfe an der Klappe, ob die Zeiten
+                    wirklich gelten.</p>
                 <div class="table-scroll">
                     <table class="pets" id="curfew-memory-table">
                         <thead><tr><th>Fenster</th><th>Beginn</th><th>Ende</th><th>Aktiv</th><th></th></tr></thead>

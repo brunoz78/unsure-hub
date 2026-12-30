@@ -76,7 +76,7 @@ Geprüft am 30.12.2026 mit dem FireBeetle 2 ESP32-C5 und einer Klappe mit Record
 | Home Assistant über MQTT | Anzeige funktioniert; Umschalten von dort noch nicht geprüft |
 | Durchgang hinein und hinaus | noch nicht geprüft |
 | **Nur hinein**, **Nur hinaus**, Rechte einzelner Tiere | noch nicht geprüft |
-| Ausgangssperre, vom Hub gesteuert oder in der Klappe gespeichert | noch nicht geprüft |
+| Ausgangssperre, vom Hub gesteuert oder in der Klappe gespeichert | **experimentell**, noch nicht geprüft |
 
 > [!WARNING]
 > **Sicherheit der Tiere und Haftungsausschluss:** Dies ist ein unabhängiges, per Reverse Engineering entstandenes Open-Source-Projekt. Es steht **in keiner Verbindung zu Sure Petcare / SureFlap** und wird von dort weder unterstützt noch empfohlen (alle Produktnamen und Marken gehören ihren Inhabern). Softwarefehler, Funkstörungen oder Stromausfall können dazu führen, dass die Klappe ein Tier unerwartet ein- oder aussperrt. Prüfe das Verhalten der Verriegelung gründlich, bevor du dich darauf verlässt, lass den Curfew in der Klappe als Rückfallebene eingerichtet, sofern sie das unterstützt (siehe [Curfew](#curfew)), und verlass dich für das Wohl deines Tiers nie allein auf dieses Projekt.
@@ -304,7 +304,7 @@ Unbeaufsichtigtes Schreiben mit falschem Schlüssel würde die Uhr und damit den
 
 Hier gibt es zwei getrennte Curfews. **Keiner davon ist bisher eine bewährte Rückfallebene: Prüfe an der Klappe, was sie tatsächlich tut.**
 
-* **Curfew des Hubs, über Home Assistant.** Im Modus `Ausgangssperre` sendet der Hub selbst **Keep In** und **Unlocked**, in bis zu vier Zeitfenstern: `text.catflap_curfew_window_1` bis `text.catflap_curfew_window_4`, im Format `HH:MM-HH:MM` (das erste darf nicht leer sein, die anderen schon; ein Fenster darf über Mitternacht gehen). Das funktioniert nur, solange der Hub Strom hat und die Klappe hört: Fällt er aus, bleibt die Klappe im letzten Modus.
+* **Curfew des Hubs, über Home Assistant (experimentell).** Im Modus `Ausgangssperre` sendet der Hub selbst **Keep In** und **Unlocked**, in bis zu vier Zeitfenstern: `text.catflap_curfew_window_1` bis `text.catflap_curfew_window_4`, im Format `HH:MM-HH:MM` (das erste darf nicht leer sein, die anderen schon; ein Fenster darf über Mitternacht gehen). Das funktioniert nur, solange der Hub Strom hat und die Klappe hört: Fällt er aus, bleibt die Klappe im letzten Modus.
 * **Curfew im Speicher der Klappe, über die Statusseite (experimentell).** Die Karte **Ausgangssperre** liest die vier Fenster der Klappe (**Aus der Klappe lesen**) und schreibt sie (**In die Klappe schreiben**). Nötig sind der Command Key und, damit ein Fenster als `geprüft` gilt, der [tiefere Schlüssel](#befehl-aufzeichnen). Ein Fenster mit `geraten` kann die Klappe ablehnen oder zu einer anderen Zeit anwenden. Beim letzten dokumentierten Test (2026-12-16, siehe [`docs/PROTOCOL.md`](docs/PROTOCOL.md)) bestätigte die Klappe einen solchen Schreibbefehl im Mithörmodus bei eingestecktem offiziellem Hub, im Normalbetrieb aber **nie einen von diesem Hub erzeugten**. Verlass dich nur darauf, wenn die Karte das Geschriebene nach dem Zurücklesen bestätigt.
 
 ### Registerbasierte Klappen

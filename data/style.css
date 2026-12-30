@@ -161,6 +161,23 @@ h3 {
     color: var(--red)
 }
 
+/* a function not proven yet */
+.mark-experimental {
+    padding: 2px 9px;
+    border-radius: 99px;
+    background: var(--amber-soft);
+    color: var(--amber);
+    font-size: .78rem;
+    font-weight: 650
+}
+
+/* no room beside the mark on a phone: the table below tells the same */
+@media (max-width: 480px) {
+    .mark-experimental + .muted {
+        display: none
+    }
+}
+
 /* the language of the page (lang.js) */
 .header-end {
     display: flex;
