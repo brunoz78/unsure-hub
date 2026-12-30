@@ -212,15 +212,36 @@ function nameForm(pet) {
         button);
 }
 
+// Whether the flap holds the chip of a pet: 'yes', 'no' if the last reading did not find it, else
+// 'reading' or 'unread'. The hub keeps a pet, and where it was, after the flap forgot its chip.
+function learned(pet, s) {
+    if (pet.access !== null) return 'yes';
+    if (s.chip_reading === 'reading') return 'reading';
+    return pet.chip && /^\d+ chips? read/.test(s.chip_reading ?? '') ? 'no' : 'unread';
+}
+
+const LEARNED_TEXTS = {
+    yes: L('in der Klappe angelernt', 'learned by the flap'),
+    no: L('nicht angelernt', 'not learned'),
+    reading: L('Klappe wird gelesen…', 'reading the flap…'),
+    unread: L('in der Klappe noch nicht gelesen', 'not read from the flap yet')
+};
+
 // A pet: its position and, for a flap using records, its access, each with the controls changing
 // it; what is seldom needed is folded.
-function petCard(pet, key) {
+function petCard(pet, s) {
+    const key = s.command_key;
     const label = text => element('div', {className: 'label'}, text);
     const card = element('div', {className: 'pet'},
         element('div', {className: 'pet-head'}, element('span', {}, pet.name),
-            element('span', {className: `place ${pet.location}`}, locationDe(pet.location))),
-        label(L('Aufenthaltsort', 'Position')), positionForm(pet));
-    if (key) card.append(label(L(`Recht${pet.access === null ? ': unbekannt' : ''}`, `Access${pet.access === null ? ': unknown' : ''}`)), accessForm(pet, key.ready));
+            element('span', {className: `place ${pet.location}`}, locationDe(pet.location))));
+    const state = key && learned(pet, s);
+    if (key) card.append(element('div', {className: `learned ${state}`,
+        title: state === 'no' ? L('Beim letzten Auslesen der Klappe nicht gefunden', 'Not found by the last reading of the flap') : ''}, LEARNED_TEXTS[state]));
+    card.append(label(L('Aufenthaltsort', 'Position')), positionForm(pet));
+    if (state === 'no') card.append(element('div', {className: 'muted teach'},
+        L('Zum Anlernen die Taste «Haustier hinzufügen» an der Klappe einmal kurz drücken.', 'To teach the flap this pet, press its «add pet» button once, briefly.')));
+    else if (key) card.append(label(L(`Recht${pet.access === null ? ': unbekannt' : ''}`, `Access${pet.access === null ? ': unknown' : ''}`)), accessForm(pet, key.ready));
     const more = element('details', {}, element('summary', {}, L('Name und Chip', 'Name and chip')), nameForm(pet));
     if (pet.chip) more.append(element('div', {className: 'muted'}, `Chip ${pet.chip}`));
     if (key) more.append(removeForm(pet, key.ready));
@@ -233,11 +254,14 @@ let shownPets = '';
 // Rebuilt only on a change, so that a button is not replaced while being pressed.
 function showPets(s) {
     const list = document.getElementById('pets');
-    setText('pets-summary', s.pets.length ? L(`· ${s.pets.length} Tier${s.pets.length === 1 ? '' : 'e'}`, `· ${s.pets.length} pet${s.pets.length === 1 ? '' : 's'}`) : '');
-    const content = JSON.stringify([s.pets, s.command_key]);
+    const states = s.command_key ? s.pets.map(pet => learned(pet, s)) : [];
+    const count = states.filter(state => state === 'yes').length;
+    setText('pets-summary', !s.pets.length ? '' : L(`· ${s.pets.length} Tier${s.pets.length === 1 ? '' : 'e'}`, `· ${s.pets.length} pet${s.pets.length === 1 ? '' : 's'}`)
+        + (states.every(state => state === 'yes' || state === 'no') && states.length ? L(`, ${count} angelernt`, `, ${count} learned`) : ''));
+    const content = JSON.stringify([s.pets, s.command_key, states]);
     if (content === shownPets || list.contains(document.activeElement)) return;
     shownPets = content;
-    if (s.pets.length) list.replaceChildren(...s.pets.map(pet => petCard(pet, s.command_key)));
+    if (s.pets.length) list.replaceChildren(...s.pets.map(pet => petCard(pet, s)));
     else list.replaceChildren(element('div', {className: 'empty'}, L('Noch kein Tier: Sie erscheinen, sobald die Klappe sie meldet', 'No pet yet: they show up once the flap tells about them')));
 }
 

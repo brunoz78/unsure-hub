@@ -556,6 +556,31 @@ details details {
     color: var(--amber)
 }
 
+.learned {
+    width: fit-content;
+    margin-top: 6px;
+    padding: .1rem .55rem;
+    border-radius: 999px;
+    background: var(--soft);
+    color: var(--muted);
+    font-size: .8rem;
+    font-weight: 600
+}
+
+.learned.yes {
+    background: var(--green-soft);
+    color: var(--green)
+}
+
+.learned.no {
+    background: var(--amber-soft);
+    color: var(--amber)
+}
+
+.pet .teach {
+    margin: 12px 0
+}
+
 .pet .label {
     margin: 12px 0 4px
 }

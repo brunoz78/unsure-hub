@@ -212,7 +212,7 @@ Mit demselben Schlüssel liest der Hub aus den Meldungen die Richtung der [Durch
 * Die Klappe sendet ihre Speicherplätze einzeln: Das Auslesen dauert einige Minuten. Ein Verriegelungs- oder Rechtebefehl hat Vorrang, danach beginnt das Auslesen von vorn.
 * Die Tiere erhalten die Rechte, die in der Klappe gespeichert sind, und ihre Listen werden bedienbar.
 * Ein Chip, der zu keinem konfigurierten Tier gehört, wird in einem freien Platz **als neues Tier angelegt** (`Pet 5`, …), samt Entitäten in Home Assistant. Benannt wird es auf der Statusseite. Ein leerer Name vergisst das Tier dort; ist sein Chip noch in der Klappe, wird es beim nächsten Auslesen wieder angelegt.
-* Ein Tier, dessen Chip nicht mehr in der Klappe ist, bleibt erhalten; seine Rechteliste ist ausgegraut.
+* Ein Tier, dessen Chip nicht mehr in der Klappe ist, bleibt im Hub erhalten. Auf jeder Karte der Statusseite steht, ob das Tier **in der Klappe angelernt** ist. Bei **nicht angelernt** hat das letzte Auslesen seinen Chip nicht gefunden.
 
 Zu beachten:
 

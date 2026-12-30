@@ -185,7 +185,7 @@ The same key reads, in the reports of the flap, the direction of the [passages](
 * The flap sends its places one at a time: a reading takes a few minutes. A lock or access command goes first, and the reading starts again afterwards.
 * The pets get the access the flap has for them, and their access lists can be used.
 * A chip of no configured pet is **added as a new pet** (`Pet 5`, …) in a free slot, with its Home Assistant entities: name it on the status page. Saving an empty name there forgets the pet; it is added again at the next reading if its chip is still in the flap.
-* A pet whose chip has left the flap is kept, with its access list greyed out.
+* A pet whose chip has left the flap stays in the hub. Each card of the status page tells whether the pet is **learned by the flap**; with **not learned**, the last reading did not find its chip.
 
 Keep in mind:
 
