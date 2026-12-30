@@ -322,7 +322,7 @@ An unattended write with a wrong key would corrupt the clock, and therefore the 
 
 The hub publishes the messages of its protocol decoding on the `sureflap/debug` MQTT topic and prints them on the USB serial console. The **Debug log** of the status page shows them too, with the radio frames.
 
-* **Mistyped Wi-Fi password or can't reach the hub:** after 3 attempts of 90 seconds without Wi-Fi (about 5 minutes), it automatically re-opens the `SureFlap-hub` access point for 5 minutes so you can fix credentials from a phone.
+* **Mistyped Wi-Fi password or can't reach the hub:** after 3 attempts of 90 seconds without Wi-Fi (about 5 minutes), it automatically re-opens the `SureFlap-hub` access point for 5 minutes so you can fix credentials from a phone. Once an OTA password is set, the page asks for it there too (user `admin`). If no prompt appears, open `http://192.168.4.1/` in the regular browser.
 * **Flap won't connect:** make sure the previous hub is unplugged, then read the **Debug log** of the status page:
   * no frame received: bring the ESP32 closer to the flap and press its settings button once (the green light shows the connection mode);
   * only `beaconreq`, or `start` repeated while failed transmissions increase: the flap probably does not hear the replies; bring the ESP32 closer to it.

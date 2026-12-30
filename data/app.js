@@ -367,7 +367,7 @@ function showSignal(dbm) {
 function sessionText(session, records) {
     if (!session) return L('wartet auf die Klappe', 'waiting for the flap');
     const state = session.verified ? L('Schlüssel geprüft', 'key verified') : records ? '' : L('Schlüssel noch nicht geprüft', 'key not verified yet');
-    return [`${session.id}${state ? ' - ' + state : ''}`, L(`Schlüssel ${session.key}`, `key ${session.key}`)].join(', ');
+    return `${session.id}${state ? ' - ' + state : ''}`;
 }
 
 // A flap using records only takes commands while the key of its session is known.

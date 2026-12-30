@@ -174,9 +174,11 @@ static esp_err_t message(httpd_req_t *r, const char *status, const char *title, 
 // ---- security ----
 
 // HTTP Basic "admin" / OTA password, as in ArduinoOTA based projects. Sends the 401 itself when refused.
+// Also asked by the setup access point once a password is set: it opens again after an outage of
+// the Wi-Fi, to anybody in range. On first use there is none yet, and the page is open.
 static bool authorized(httpd_req_t *r)
 {
-    if (s_ap_mode || !g_cfg.ota_pass[0]) return true;
+    if (!g_cfg.ota_pass[0]) return true;
     char plain[80], expected[128] = "Basic ", got[160] = "";
     snprintf(plain, sizeof plain, "admin:%s", g_cfg.ota_pass);
     size_t n = 0;
@@ -368,18 +370,6 @@ static void add_frame_hex(cJSON *o, const char *key, const uint8_t *bytes, size_
     cJSON_AddStringToObject(o, key, text);
 }
 
-// Like add_frame_hex, but for a key not every byte of which is known yet: "??" for one that
-// is not, bit i of known standing for byte i.
-static void add_masked_hex(cJSON *o, const char *key, const uint8_t *bytes, size_t n, uint32_t known)
-{
-    char text[2 * CAPTURE_FRAME_MAX + 1] = "";
-    for (size_t i = 0; i < n && i < CAPTURE_FRAME_MAX; i++) {
-        if (known & (1u << i)) snprintf(text + 2 * i, 3, "%02x", bytes[i]);
-        else memcpy(text + 2 * i, "??", 2);
-    }
-    cJSON_AddStringToObject(o, key, text);
-}
-
 // The frames frozen by a capture armed on the listening page: a command of a hub, the report
 // answering it and its acknowledgement, kept whole however long the check-in cycle runs.
 static void send_capture(json_stream_t *js, const flap_t *f)
@@ -439,6 +429,7 @@ static void add_listening(cJSON *o)
     }
 }
 
+// Read without a password: whether a key is known, never its bytes.
 static void send_status(json_stream_t *js, const bridge_status_t *s)
 {
     const flap_t *f = &s->flap;
@@ -463,30 +454,6 @@ static void send_status(json_stream_t *js, const bridge_status_t *s)
         cJSON *so = cJSON_AddObjectToObject(o, "session");
         cJSON_AddStringToObject(so, "id", id);
         cJSON_AddBoolToObject(so, "verified", session->verified);
-        // filled in further, past what the session's own passive learning reached, from
-        // whatever the command key or a deep key already know of the very same per-session
-        // keystream: byte 5 excluded, not part of it for a record (rec_key_t's own raw5)
-        uint8_t key_shown[FLAP_KEY_LEN];
-        uint32_t known_shown = session->known;
-        memcpy(key_shown, session->k, sizeof key_shown);
-        const rec_key_t *rkey = &f->st.records.key;
-        if (rkey->valid && rkey->hdr[0] == session->hdr[0] && rkey->hdr[1] == session->hdr[1]) {
-            for (size_t i = 4; i < REC_KEY_LEN && i < FLAP_KEY_LEN; i++) {
-                if (i != 5 && !(known_shown & (1u << i))) {
-                    key_shown[i] = rkey->k[i];
-                    known_shown |= (uint32_t)1u << i;
-                }
-            }
-        }
-        if (f->deep.key.valid && f->deep.key.hdr[0] == session->hdr[0] && f->deep.key.hdr[1] == session->hdr[1]) {
-            for (size_t i = 4; i < f->deep.key.reach && i < FLAP_KEY_LEN; i++) {
-                if (i != 5 && !(known_shown & (1u << i))) {
-                    key_shown[i] = f->deep.key.k[i];
-                    known_shown |= (uint32_t)1u << i;
-                }
-            }
-        }
-        add_masked_hex(so, "key", key_shown, FLAP_KEY_LEN, known_shown);
     } else {
         cJSON_AddNullToObject(o, "session");
     }
@@ -498,8 +465,6 @@ static void send_status(json_stream_t *js, const bridge_status_t *s)
         cJSON *command_key = cJSON_AddObjectToObject(o, "command_key");
         cJSON_AddStringToObject(command_key, "session", id);
         cJSON_AddBoolToObject(command_key, "ready", flap_command_key_ready(f));
-        // bytes 4 to REC_KEY_LEN-1 of the keystream itself, for diagnosis (0..3 and 5 unused)
-        add_frame_hex(command_key, "key", key->k + 4, REC_KEY_LEN - 4);
     } else {
         cJSON_AddNullToObject(o, "command_key");
     }
@@ -933,6 +898,10 @@ static const char *parse_config(const char *body, hub_cfg_t *n)
 
     GET("cc", country);
     GET("mqh", mqtt_host);
+    // the stored password is not sent to another server than the one it was entered for
+    trim_spaces(n->mqtt_host);
+    bool other_server = strcmp(n->mqtt_host, g_cfg.mqtt_host) != 0;
+    if (other_server) n->mqtt_pass[0] = '\0';
     char port[8] = "";
     form_get(body, "mqp", port, sizeof port, &too_long);
     GET("mqu", mqtt_user);
@@ -960,6 +929,8 @@ static const char *parse_config(const char *body, hub_cfg_t *n)
     cfg_sanitize(n);
     if (!n->wifi5_ssid[0]) return "Die SSID des WLANs fehlt.";
     if (!n->mqtt_host[0]) return "Der MQTT-Server fehlt.";
+    if (other_server && g_cfg.mqtt_pass[0] && n->mqtt_user[0] && !n->mqtt_pass[0])
+        return "Für den neuen MQTT-Server das MQTT-Passwort neu eingeben.";
     if (!topic_prefix_ok(n->mqtt_prefix) || !topic_prefix_ok(n->disc_prefix))
         return "Ein Topic-Präfix darf weder + noch # enthalten und nicht mit / beginnen oder enden.";
     if (strlen(n->ota_pass) < 8 && (s_ap_mode || n->ota_pass[0]))

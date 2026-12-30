@@ -123,6 +123,7 @@ const ENGLISH = {
     'Der MQTT-Port muss zwischen 1 und 65535 liegen.': 'The MQTT port must be between 1 and 65535.',
     'Die SSID des WLANs fehlt.': 'The SSID of the Wi-Fi is missing.',
     'Der MQTT-Server fehlt.': 'The MQTT server is missing.',
+    'Für den neuen MQTT-Server das MQTT-Passwort neu eingeben.': 'Enter the MQTT password again for the new MQTT server.',
     'Ein Topic-Präfix darf weder + noch # enthalten und nicht mit / beginnen oder enden.':
         'A topic prefix must not contain + or #, nor start or end with /.',
     'Das OTA-Passwort braucht mindestens 8 Zeichen.': 'The OTA password needs at least 8 characters.',
