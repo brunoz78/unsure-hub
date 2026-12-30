@@ -269,29 +269,43 @@ let shownTimes;     // the curfew times (register flap) last put in their fields
 let shownMemory;    // the curfew memory (records flap) last put in its fields, see showCurfewMemory
 let curfewMemoryUnknown = [0, 1, 2, 3];    // windows never fully read, as of the last status
 
-// The curfew of a flap keeping its own, in registers: one window, written as soon as saved.
-// A flap using records has its own card, showCurfewMemory: see showControls.
+// The curfew. For a flap using records it is that of the hub, which changes the lock mode at the
+// times of up to four windows. A flap keeping its own, in registers, has one window, written to it
+// as soon as saved.
 function showCurfew(s, ready) {
-    document.getElementById('curfew-controls').hidden = !!s.command_key;
-    if (s.command_key) return;
-    const {enabled, lock_at, unlock_at, flap} = s.curfew;
+    const {enabled, lock_at, unlock_at, more, flap} = s.curfew;
+    const byHub = !!s.command_key;
     // a window with the same time twice is never in: shown as empty
-    const w = lock_at !== unlock_at ? {lock_at, unlock_at} : null;
+    const windows = [lock_at !== unlock_at ? {lock_at, unlock_at} : null, ...(byHub ? more : [])];
     const form = document.getElementById('curfew-controls');
+    form.hidden = false;
+    form.querySelectorAll('.more-window').forEach(row => {
+        row.hidden = !byHub;
+        row.querySelectorAll('input').forEach(input => { input.disabled = !byHub; });
+    });
+    // the hub does without the first window, a flap keeping its own curfew does not
+    form.elements.lock_at.required = form.elements.unlock_at.required = !byHub;
     // only on a change, so that times not yet saved are kept
-    if (shownTimes !== JSON.stringify(w)) {
-        shownTimes = JSON.stringify(w);
-        form.elements.lock_at.value = w ? w.lock_at : '';
-        form.elements.unlock_at.value = w ? w.unlock_at : '';
+    if (shownTimes !== JSON.stringify(windows)) {
+        shownTimes = JSON.stringify(windows);
+        windows.forEach((w, i) => {
+            form.elements[i ? `w${i}l` : 'lock_at'].value = w?.lock_at ?? '';
+            form.elements[i ? `w${i}u` : 'unlock_at'].value = w?.unlock_at ?? '';
+        });
     }
     const button = document.getElementById('curfew-button');
     button.disabled = !ready && !enabled;
     button.value = enabled ? 'off' : 'on';
+    button.formNoValidate = enabled;    // it can always be turned off
     button.textContent = enabled ? L('Ausgangssperre ausschalten und entriegeln', 'Disable curfew and unlock') : L('Ausgangssperre einschalten', 'Enable curfew');
     button.classList.toggle('active', enabled);
     setText('curfew-state', enabled ? L('ein', 'on') : L('aus', 'off'));
     setText('curfew-summary', L(`· ${enabled ? 'ein' : 'aus'}`, `· ${enabled ? 'on' : 'off'}`));
-    setText('curfew-note', L(`Die Klappe führt ihre eigene Ausgangssperre: Speichern schreibt diese Zeiten hinein${
+    setText('curfew-note', byHub ? L('In diesen Zeiten stellt der Hub die Klappe auf «Nur hinein», danach wieder auf «Entriegelt». '
+        + 'Dafür muss er laufen und die Klappe hören: Fällt er aus, bleibt sie im letzten Modus.',
+        'During these times the hub sets the flap to “Keep In”, and afterwards back to “Unlocked”. '
+        + 'For that it has to run and hear the flap: if it fails, the flap stays in its last mode.')
+        : L(`Die Klappe führt ihre eigene Ausgangssperre: Speichern schreibt diese Zeiten hinein${
         flap ? ` (dort steht ${flap.lock_at} bis ${flap.unlock_at})` : ''}.`,
         `The flap keeps its own curfew: saving writes these times to it${
         flap ? ` (it has ${flap.lock_at} to ${flap.unlock_at})` : ''}.`));
@@ -306,8 +320,7 @@ function showCurfew(s, ready) {
 // time, by the flap.
 function showCurfewMemory(s) {
     const form = document.getElementById('curfew-memory-controls');
-    form.hidden = !s.command_key;
-    document.getElementById('curfew-memory-help').hidden = !s.command_key;
+    document.getElementById('curfew-memory-card').hidden = !s.command_key;
     if (!s.command_key) return;
     const windows = s.curfew_memory ?? [null, null, null, null];
     // a window not fully read (reach < 9, "on" null) is shown blank/off here: writing now would
@@ -341,7 +354,7 @@ function showCurfewMemory(s) {
         s.curfew_read_status && `${L('Auslesen', 'Read')}: ${de(s.curfew_read_status)}`
     ].filter(Boolean).join(' · '));
     const used = windows.filter(w => w?.on !== null && w?.on !== undefined).length;
-    setText('curfew-summary', L(`· ${used} Fenster gelesen`, `· ${used} window${used === 1 ? '' : 's'} read`));
+    setText('curfew-memory-summary', L(`· ${used} Fenster gelesen`, `· ${used} window${used === 1 ? '' : 's'} read`));
 }
 
 // The first window of a table of curfew entries lacking a time, or null: to write, one left empty
@@ -410,6 +423,29 @@ document.getElementById('curfew-resolve-controls').addEventListener('submit', ev
         + 'vier Fenster, auch der ausgeschalteten.',
         `Window ${missing} has no start or no end. Resolving the key takes the real times of all four windows, those `
         + 'switched off included.'));
+    event.preventDefault();
+});
+
+document.getElementById('curfew-controls').addEventListener('submit', event => {
+    const inputs = [...event.target.querySelectorAll('#curfew-table input:enabled')];
+    if (event.submitter?.value === 'off') {
+        // alone, without the times: one left incomplete must not keep it from being turned off
+        inputs.forEach(input => { input.disabled = true; });
+        setTimeout(() => inputs.forEach(input => { input.disabled = false; }));
+        return;
+    }
+    const row = [...event.target.querySelectorAll('#curfew-table tbody tr:not([hidden])')].findIndex(tr => {
+        const [from, to] = tr.querySelectorAll('input');
+        return !from.value !== !to.value || (from.value && from.value === to.value);
+    });
+    if (row < 0) {
+        if (event.submitter?.value !== 'on' || inputs.some(input => input.value)) return;
+        alert(L('Zum Einschalten braucht es mindestens ein Fenster mit Zeiten.', 'Enabling it takes at least one window with times.'));
+        event.preventDefault();
+        return;
+    }
+    alert(L(`Fenster ${row + 1} braucht zwei verschiedene Zeiten, oder es bleibt ganz leer.`,
+        `Window ${row + 1} takes two different times, or is left entirely empty.`));
     event.preventDefault();
 });
 
@@ -489,7 +525,6 @@ function showControls(s) {
     showCurfewMemory(s);
     // collapsed by default (no "open" attribute, see restoreViewState), not hidden: whether
     // there is still something to solve is not a reason to take the option away
-    document.getElementById('curfew-resolve-card').hidden = !s.command_key;
     document.getElementById('curfew-resolve-button').disabled = !s.command_key?.ready;
     setText('curfew-resolve-state', de(s.curfew_resolve_status)
         ?? L('die echte Ausgangssperre der Klappe eintippen, um mehr vom Schlüssel zu ermitteln', 'type the real curfew of the flap, to find more of the key'));

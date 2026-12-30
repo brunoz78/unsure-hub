@@ -28,8 +28,9 @@ const ENGLISH = {
     'Ausgangssperre': 'Curfew',
     'Ausgangssperre:': 'Curfew:',
     'Experimentell': 'Experimental',
-    'Das Schreiben in die Klappe ist noch nicht zuverlässig: Prüfe an der Klappe, ob die Zeiten wirklich gelten.':
-        'Writing to the flap is not reliable yet: check at the flap that the times really apply.',
+    'Ausgangssperre in der Klappe': 'Curfew in the flap',
+    'Lesen funktioniert. Geschriebene Zeiten hat die Klappe bisher nicht übernommen.':
+        'Reading works. The flap has not taken over any times written to it so far.',
     'Fenster': 'Window', 'Beginn': 'Start', 'Ende': 'End', 'Aktiv': 'On', 'Von': 'From', 'Bis': 'To',
     'Aus der Klappe lesen': 'Read from the flap',
     'In die Klappe schreiben': 'Write to the flap',

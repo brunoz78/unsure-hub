@@ -97,43 +97,8 @@
     <section class="card">
         <details open id="curfew-card">
             <summary><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg>Ausgangssperre <span class="mark-experimental">Experimentell</span> <span class="muted" id="curfew-summary"></span></summary>
-            <!-- a flap using records: its own curfew memory, read and written directly
-                 (rec_build_curfew, rec_read_curfew) -- replaces the hub re-locking it at times -->
-            <form method="POST" action="/command" id="curfew-memory-controls" hidden>
-                <p class="muted">Das Schreiben in die Klappe ist noch nicht zuverlässig: Prüfe an der Klappe, ob die Zeiten
-                    wirklich gelten.</p>
-                <div class="table-scroll">
-                    <table class="pets" id="curfew-memory-table">
-                        <thead><tr><th>Fenster</th><th>Beginn</th><th>Ende</th><th>Aktiv</th><th></th></tr></thead>
-                        <tbody>
-                            <tr><td>0</td><td><input type="time" name="ws0" aria-label="Beginn von Fenster 0"></td><td><input type="time" name="we0" aria-label="Ende von Fenster 0"></td>
-                                <td><input type="checkbox" name="wo0" aria-label="Fenster 0 aktiv"></td><td class="mark"></td></tr>
-                            <tr><td>1</td><td><input type="time" name="ws1" aria-label="Beginn von Fenster 1"></td><td><input type="time" name="we1" aria-label="Ende von Fenster 1"></td>
-                                <td><input type="checkbox" name="wo1" aria-label="Fenster 1 aktiv"></td><td class="mark"></td></tr>
-                            <tr><td>2</td><td><input type="time" name="ws2" aria-label="Beginn von Fenster 2"></td><td><input type="time" name="we2" aria-label="Ende von Fenster 2"></td>
-                                <td><input type="checkbox" name="wo2" aria-label="Fenster 2 aktiv"></td><td class="mark"></td></tr>
-                            <tr><td>3</td><td><input type="time" name="ws3" aria-label="Beginn von Fenster 3"></td><td><input type="time" name="we3" aria-label="Ende von Fenster 3"></td>
-                                <td><input type="checkbox" name="wo3" aria-label="Fenster 3 aktiv"></td><td class="mark"></td></tr>
-                        </tbody>
-                    </table>
-                </div>
-                <div class="controls">
-                    <button type="submit" class="btn btn-light btn-small" name="curfew_memory" value="read"
-                            id="curfew-memory-read-button" disabled>Aus der Klappe lesen</button>
-                    <button type="submit" class="btn btn-light btn-small" name="curfew_memory" value="write"
-                            id="curfew-memory-write-button" disabled>In die Klappe schreiben</button>
-                    <span class="muted" id="curfew-memory-status"></span>
-                </div>
-            </form>
-            <details id="curfew-memory-help" hidden>
-                <summary>Was heissen «geprüft» und «geraten»?</summary>
-                <p class="muted">Beginn, Ende und Aktiv sind die Einträge der Klappe selbst. Lies sie zuerst aus der
-                    Klappe, damit beim Ändern eines Fensters die anderen erhalten bleiben. Bei einem Fenster mit
-                    «geraten» reicht der Schlüssel nicht weit genug: Die Klappe kann es ablehnen oder eine andere Zeit
-                    anwenden als die eingegebene.</p>
-            </details>
-            <!-- a flap keeping its own curfew in registers: unchanged, one window, written as
-                 soon as it is saved -->
+            <!-- the curfew of the hub, up to four windows; for a flap keeping its own in registers,
+                 one window, written to it as soon as it is saved -->
             <form method="POST" action="/command" id="curfew-controls" hidden>
                 <div class="controls">
                     <span><strong>Ausgangssperre:</strong> <span id="curfew-state">-</span></span>
@@ -146,6 +111,15 @@
                         <tbody>
                             <tr><td>1</td><td><input type="time" name="lock_at" required></td>
                                 <td><input type="time" name="unlock_at" required></td>
+                                <td><button type="button" class="btn btn-light btn-small clear" title="Dieses Fenster leeren">✕</button></td></tr>
+                            <tr class="more-window"><td>2</td><td><input type="time" name="w1l"></td>
+                                <td><input type="time" name="w1u"></td>
+                                <td><button type="button" class="btn btn-light btn-small clear" title="Dieses Fenster leeren">✕</button></td></tr>
+                            <tr class="more-window"><td>3</td><td><input type="time" name="w2l"></td>
+                                <td><input type="time" name="w2u"></td>
+                                <td><button type="button" class="btn btn-light btn-small clear" title="Dieses Fenster leeren">✕</button></td></tr>
+                            <tr class="more-window"><td>4</td><td><input type="time" name="w3l"></td>
+                                <td><input type="time" name="w3u"></td>
                                 <td><button type="button" class="btn btn-light btn-small clear" title="Dieses Fenster leeren">✕</button></td></tr>
                         </tbody>
                     </table>
@@ -186,30 +160,68 @@
                 <label class="muted">Log von <select name="filter" id="listen-filter-list"></select></label>
                 <button type="submit" class="btn btn-light btn-small">Anzeigen</button>
             </form>
-            <details id="curfew-resolve-card" hidden>
-                <summary>Schlüssel der Ausgangssperre ermitteln</summary>
-                <form method="POST" action="/command" id="curfew-resolve-controls">
+            <details id="curfew-memory-card" hidden>
+                <summary>Ausgangssperre in der Klappe <span class="mark-experimental">Experimentell</span> <span class="muted" id="curfew-memory-summary"></span></summary>
+                <!-- a flap using records: its own curfew memory, read and written directly
+                     (rec_build_curfew, rec_read_curfew) -->
+                <form method="POST" action="/command" id="curfew-memory-controls">
+                    <p class="muted">Lesen funktioniert. Geschriebene Zeiten hat die Klappe bisher
+                        nicht übernommen.</p>
                     <div class="table-scroll">
-                        <table class="pets" id="curfew-resolve-table">
-                            <thead><tr><th>Fenster</th><th>Beginn</th><th>Ende</th><th>Aktiv</th></tr></thead>
+                        <table class="pets" id="curfew-memory-table">
+                            <thead><tr><th>Fenster</th><th>Beginn</th><th>Ende</th><th>Aktiv</th><th></th></tr></thead>
                             <tbody>
-                                <tr><td>0</td><td><input type="time" name="rs0" aria-label="Beginn von Fenster 0"></td><td><input type="time" name="re0" aria-label="Ende von Fenster 0"></td>
-                                    <td><input type="checkbox" name="ro0" aria-label="Fenster 0 aktiv"></td></tr>
-                                <tr><td>1</td><td><input type="time" name="rs1" aria-label="Beginn von Fenster 1"></td><td><input type="time" name="re1" aria-label="Ende von Fenster 1"></td>
-                                    <td><input type="checkbox" name="ro1" aria-label="Fenster 1 aktiv"></td></tr>
-                                <tr><td>2</td><td><input type="time" name="rs2" aria-label="Beginn von Fenster 2"></td><td><input type="time" name="re2" aria-label="Ende von Fenster 2"></td>
-                                    <td><input type="checkbox" name="ro2" aria-label="Fenster 2 aktiv"></td></tr>
-                                <tr><td>3</td><td><input type="time" name="rs3" aria-label="Beginn von Fenster 3"></td><td><input type="time" name="re3" aria-label="Ende von Fenster 3"></td>
-                                    <td><input type="checkbox" name="ro3" aria-label="Fenster 3 aktiv"></td></tr>
+                                <tr><td>0</td><td><input type="time" name="ws0" aria-label="Beginn von Fenster 0"></td><td><input type="time" name="we0" aria-label="Ende von Fenster 0"></td>
+                                    <td><input type="checkbox" name="wo0" aria-label="Fenster 0 aktiv"></td><td class="mark"></td></tr>
+                                <tr><td>1</td><td><input type="time" name="ws1" aria-label="Beginn von Fenster 1"></td><td><input type="time" name="we1" aria-label="Ende von Fenster 1"></td>
+                                    <td><input type="checkbox" name="wo1" aria-label="Fenster 1 aktiv"></td><td class="mark"></td></tr>
+                                <tr><td>2</td><td><input type="time" name="ws2" aria-label="Beginn von Fenster 2"></td><td><input type="time" name="we2" aria-label="Ende von Fenster 2"></td>
+                                    <td><input type="checkbox" name="wo2" aria-label="Fenster 2 aktiv"></td><td class="mark"></td></tr>
+                                <tr><td>3</td><td><input type="time" name="ws3" aria-label="Beginn von Fenster 3"></td><td><input type="time" name="we3" aria-label="Ende von Fenster 3"></td>
+                                    <td><input type="checkbox" name="wo3" aria-label="Fenster 3 aktiv"></td><td class="mark"></td></tr>
                             </tbody>
                         </table>
                     </div>
                     <div class="controls">
-                        <button type="submit" class="btn btn-light btn-small" name="curfew_memory" value="resolve"
-                                id="curfew-resolve-button" disabled>Schlüssel ermitteln</button>
-                        <span class="muted" id="curfew-resolve-state"></span>
+                        <button type="submit" class="btn btn-light btn-small" name="curfew_memory" value="read"
+                                id="curfew-memory-read-button" disabled>Aus der Klappe lesen</button>
+                        <button type="submit" class="btn btn-light btn-small" name="curfew_memory" value="write"
+                                id="curfew-memory-write-button" disabled>In die Klappe schreiben</button>
+                        <span class="muted" id="curfew-memory-status"></span>
                     </div>
                 </form>
+                <details id="curfew-memory-help">
+                    <summary>Was heissen «geprüft» und «geraten»?</summary>
+                    <p class="muted">Beginn, Ende und Aktiv sind die Einträge der Klappe selbst. Lies sie zuerst aus der
+                        Klappe, damit beim Ändern eines Fensters die anderen erhalten bleiben. Bei einem Fenster mit
+                        «geraten» reicht der Schlüssel nicht weit genug: Die Klappe kann es ablehnen oder eine andere Zeit
+                        anwenden als die eingegebene.</p>
+                </details>
+                <details>
+                    <summary>Schlüssel der Ausgangssperre ermitteln</summary>
+                    <form method="POST" action="/command" id="curfew-resolve-controls">
+                        <div class="table-scroll">
+                            <table class="pets" id="curfew-resolve-table">
+                                <thead><tr><th>Fenster</th><th>Beginn</th><th>Ende</th><th>Aktiv</th></tr></thead>
+                                <tbody>
+                                    <tr><td>0</td><td><input type="time" name="rs0" aria-label="Beginn von Fenster 0"></td><td><input type="time" name="re0" aria-label="Ende von Fenster 0"></td>
+                                        <td><input type="checkbox" name="ro0" aria-label="Fenster 0 aktiv"></td></tr>
+                                    <tr><td>1</td><td><input type="time" name="rs1" aria-label="Beginn von Fenster 1"></td><td><input type="time" name="re1" aria-label="Ende von Fenster 1"></td>
+                                        <td><input type="checkbox" name="ro1" aria-label="Fenster 1 aktiv"></td></tr>
+                                    <tr><td>2</td><td><input type="time" name="rs2" aria-label="Beginn von Fenster 2"></td><td><input type="time" name="re2" aria-label="Ende von Fenster 2"></td>
+                                        <td><input type="checkbox" name="ro2" aria-label="Fenster 2 aktiv"></td></tr>
+                                    <tr><td>3</td><td><input type="time" name="rs3" aria-label="Beginn von Fenster 3"></td><td><input type="time" name="re3" aria-label="Ende von Fenster 3"></td>
+                                        <td><input type="checkbox" name="ro3" aria-label="Fenster 3 aktiv"></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="controls">
+                            <button type="submit" class="btn btn-light btn-small" name="curfew_memory" value="resolve"
+                                    id="curfew-resolve-button" disabled>Schlüssel ermitteln</button>
+                            <span class="muted" id="curfew-resolve-state"></span>
+                        </div>
+                    </form>
+                </details>
             </details>
             <div class="section-title" id="clock-title" hidden><h3>Uhr der Klappe</h3></div>
             <form method="POST" action="/command" class="controls" id="time-controls" hidden>
