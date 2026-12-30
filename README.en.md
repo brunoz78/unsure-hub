@@ -41,6 +41,8 @@ The hub serves its own web page, in English and German. The names, chip numbers,
   <img src="docs/images/status-en.png" width="620" alt="Status page with the lock, battery, signal strength, pets and passages">
 </p>
 
+The top tells whether the flap and MQTT are connected. Once the hub has not heard the flap for 30 seconds, it reads **Flap not connected**.
+
 **Pets** tells for each pet whether it is inside or outside, whether the flap knows its chip and what it may do. **Passages** lists who used the flap and when.
 
 <p align="center">

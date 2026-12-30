@@ -43,6 +43,8 @@ Der Hub bringt seine eigene Webseite mit, auf Deutsch und Englisch. Namen, Chipn
   <img src="docs/images/status-de.png" width="620" alt="Statusseite mit Verriegelung, Batterie, Signalstärke, Tieren und Durchgängen">
 </p>
 
+Oben steht, ob die Klappe und MQTT verbunden sind. Hört der Hub 30 Sekunden lang nichts von der Klappe, wechselt die Anzeige auf «Klappe nicht verbunden».
+
 Unter **Tiere** steht zu jedem Tier, ob es drinnen oder draussen ist, ob die Klappe seinen Chip kennt und was es darf. **Durchgänge** listet, wer wann durch die Klappe ging.
 
 <p align="center">
