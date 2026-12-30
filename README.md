@@ -248,7 +248,7 @@ Eine Zeile mit **Record 2** (zweites Ereignis einer Meldung) war bisher immer ei
 
 ## Home Assistant und MQTT
 
-Ist MQTT konfiguriert, erscheint der Hub über MQTT Discovery in Home Assistant: als Gerät **SureFlap Katzenklappe** (Verriegelungsmodus, Curfew, Batterie und letztes Ereignis) und mit einem Gerät pro Tier, das dessen Namen trägt: Aufenthaltsort, Name, Einstellung des Aufenthaltsorts und bei einer [Klappe mit Records](#command-key) das Recht. Die Tiere sind von 1 bis 8 nummeriert (der Chipplatz einer registerbasierten Klappe). Beim Umbenennen bleiben Gerät, Entitäten und Verlauf darum erhalten.
+Ist MQTT konfiguriert, erscheint der Hub über MQTT Discovery in Home Assistant: als Gerät **SureFlap Katzenklappe** (Verriegelungsmodus, Curfew, Batterie, Signalstärke und letztes Ereignis) und mit einem Gerät pro Tier, das dessen Namen trägt: Aufenthaltsort, Name, Einstellung des Aufenthaltsorts und bei einer [Klappe mit Records](#command-key) das Recht. Die Tiere sind von 1 bis 8 nummeriert (der Chipplatz einer registerbasierten Klappe). Beim Umbenennen bleiben Gerät, Entitäten und Verlauf darum erhalten.
 
 Auf der Statusseite wird jedes Tier in seiner Karte unter **Tiere**, **Name und Chip**, benannt. Ein leerer Name vergisst das Tier samt Chip und Aufenthaltsort. Hat ein Tier eine andere Tür benutzt, dort mit **Drinnen** / **Draussen** oder in Home Assistant den Aufenthaltsort setzen.
 
@@ -359,7 +359,7 @@ Die gelernten Mikrochips der Tiere sind in der Klappe selbst gespeichert, der We
 
 Die Webseiten liegen in `data/` (HTML, CSS und JavaScript). Sie sind nicht Teil der Firmware, sondern liegen auf einer eigenen SPIFFS-Partition (`storage` in `partitions.csv`) und werden mit `pio run -t uploadfs` geschrieben. Eine Änderung daran braucht darum keine neue Firmware. Platzhalter der Form `{{NAME}}` ersetzt `src/web_ui.c`; die Statusseite liest `/api/status` und, solange ihr Log offen ist, `/api/log`. Dieses Log hält die letzten Zeilen im Speicher (`src/debug_log.c`). Es ist ohne Passwort lesbar, darum darf keine Zeile einen Schlüssel enthalten. Die englischen Texte zu den deutschen Seiten und Meldungen stehen in `data/lang.js`, die der Statusseite nebeneinander in `data/app.js`. Eine neue Webdatei braucht eine Route in `src/web_ui.c`.
 
-Die Protokolllogik (`src/flap.c`), die Records (`src/record.c`), das Lesen der Pakete im Mithörmodus (`src/listen.c`), das Aufzeichnen eines Befehls (`src/capture.c`), der Rohmitschnitt (`src/rawdump.c`), die Schlüsselsuche (in `src/flap.c`) und die deutschen Texte für Home Assistant (`src/ha_text.c`) werden auf dem Computer getestet:
+Die Protokolllogik (`src/flap.c`), die Records (`src/record.c`), das Lesen der Pakete im Mithörmodus (`src/listen.c`), das Aufzeichnen eines Befehls (`src/capture.c`), der Rohmitschnitt (`src/rawdump.c`), die Signalstärke (`src/rssi.c`), die Schlüsselsuche (in `src/flap.c`) und die deutschen Texte für Home Assistant (`src/ha_text.c`) werden auf dem Computer getestet:
 
 ```bash
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/flap.c src/record.c test/test_flap.c -lm -o test_flap && ./test_flap
@@ -367,6 +367,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I src src/record.c test/test_record.c -o t
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/listen.c test/test_listen.c -o test_listen && ./test_listen
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/capture.c test/test_capture.c -o test_capture && ./test_capture
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/rawdump.c test/test_rawdump.c -o test_rawdump && ./test_rawdump
+gcc -std=gnu11 -Wall -Wextra -Werror -I src src/rssi.c test/test_rssi.c -o test_rssi && ./test_rssi
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/flap.c src/record.c test/test_keysearch.c -lm -o test_keysearch && ./test_keysearch
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/ha_text.c src/flap.c src/record.c test/test_ha_text.c -lm -o test_ha_text && ./test_ha_text
 ```
@@ -381,6 +382,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I src src/ha_text.c src/flap.c src/record.
 | `src/record.c`, `src/record.h` | Records mancher Klappen: Einstellbefehle und der Schlüssel dafür, in reinem C |
 | `src/capture.c`, `src/capture.h` | Aufzeichnung eines vollständigen Befehls eines anderen Hubs, in reinem C |
 | `src/rawdump.c`, `src/rawdump.h` | Rohmitschnitt der letzten Pakete eines anderen Hubs, in reinem C |
+| `src/rssi.c`, `src/rssi.h` | Signalstärke der Klappe, in reinem C |
 | `src/ha_text.c`, `src/ha_text.h` | deutsche Texte für Home Assistant |
 | `src/bridge.c` | MQTT, Discovery für Home Assistant, Zeit und gespeicherter Zustand der Klappe |
 | `src/web_ui.c`, `src/captive_dns.c` | Weboberfläche, Anmeldeseite des Einrichtungs-WLANs |

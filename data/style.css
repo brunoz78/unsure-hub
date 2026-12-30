@@ -307,6 +307,10 @@ h3 {
     padding: 16px 20px
 }
 
+.tiles .wide {
+    grid-column: 1 / -1
+}
+
 .tiles .icon {
     width: 24px;
     height: 24px;

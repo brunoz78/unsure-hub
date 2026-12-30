@@ -19,6 +19,7 @@ const ENGLISH = {
     'Entriegelt': 'Unlocked', 'Nur hinein': 'Keep In', 'Nur hinaus': 'Keep Out', 'Verriegelt': 'Locked',
     'Letzter Befehl:': 'Last command:',
     'Batterie': 'Battery',
+    'Signal der Klappe': 'Signal of the flap',
     'Letztes Ereignis': 'Last event',
     'Tiere': 'Pets',
     'Chips der Klappe lesen': 'Read the chips of the flap',

@@ -452,6 +452,17 @@ function showBattery(battery) {
     meter.firstElementChild.style.width = `${battery?.pct ?? 0}%`;
 }
 
+// How strongly the hub receives the flap, in dBm: the closer to 0, the better.
+function showSignal(dbm) {
+    const known = typeof dbm === 'number';
+    const quality = dbm >= -65 ? L('sehr gut', 'very good') : dbm >= -75 ? L('gut', 'good') : dbm >= -85 ? L('knapp', 'weak') : L('unzuverlässig', 'unreliable');
+    setText('signal', known ? `${dbm} dBm · ${quality}` : L('nichts empfangen', 'nothing received'));
+    const meter = document.getElementById('signal-meter');
+    meter.hidden = !known;
+    meter.classList.toggle('low', known && dbm < -75);
+    meter.firstElementChild.style.width = `${known ? Math.max(4, Math.min(100, (dbm + 95) * 2)) : 0}%`;
+}
+
 // The session of the flap, and the state of its register key where one is expected.
 function sessionText(session, records) {
     if (!session) return L('wartet auf die Klappe', 'waiting for the flap');
@@ -648,6 +659,7 @@ function showStatus(s) {
     setText('key-search', de(s.key_search) || '-');
     setText('command-status', de(s.command_status));
     showBattery(s.battery);
+    showSignal(s.signal);
     setText('hub-summary', `· ${s.firmware}`);
     setText('last-event', eventDe(s.last_event));
     showPets(s);

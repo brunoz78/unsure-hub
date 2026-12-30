@@ -598,6 +598,9 @@ static void send_status(json_stream_t *js, const bridge_status_t *s)
     } else {
         cJSON_AddNullToObject(o, "battery");
     }
+    int dbm;
+    if (hub_flap_signal(&dbm)) cJSON_AddNumberToObject(o, "signal", dbm);
+    else cJSON_AddNullToObject(o, "signal");
     char event[80] = "";
     if (f->st.has_event) flap_format_event(f, &f->st.last_event, event, sizeof event);
     add_opt_string(o, "last_event", event);

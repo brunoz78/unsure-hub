@@ -20,6 +20,7 @@
 #include "ha_text.h"
 #include "hub.h"
 #include "hub_config.h"
+#include "rssi.h"
 
 #define STATE_NS        "sfflap"
 #define STATE_KEY       "state"
@@ -197,6 +198,15 @@ static cJSON *event_json(void)
     cJSON_AddBoolToObject(o, "inferred", ev->inferred);
     add_opt_str(o, "time", ev->time);
     return o;
+}
+
+// "None" is unknown to Home Assistant: the flap was not heard lately.
+static void push_signal(void)
+{
+    int dbm;
+    char text[8] = "None";
+    if (hub_flap_signal(&dbm)) snprintf(text, sizeof text, "%d", dbm);
+    publish_sub("signal/state", text, true);
 }
 
 static void push_last_event(void)
@@ -557,6 +567,14 @@ static void announce_fixed(void)
     cJSON_AddStringToObject(level, "unit_of_measurement", "%");
     add_topic(level, "state_topic", "battery_level/state");
     publish_entity("sensor", "sureflap_battery_level", level);
+
+    cJSON *strength = entity("Signalstärke", "sureflap_catflap_signal", "sensor.catflap_signal", "mdi:signal");
+    cJSON_AddStringToObject(strength, "device_class", "signal_strength");
+    cJSON_AddStringToObject(strength, "state_class", "measurement");
+    cJSON_AddStringToObject(strength, "unit_of_measurement", "dBm");
+    cJSON_AddStringToObject(strength, "entity_category", "diagnostic");
+    add_topic(strength, "state_topic", "signal/state");
+    publish_entity("sensor", "sureflap_signal", strength);
 }
 
 static void announce_windows(void)
@@ -633,6 +651,7 @@ static int push_step(int step)
         push_curfew();
         push_lock();
         push_battery();
+        push_signal();
         push_last_event();
         break;
     default:
@@ -1152,6 +1171,7 @@ static void bridge_task(void *arg)
 {
     int64_t last_push = 0;
     bool had_time = false;
+    rssi_report_t signal_told = { 0 };
     msg_t m;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     flap_sync_key(&s_flap);     // a verified key survives reboots
@@ -1333,6 +1353,9 @@ static void bridge_task(void *arg)
         // actively driving the flap ourselves, a command we send and the report that follows
         // teach rec_solve_further the same way a passively overheard one would (flap_solve_further)
         if (s_key_ready && !hub_capture_armed()) hub_capture_arm();
+        int dbm = 0;
+        bool heard = hub_flap_signal(&dbm);
+        if (rssi_due(&signal_told, heard, dbm, now_ms())) push_signal();
         int64_t us = esp_timer_get_time();
         bool time_ok = t.valid;
         if ((time_ok && !had_time) || us - last_push >= REPUBLISH_US) {

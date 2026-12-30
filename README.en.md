@@ -228,7 +228,7 @@ A line headed **record 2** (second event of one report) has so far always been a
 
 ## Home Assistant and MQTT
 
-With MQTT configured, the hub appears in Home Assistant through MQTT Discovery, as a **SureFlap Katzenklappe** device (the lock mode, the curfew, the battery and the last event) and one device per pet, named after it: its location, its name, a location setting and, for a [flap using records](#command-key), its access. Pets are numbered 1 to 8 (the chip slot of a register-based flap), so renaming one keeps its device, entities and history.
+With MQTT configured, the hub appears in Home Assistant through MQTT Discovery, as a **SureFlap Katzenklappe** device (the lock mode, the curfew, the battery, the signal strength and the last event) and one device per pet, named after it: its location, its name, a location setting and, for a [flap using records](#command-key), its access. Pets are numbered 1 to 8 (the chip slot of a register-based flap), so renaming one keeps its device, entities and history.
 
 On the status page, each pet is named in its row of **Pets**; saving an empty name forgets the pet, with its chip and position. When a pet used another door, set its position there with **Inside** / **Outside**, or from Home Assistant.
 
@@ -333,7 +333,7 @@ See [`docs/PROTOCOL.md`](docs/PROTOCOL.md) for the full IEEE 802.15.4 / MiWi han
 
 The web pages are in `data/` (HTML, CSS and JavaScript). They are not part of the firmware: they live on their own SPIFFS partition (`storage` in `partitions.csv`), written with `pio run -t uploadfs`, so changing one needs no new firmware. `{{NAME}}` markers are replaced by `src/web_ui.c`; the status page reads `/api/status`, and `/api/log` while its debug log is open. That log keeps the latest lines in memory (`src/debug_log.c`); reading it needs no password, so no line may carry a key. A new web file needs a route in `src/web_ui.c`.
 
-The protocol logic (`src/flap.c`), the records (`src/record.c`), the reading of the frames in listening mode (`src/listen.c`), the capture of a command (`src/capture.c`) and the raw dump (`src/rawdump.c`) are tested on the host:
+The protocol logic (`src/flap.c`), the records (`src/record.c`), the reading of the frames in listening mode (`src/listen.c`), the capture of a command (`src/capture.c`), the raw dump (`src/rawdump.c`) and the signal strength (`src/rssi.c`) are tested on the host:
 
 ```bash
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/flap.c src/record.c test/test_flap.c -lm -o test_flap && ./test_flap
@@ -341,6 +341,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I src src/record.c test/test_record.c -o t
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/listen.c test/test_listen.c -o test_listen && ./test_listen
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/capture.c test/test_capture.c -o test_capture && ./test_capture
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/rawdump.c test/test_rawdump.c -o test_rawdump && ./test_rawdump
+gcc -std=gnu11 -Wall -Wextra -Werror -I src src/rssi.c test/test_rssi.c -o test_rssi && ./test_rssi
 ```
 
 ## Project layout
@@ -353,6 +354,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I src src/rawdump.c test/test_rawdump.c -o
 | `src/record.c`, `src/record.h` | records of some flaps: setting commands and the key to send them, in plain C |
 | `src/capture.c`, `src/capture.h` | capture of a whole command of another hub, in plain C |
 | `src/rawdump.c`, `src/rawdump.h` | raw dump of the last frames heard from another hub, in plain C |
+| `src/rssi.c`, `src/rssi.h` | signal strength of the flap, in plain C |
 | `src/bridge.c` | MQTT, Home Assistant discovery, time and saved flap state |
 | `src/web_ui.c`, `src/captive_dns.c` | web interface, captive portal of the setup network |
 | `src/hub_config.c` | configuration stored in flash |

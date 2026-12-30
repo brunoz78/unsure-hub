@@ -41,6 +41,7 @@
 #include "capture.h"
 #include "listen.h"
 #include "ota.h"
+#include "rssi.h"
 #include "status_led.h"
 #include "web_ui.h"
 
@@ -96,6 +97,8 @@ static volatile uint32_t tx_ok, tx_fail, tx_acked;
 static volatile int64_t tx_start_us;
 static volatile int32_t tx_us;    // from the last transmit request to its completion
 static volatile int8_t last_rssi;
+static rssi_t flap_rssi;             // of the frames of the flap only; guarded by rssi_mux
+static portMUX_TYPE rssi_mux = portMUX_INITIALIZER_UNLOCKED;
 static uint8_t hub_seq, hub_txseq, dev_ctr;
 // The latest MAC sequence number heard from the hub role while listening (listen_frame): this
 // hub's own frames share the official hub's address, so to the flap -- which drops a frame as
@@ -333,6 +336,23 @@ void hub_set_listening(bool on)
     g_cfg.listen = on;      // kept across restarts
     cfg_save();
     hub_log_str("listen ", on ? "on: nothing is sent" : "off: answering the flap");
+}
+
+static void note_flap_signal(int8_t dbm)
+{
+    int64_t now_ms = esp_timer_get_time() / 1000;
+    taskENTER_CRITICAL(&rssi_mux);
+    rssi_add(&flap_rssi, dbm, now_ms);
+    taskEXIT_CRITICAL(&rssi_mux);
+}
+
+bool hub_flap_signal(int *dbm)
+{
+    int64_t now_ms = esp_timer_get_time() / 1000;
+    taskENTER_CRITICAL(&rssi_mux);
+    bool heard = rssi_get(&flap_rssi, now_ms, dbm);
+    taskEXIT_CRITICAL(&rssi_mux);
+    return heard;
 }
 
 void hub_get_radio(hub_radio_t *out)
@@ -603,6 +623,8 @@ static void hub_handle(const rxf_t *r)
     const uint8_t *p = d + o;
     int n = len - o;
     if (n < 1) return;
+    // its check-ins, reports and acknowledgements, not a flap looking for a hub
+    if (p[0] == 0x08 || p[0] == 0x0a || ((p[0] == 0x01 || p[0] == 0x02) && dev_online)) note_flap_signal(r->rssi);
 
     uint8_t out[8];
     if (p[0] == 0x07) { // Beacon Request -> Coordinator Beacon
@@ -718,6 +740,7 @@ static void listen_frame(const rxf_t *r)
     taskEXIT_CRITICAL(&heard_mux);
     if (f.from == LISTEN_IGNORED) return;
     last_rssi = r->rssi;
+    if (shown && f.from == LISTEN_FLAP) note_flap_signal(r->rssi);
     // the table of the status page offers its addresses: this tells when a new hub is heard
     if (f.new_hub && shown) hub_log("listen-hub ", f.src, 8);
     if (shown) hub_log(f.tag, f.payload, (int)f.len);

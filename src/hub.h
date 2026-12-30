@@ -49,6 +49,8 @@ typedef struct {
 
 // State and counters of the 802.15.4 radio.
 void hub_get_radio(hub_radio_t *out);
+// How strongly the flap is received, in dBm (rssi.h). False if it was not heard lately.
+bool hub_flap_signal(int *dbm);
 
 // Listening mode, kept across restarts: the hub sends nothing, and logs the exchanges of
 // the flap with another hub.
