@@ -310,11 +310,11 @@ An unattended write with a wrong key would corrupt the clock, and therefore the 
 ## Curfew: do not use
 
 > [!WARNING]
-> This hub has no dependable curfew. The web page and Home Assistant still show one, but it is only an experiment. Do not rely on it, least of all while you are away.
+> This hub has no dependable curfew. For flaps using records there is one **in the hub only, it is not stored in the flap**, so it is hidden for them. Do not rely on it, least of all while you are away.
 
-* **Stored in the flap:** on the flap tested (using records), the times can be read but not changed. It did not acknowledge two attempts to write them on 2026-12-30, and the times stayed the same.
-* **Applied by the hub:** the hub switched at the time set, but this was not checked with a pet. If the hub or the radio link fails, the flap stays in its last mode: a pet may stay shut out, or go out at night.
-* **Register-based flaps:** the code comes from the original projects and was not tested here.
+* **Stored in the flap:** on the flap tested (using records), the times could be read but not changed. It did not acknowledge two attempts to write them on 2026-12-30, and the times stayed the same. The web page no longer offers this.
+* **Applied by the hub:** the hub switched at the time set, but this was not checked with a pet. If the hub or the radio link fails, the flap stays in its last mode: a pet may then be unable to go out, or go out at night. To use it anyway, tick **Show the curfew of the hub** in the settings, which shows it on the status page and in Home Assistant. While it is on, it always stays visible.
+* **Register-based flaps:** they store their curfew themselves, so it shows up by itself once the hub has recognised the flap. The code comes from the original projects and was not tested here.
 
 ---
 
