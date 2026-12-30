@@ -296,7 +296,7 @@ Ohne PlatformIO geht es mit fertig gebauten Dateien (`sureflap_hub.bin` und `sur
 python tools/wlan_update.py C:\Pfad\zum\Ordner --hub 192.168.1.42
 ```
 
-Das Skript fragt das OTA-Passwort ab, überträgt Firmware und Webseiten und prüft danach, ob der Hub mit der neuen Version läuft. Bisher ist es nur gegen einen nachgebauten Hub getestet.
+Das Skript fragt das OTA-Passwort ab, überträgt Firmware und Webseiten und prüft danach, ob der Hub mit der neuen Version läuft.
 
 * Firmware und Webseiten sind zwei getrennte Updates: Haben sich beide geändert, beide übertragen, damit sie zueinander passen.
 * Solange kein OTA-Passwort gesetzt ist, werden Updates abgelehnt.

@@ -284,7 +284,7 @@ With the built files (`sureflap_hub.bin` and `sureflap_hub_web.bin` in one folde
 python tools/wlan_update.py C:\path\to\folder --hub 192.168.1.42
 ```
 
-The script (its messages are in German) asks for the OTA password, sends the firmware and the web pages, and then checks that the hub runs the new version. So far it is tested against a simulated hub only.
+The script (its messages are in German) asks for the OTA password, sends the firmware and the web pages, and then checks that the hub runs the new version.
 
 * The firmware and the web pages are two separate updates: after a change of both, send both, so that they match.
 * Uploads are refused until an OTA password is configured.
