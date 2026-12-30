@@ -658,7 +658,10 @@ static void op_publish(void *ctx, flap_pub_t what, int slot)
         push_last_event();
         break;
     case FLAP_PUB_PET:     push_pet(slot); break;
-    case FLAP_PUB_LOCK:    push_lock(); break;
+    case FLAP_PUB_LOCK:
+        push_lock();
+        push_curfew();    // the hub changes the lock mode at the times of its curfew: open or locked
+        break;
     case FLAP_PUB_BATTERY: push_battery(); break;
     case FLAP_PUB_ALL:     push_all(); break;
     case FLAP_PUB_PASSAGE: push_passage(); break;
