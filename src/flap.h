@@ -20,6 +20,9 @@
 #define FLAP_KEY_LEN         27
 #define FLAP_DEDUP_SLOTS     32
 #define FLAP_CMD_TIMEOUT_MS  30000
+// the same for a flap using records: it confirms a setting with a report, sent after those it
+// still has waiting (about 60 s seen while its memory was being read)
+#define FLAP_REC_TIMEOUT_MS  90000
 #define FLAP_CURFEW_RETRY_MS 60000     // after a lock change of the curfew which failed
 #define FLAP_PENDING_FRAMES  8          // commands and reports kept for a key learnt later
 // reading the memory of a flap using records
@@ -178,7 +181,8 @@ typedef struct {
     uint8_t access;                     // value of its setting (record.h), 0 = free entry
 } flap_access_t;
 
-#define FLAP_LEARNT_KEYS 8
+#define FLAP_LEARNT_KEYS 32
+#define FLAP_LEARNT_KEYS_V1 8       // as first stored: states with these only are still loaded
 
 // Everything that survives a reboot.
 typedef struct {

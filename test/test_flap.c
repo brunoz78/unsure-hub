@@ -1468,7 +1468,9 @@ static void test_records_lock_is_sent_and_confirmed(void)
     flap_handle_frame(&f, b, n, utc_at(UTC + 20), 20000);
     CHECK(f.st.lock_mode == FLAP_LOCK_UNLOCKED && spy.failures == 2 && strstr(f.cmd_status, "instead of Keep Out"));
     flap_request_lock(&f, FLAP_LOCK_KEEP_OUT, 30000);
-    flap_tick(&f, utc_at(UTC + 70), 30000 + FLAP_CMD_TIMEOUT_MS);
+    flap_tick(&f, utc_at(UTC + 70), 30000 + FLAP_REC_TIMEOUT_MS - 1);
+    CHECK(f.pending_target == FLAP_LOCK_KEEP_OUT && spy.failures == 2);     // its answers come late
+    flap_tick(&f, utc_at(UTC + 70), 30000 + FLAP_REC_TIMEOUT_MS);
     CHECK(f.pending_target < 0 && spy.failures == 3 && strstr(f.cmd_status, "timeout"));
 }
 
@@ -1541,12 +1543,13 @@ static void test_records_curfew_applied_by_the_hub(void)
 
     flap_tick(&f, clock_at(18, 30), 300000);
     CHECK(spy.records == 2 && sent_value(&f) == REC_KEEP_IN);
-    // no answer: sent again a minute after the failure at the earliest
-    flap_tick(&f, clock_at(18, 31), 300000 + FLAP_CMD_TIMEOUT_MS);
-    CHECK(spy.failures == 1 && spy.records == 2);
-    flap_tick(&f, clock_at(18, 31), 300000 + FLAP_CURFEW_RETRY_MS);
+    // no answer: sent again once it is given up
+    flap_tick(&f, clock_at(18, 31), 300000 + FLAP_REC_TIMEOUT_MS - 1);
+    CHECK(spy.failures == 0 && spy.records == 2);
+    flap_tick(&f, clock_at(18, 31), 300000 + FLAP_REC_TIMEOUT_MS);
+    CHECK(spy.failures == 1);
     CHECK(spy.records == 3 && sent_value(&f) == REC_KEEP_IN);
-    confirm(&f, REC_KEEP_IN, UTC + 400, 365000);
+    confirm(&f, REC_KEEP_IN, UTC + 400, 395000);
     flap_tick(&f, clock_at(23, 0), 900000);
     flap_tick(&f, clock_at(5, 59), 1000000);
     CHECK(spy.records == 3 && f.st.lock_mode == FLAP_LOCK_KEEP_IN);
@@ -1707,7 +1710,7 @@ static void test_records_access_needs_the_place_of_the_chip(void)
     CHECK(flap_pet_access(&f, 2) == 1 && !f.pending_pet && !strcmp(f.cmd_status, "confirmed"));
 
     flap_request_access(&f, 2, FLAP_ACCESS_OUTDOOR, 20000);
-    flap_tick(&f, utc_at(UTC + 60), 20000 + FLAP_CMD_TIMEOUT_MS);
+    flap_tick(&f, utc_at(UTC + 60), 20000 + FLAP_REC_TIMEOUT_MS);
     CHECK(!f.pending_pet && strstr(f.cmd_status, "timeout") && flap_pet_access(&f, 2) == 1);
 }
 
@@ -2045,7 +2048,7 @@ static void test_chip_removed_from_the_flap(void)
     n = setting_report(b, &f.st.records.key, target, REC_INDOOR, 6);
     flap_handle_frame(&f, b, n, utc_at(UTC + 20), 20000);
     flap_request_removal(&f, 2, 21000);
-    flap_tick(&f, utc_at(UTC + 60), 21000 + FLAP_CMD_TIMEOUT_MS);
+    flap_tick(&f, utc_at(UTC + 60), 21000 + FLAP_REC_TIMEOUT_MS);
     CHECK(!f.pending_pet && strstr(f.cmd_status, "timeout") && flap_pet_access(&f, 2) == 1);
 }
 
@@ -2235,7 +2238,7 @@ static void test_set_time_failures(void)
     CHECK(strstr(f.time_set.status, "waiting") && !f.time_set.pending && f.st.records.key.number == 100);
     spy.record_busy = false;
     flap_set_time(&f, 0, 0);
-    flap_tick(&f, utc_at(UTC + 40), FLAP_CMD_TIMEOUT_MS);
+    flap_tick(&f, utc_at(UTC + 40), FLAP_REC_TIMEOUT_MS);
     CHECK(!f.time_set.pending && strstr(f.time_set.status, "no answer"));
     flap_tick(&f, (flap_time_t){ 0 }, 0);
     flap_set_time(&f, 0, 0);
@@ -2258,14 +2261,14 @@ static void test_records_unchanged_setting_is_confirmed(void)
     CHECK(f.pending_target == FLAP_LOCK_KEEP_IN);
     feed_bare_ack(&f, 101, 5000);
     CHECK(f.pending_target < 0 && !strcmp(f.cmd_status, "confirmed") && spy.failures == 0);
-    flap_tick(&f, utc_at(UTC + 60), 5000 + FLAP_CMD_TIMEOUT_MS);
+    flap_tick(&f, utc_at(UTC + 60), 5000 + FLAP_REC_TIMEOUT_MS);
     CHECK(spy.failures == 0 && spy.passages == 0);
 
     // an acknowledgement alone does not confirm a change
     flap_request_lock(&f, FLAP_LOCK_UNLOCKED, 100000);
     feed_bare_ack(&f, 102, 105000);
     CHECK(f.pending_target == FLAP_LOCK_UNLOCKED && f.st.lock_mode == FLAP_LOCK_KEEP_IN);
-    flap_tick(&f, utc_at(UTC + 140), 100000 + FLAP_CMD_TIMEOUT_MS);
+    flap_tick(&f, utc_at(UTC + 140), 100000 + FLAP_REC_TIMEOUT_MS);
     CHECK(spy.failures == 1);
 
     // the access of a pet asked again, then the opposite right away
@@ -2528,7 +2531,8 @@ static void test_states_of_earlier_firmwares_load(void)
     CHECK(flap_state_size_ok(704));     // before the records
     CHECK(flap_state_size_ok(808));     // before the hub curfew
     CHECK(flap_state_size_ok(812));     // before the keys learnt by session
-    CHECK(flap_state_size_ok(1068) && sizeof(flap_state_t) == 1068);
+    CHECK(flap_state_size_ok(1068));    // with eight of them
+    CHECK(flap_state_size_ok(1836) && sizeof(flap_state_t) == 1836);
     CHECK(!flap_state_size_ok(0) && !flap_state_size_ok(706) && !flap_state_size_ok(816));
 }
 

@@ -530,7 +530,9 @@ bool flap_in_curfew(const flap_t *f, flap_time_t t)
 bool flap_state_size_ok(size_t size)
 {
     // the state only grows at its end: one size per earlier layout
-    return size == sizeof(flap_state_t) || size == offsetof(flap_state_t, learnt) ||
+    return size == sizeof(flap_state_t) ||
+           size == offsetof(flap_state_t, learnt) + FLAP_LEARNT_KEYS_V1 * sizeof(rec_key_t) ||
+           size == offsetof(flap_state_t, learnt) ||
            size == offsetof(flap_state_t, hub_curfew) ||
            size == offsetof(flap_state_t, records) || size == offsetof(flap_state_t, chip_key);
 }
@@ -1338,7 +1340,7 @@ void flap_set_time(flap_t *f, int64_t now_ms, int offset_min)
     f->dirty = true;
     f->time_set.pending = true;
     f->time_set.number = key->number;
-    f->time_set.deadline_ms = now_ms + FLAP_CMD_TIMEOUT_MS;
+    f->time_set.deadline_ms = now_ms + FLAP_REC_TIMEOUT_MS;
     snprintf(f->time_set.status, sizeof f->time_set.status, "sent, waiting for the flap");
     flog(f, "TIME: command %u sent%s", (unsigned)key->number, offset_min ? " with an offset" : "");
 }
@@ -1482,7 +1484,7 @@ void flap_write_curfew_memory(flap_t *f, const rec_curfew_entry_t entries[4], in
     f->dirty = true;
     f->curfew_write.pending = true;
     f->curfew_write.number = number;
-    f->curfew_write.deadline_ms = now_ms + FLAP_CMD_TIMEOUT_MS;
+    f->curfew_write.deadline_ms = now_ms + FLAP_REC_TIMEOUT_MS;
     snprintf(f->curfew_write.status, sizeof f->curfew_write.status, "sent, waiting for the flap");
     flog(f, "CURFEW WRITE: command %u sent", (unsigned)number);
     // plain bytes 8..57 (a zero keystream gives the plaintext back), to compare with the official write
@@ -1575,7 +1577,7 @@ static const char *send_lock_setting(flap_t *f, int mode, int64_t now_ms)
     const char *why = send_setting(f, &s, now_ms);
     if (why) return why;
     f->pending_target = mode;
-    f->pending_deadline_ms = now_ms + FLAP_CMD_TIMEOUT_MS;
+    f->pending_deadline_ms = now_ms + FLAP_REC_TIMEOUT_MS;
     snprintf(f->cmd_status, sizeof f->cmd_status, "sending %s", flap_lock_name(mode));
     publish(f, FLAP_PUB_LOCK, 0);
     return NULL;
@@ -2037,7 +2039,7 @@ static void request_chip(flap_t *f, int slot, uint8_t access, int64_t now_ms)
     }
     f->pending_pet = slot;
     f->pending_access = access;
-    f->pet_deadline_ms = now_ms + FLAP_CMD_TIMEOUT_MS;
+    f->pet_deadline_ms = now_ms + FLAP_REC_TIMEOUT_MS;
     char pet[FLAP_NAME_LEN];
     flap_pet_name(f, slot, pet, sizeof pet);
     if (access == REC_DELETED) snprintf(f->cmd_status, sizeof f->cmd_status, "removing %s from the flap", pet);

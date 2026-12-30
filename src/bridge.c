@@ -1345,10 +1345,9 @@ void bridge_start(void)
         .send_probe = op_send_probe,
         .log = op_log,
     };
-    static flap_state_t saved;
-    bool have = load_state(&saved);
+    bool have = load_state(&s_saved);       // s_saved: a copy of its own would only take memory
     s_lock = xSemaphoreCreateMutex();
-    flap_init(&s_flap, &cfg, &ops, have ? &saved : NULL);
+    flap_init(&s_flap, &cfg, &ops, have ? &s_saved : NULL);
     s_saved = s_flap.st;
 
     s_queue = xQueueCreate(24, sizeof(msg_t));
