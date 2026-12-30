@@ -51,8 +51,14 @@ jobs:
         shell: bash
         run: |
           . "$IDF_PATH/export.sh" > /dev/null
-          VER="${GITHUB_REF_NAME}"
-          if [ "${GITHUB_REF_TYPE}" != "tag" ]; then VER="1.0.0-${GITHUB_SHA::7}"; fi
+          # a release: the version of its tag, without the v; else that of CMakeLists.txt and the commit
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            VER="${GITHUB_REF_NAME#v}"
+          else
+            BASE="$(sed -n 's/^set(HUB_VERSION "\([^"]*\)").*/\1/p' CMakeLists.txt)"
+            test -n "$BASE"
+            VER="${BASE}-${GITHUB_SHA::7}"
+          fi
           sed -i "s/set(PROJECT_VER .*)/set(PROJECT_VER \"${VER}\")/" CMakeLists.txt
           idf.py set-target esp32c5
           idf.py build
