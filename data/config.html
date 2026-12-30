@@ -28,6 +28,12 @@
 
             <div class="section-title"><h3>Katzenklappe</h3></div>
             <div class="field"><label class="check"><input type="checkbox" name="toggle" value="1" {{TOGGLE_CHECKED}}>Bei jeder Eintrittsmeldung zwischen drinnen und draussen wechseln (für Klappen, die Austritte als Eintritte melden)</label></div>
+            <div class="field"><label class="check"><input type="checkbox" name="cfshow" value="1" {{CURFEW_CHECKED}}>Ausgangssperre des Hubs anzeigen</label></div>
+            <div class="notice">
+                <strong>Achtung: Diese Ausgangssperre gibt es nur im Hub. Sie wird nicht in der Klappe gespeichert.</strong>
+                <p>Fallen der Hub, sein Strom oder die Funkverbindung aus, bleibt die Klappe im letzten Modus: Ein Tier kommt dann vielleicht nicht mehr hinaus oder kann nachts hinaus. Verlass dich nicht darauf, wenn du weg bist.</p>
+                <p>Das Häkchen blendet die Ausgangssperre auf der Statusseite und in Home Assistant ein. Solange sie eingeschaltet ist, bleibt sie immer sichtbar. Klappen, die ihre Zeiten selbst speichern, zeigen sie auch ohne Häkchen.</p>
+            </div>
             <div class="field"><label>Batterien (für die Anzeige in Prozent)<select name="batt">
                 <option value="0" {{BATT0}}>Alkaline, 4 Zellen (4,4 V leer, 6,0 V voll)</option>
                 <option value="1" {{BATT1}}>NiMH-Akkus, 4 Zellen</option>

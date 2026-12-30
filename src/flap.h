@@ -503,6 +503,9 @@ void flap_refuse_chips(flap_t *f, const char *reason);
 // curfew is turned off, which unlocks the flap.
 void flap_request_curfew(flap_t *f, bool on, int64_t now_ms);
 bool flap_curfew_enabled(const flap_t *f);
+// Whether to show the curfew: unasked only for a flap keeping it itself, in registers. That of the
+// hub, for a flap using records, when asked for (wanted) or while it is on: it must not run unseen.
+bool flap_curfew_offered(const flap_t *f, bool wanted);
 // The lock mode to show: Curfew while the hub applies the curfew, else that of the flap.
 int flap_reported_lock(const flap_t *f);
 // Sets what a pet may do (FLAP_ACCESS_*).

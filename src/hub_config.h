@@ -26,6 +26,7 @@ typedef struct {
     char chips[200];            // chip numbers by slot, "1:250268500000001"
     bool toggle_on_in;
     uint8_t battery_type;       // HUB_BATT_*: the cells in the flap, for the battery percentage
+    bool curfew_shown;          // offer the curfew of the hub too (flap_curfew_offered)
     char cf_lock[6];            // curfew times, "HH:MM"
     char cf_unlock[6];
     char cf_more[40];           // other windows of the curfew of the hub, "HH:MM-HH:MM,,HH:MM-HH:MM"

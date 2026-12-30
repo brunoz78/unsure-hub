@@ -161,6 +161,24 @@ h3 {
     color: var(--red)
 }
 
+/* what must not be overlooked */
+.notice {
+    margin: 12px 0;
+    padding: 14px 16px;
+    border: 2px solid var(--amber);
+    border-radius: 12px;
+    background: var(--amber-soft)
+}
+
+.notice strong {
+    color: var(--amber);
+    font-size: 1.1rem
+}
+
+.notice p {
+    margin: 8px 0 0
+}
+
 /* a function not proven yet */
 .mark-experimental {
     padding: 2px 9px;

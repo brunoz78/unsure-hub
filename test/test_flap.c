@@ -1683,6 +1683,26 @@ static void test_records_curfew_other_windows(void)
     CHECK(!flap_in_curfew(&f, clock_at(12, 30)));
 }
 
+// Only a flap keeping its curfew itself offers it unasked.
+static void test_curfew_offered(void)
+{
+    flap_t f = { 0 };
+    CHECK(!flap_curfew_offered(&f, false));    // no telling yet what kind of flap it is
+    CHECK(flap_curfew_offered(&f, true));
+    // a register key verified, or the curfew of the flap itself reported
+    f.st.sessions[1].verified = true;
+    CHECK(flap_curfew_offered(&f, false));
+    f.st.sessions[1].verified = false;
+    f.st.curfew.valid = true;
+    CHECK(flap_curfew_offered(&f, false));
+    // a flap using records: on request, or while it is on, as it must not run unseen
+    f.st.records.key.valid = true;
+    CHECK(!flap_curfew_offered(&f, false));
+    CHECK(flap_curfew_offered(&f, true));
+    f.st.hub_curfew = true;
+    CHECK(flap_curfew_offered(&f, false));
+}
+
 static void test_records_curfew_ends(void)
 {
     // a lock mode chosen by hand ends it
@@ -2897,6 +2917,7 @@ int main(void)
     test_curfew_times_changed_while_running();
     test_records_have_no_curfew_but_that_of_the_hub();
     test_records_curfew_ends();
+    test_curfew_offered();
     test_records_access_needs_the_place_of_the_chip();
     test_records_keep_out_and_locked_for_one_pet();
     test_records_other_flaps_are_unchanged();

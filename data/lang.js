@@ -27,16 +27,10 @@ const ENGLISH = {
     'Nichts seit dem Start des Hubs': 'Nothing since the hub started',
     'Ausgangssperre': 'Curfew',
     'Ausgangssperre:': 'Curfew:',
-    'Experimentell': 'Experimental',
-    'Ausgangssperre in der Klappe': 'Curfew in the flap',
-    'Lesen funktioniert. Geschriebene Zeiten hat die Klappe bisher nicht übernommen.':
-        'Reading works. The flap has not taken over any times written to it so far.',
-    'Fenster': 'Window', 'Beginn': 'Start', 'Ende': 'End', 'Aktiv': 'On', 'Von': 'From', 'Bis': 'To',
-    'Aus der Klappe lesen': 'Read from the flap',
-    'In die Klappe schreiben': 'Write to the flap',
-    'Was heissen «geprüft» und «geraten»?': 'What do “verified” and “guessed” mean?',
-    'Beginn, Ende und Aktiv sind die Einträge der Klappe selbst. Lies sie zuerst aus der Klappe, damit beim Ändern eines Fensters die anderen erhalten bleiben. Bei einem Fenster mit «geraten» reicht der Schlüssel nicht weit genug: Die Klappe kann es ablehnen oder eine andere Zeit anwenden als die eingegebene.':
-        'Start, end and on are the entries of the flap itself. Read them from the flap first, so that changing one window keeps the others. For a window marked “guessed” the key does not reach far enough: the flap may reject it, or apply another time than the one entered.',
+    'Nur im Hub, nicht in der Klappe gespeichert': 'In the hub only, not stored in the flap',
+    'Der Hub stellt die Klappe in diesen Zeiten auf «Nur hinein» und danach wieder auf «Entriegelt». Fallen der Hub, sein Strom oder die Funkverbindung aus, bleibt die Klappe im letzten Modus: Ein Tier kommt dann vielleicht nicht mehr hinaus oder kann nachts hinaus. Verlass dich nicht darauf, wenn du weg bist.':
+        'During these times the hub sets the flap to “Keep In”, and afterwards back to “Unlocked”. If the hub, its power or the radio link fails, the flap stays in its last mode: a pet may then be unable to go out, or go out at night. Do not rely on it while you are away.',
+    'Fenster': 'Window', 'Von': 'From', 'Bis': 'To',
     'Ausgangssperre einschalten': 'Enable curfew',
     'Dieses Fenster leeren': 'Empty this window',
     'Zeiten speichern': 'Save times',
@@ -52,8 +46,6 @@ const ENGLISH = {
     'Funkadresse dieses Hubs:': 'Radio address of this hub:',
     'Log von': 'Log of',
     'Anzeigen': 'Show',
-    'Schlüssel der Ausgangssperre ermitteln': 'Resolve the curfew key',
-    'Schlüssel ermitteln': 'Resolve the key',
     'Uhr der Klappe stellen': 'Set the clock of the flap',
     'Sendet die Zeit um so viele Minuten verschoben, um die Klappe zu testen: 0 sendet die richtige Zeit':
         'Sends the time shifted by this many minutes, to test the flap: 0 sends the right time',
@@ -105,6 +97,13 @@ const ENGLISH = {
     'unverändert, wenn leer': 'unchanged if blank',
     'Einstellungen speichern': 'Save settings',
     'Firmware aktualisieren': 'Firmware update',
+    'Ausgangssperre des Hubs anzeigen': 'Show the curfew of the hub',
+    'Achtung: Diese Ausgangssperre gibt es nur im Hub. Sie wird nicht in der Klappe gespeichert.':
+        'Mind: this curfew only exists in the hub. It is not stored in the flap.',
+    'Fallen der Hub, sein Strom oder die Funkverbindung aus, bleibt die Klappe im letzten Modus: Ein Tier kommt dann vielleicht nicht mehr hinaus oder kann nachts hinaus. Verlass dich nicht darauf, wenn du weg bist.':
+        'If the hub, its power or the radio link fails, the flap stays in its last mode: a pet may then be unable to go out, or go out at night. Do not rely on it while you are away.',
+    'Das Häkchen blendet die Ausgangssperre auf der Statusseite und in Home Assistant ein. Solange sie eingeschaltet ist, bleibt sie immer sichtbar. Klappen, die ihre Zeiten selbst speichern, zeigen sie auch ohne Häkchen.':
+        'The box shows the curfew on the status page and in Home Assistant. While it is on, it always stays visible. Flaps storing the times themselves show it without the box too.',
     'Image der Anwendung (.bin, wie an 0x20000 geflasht). Einstellungen und Tiere bleiben erhalten.':
         'Application image (.bin, as flashed at 0x20000). Settings and pets are kept.',
     'Hochladen und neu starten': 'Upload and restart',

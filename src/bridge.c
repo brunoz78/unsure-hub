@@ -56,6 +56,7 @@ static volatile bool s_connected;
 static uint32_t s_announced;                // bit slot-1: discovery published for this pet
 static uint32_t s_access;                   // bit slot-1: with its access list
 static bool s_key_ready;                    // as last published
+static bool s_curfew;                       // flap_curfew_offered, the same
 static int s_push = PUSH_DONE;              // next step of the republish, PUSH_DONE when idle
 
 static void announce_pet(int slot);
@@ -294,6 +295,7 @@ static void push_battery(void)
 
 static void push_curfew(void)
 {
+    if (!s_curfew) return;    // withdrawn, see forget_curfew
     flap_time_t now = flap_now();
     // without a clock nor flap telemetry the curfew state is unknown
     if (!now.valid && s_flap.st.flap_curfew == FLAP_CURFEW_UNKNOWN) return;
@@ -536,11 +538,29 @@ static void forget_pet(int slot)
     }
 }
 
+// The curfew is not offered: its entities go, and their retained states.
+static void forget_curfew(void)
+{
+    char topic[TOPIC_LEN], subtopic[32];
+    snprintf(topic, sizeof topic, "%s/sensor/sureflap_curfew/config", g_cfg.disc_prefix);
+    publish_raw(topic, "", 1, true);
+    publish_sub("curfew/state", "", true);
+    publish_sub("curfew/attrs", "", true);
+    for (int n = 1; n <= FLAP_CURFEW_EXTRA + 1; n++) {
+        snprintf(topic, sizeof topic, "%s/text/sureflap_curfew_window_%d/config", g_cfg.disc_prefix, n);
+        publish_raw(topic, "", 1, true);
+        snprintf(subtopic, sizeof subtopic, "curfew/window/%d", n);
+        publish_sub(subtopic, "", true);
+    }
+}
+
 static void announce_fixed(void)
 {
-    cJSON *curfew = entity("Ausgangssperre", "sureflap_catflap_curfew", "sensor.catflap_curfew", "mdi:lock-clock");
-    add_state_text(curfew, HA_TEXT_CURFEW);
-    publish_sensor("sureflap_curfew", "curfew", curfew);
+    if (s_curfew) {
+        cJSON *curfew = entity("Ausgangssperre", "sureflap_catflap_curfew", "sensor.catflap_curfew", "mdi:lock-clock");
+        add_state_text(curfew, HA_TEXT_CURFEW);
+        publish_sensor("sureflap_curfew", "curfew", curfew);
+    }
 
     cJSON *event = entity("Letztes Ereignis", "sureflap_catflap_last_event", "sensor.catflap_last_event", "mdi:door");
     if (ha_event_template(s_template, sizeof s_template)) cJSON_AddStringToObject(event, "value_template", s_template);
@@ -630,7 +650,9 @@ static void announce_select(void)
     add_topic(sel, "state_topic", "lock_mode/state");
     add_topic(sel, "command_topic", "lock_mode/set");
     cJSON *opts = cJSON_AddArrayToObject(sel, "options");
-    for (int i = 0; i < FLAP_LOCK_COUNT; i++) add_option(opts, HA_TEXT_LOCK, flap_lock_name(i));
+    for (int i = 0; i < FLAP_LOCK_COUNT; i++) {
+        if (i != FLAP_LOCK_CURFEW || s_curfew) add_option(opts, HA_TEXT_LOCK, flap_lock_name(i));
+    }
     add_command_text(sel, HA_TEXT_LOCK);
     publish_entity("select", "sureflap_lock_mode", sel);
 }
@@ -644,7 +666,7 @@ static int push_step(int step)
 {
     switch (step) {
     case 0: announce_fixed(); break;
-    case 1: announce_windows(); break;
+    case 1: if (s_curfew) announce_windows(); else forget_curfew(); break;
     case 2: announce_buttons(); break;
     case 3: announce_select(); break;
     case PUSH_STATES:
@@ -1348,6 +1370,12 @@ static void bridge_task(void *arg)
             s_key_ready = !s_key_ready;
             push_all();
         }
+        // its entities come and go with it
+        bool offered = flap_curfew_offered(&s_flap, g_cfg.curfew_shown);
+        if (offered != s_curfew) {
+            s_curfew = offered;
+            s_push = 0;
+        }
         // a coherent command key means a session worth capturing from: rearm on its own if the
         // capture stopped (full) meanwhile, so nothing manual is needed -- whether listening or
         // actively driving the flap ourselves, a command we send and the report that follows
@@ -1409,6 +1437,7 @@ void bridge_start(void)
     s_lock = xSemaphoreCreateMutex();
     flap_init(&s_flap, &cfg, &ops, have ? &s_saved : NULL);
     s_saved = s_flap.st;
+    s_curfew = flap_curfew_offered(&s_flap, g_cfg.curfew_shown);
 
     s_queue = xQueueCreate(24, sizeof(msg_t));
     ESP_ERROR_CHECK(s_lock && s_queue ? ESP_OK : ESP_ERR_NO_MEM);

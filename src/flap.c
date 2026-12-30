@@ -1601,6 +1601,15 @@ bool flap_curfew_enabled(const flap_t *f)
     return f->st.records.key.valid ? f->st.hub_curfew != 0 : f->st.lock_mode == FLAP_LOCK_CURFEW;
 }
 
+bool flap_curfew_offered(const flap_t *f, bool wanted)
+{
+    if (wanted || flap_curfew_enabled(f)) return true;
+    if (f->st.records.key.valid) return false;
+    bool registers = f->st.curfew.valid;
+    for (int i = 0; i < FLAP_MAX_SESSIONS; i++) registers |= f->st.sessions[i].verified;
+    return registers;
+}
+
 int flap_reported_lock(const flap_t *f)
 {
     return f->st.records.key.valid && f->st.hub_curfew ? FLAP_LOCK_CURFEW : f->st.lock_mode;
