@@ -3,7 +3,7 @@
 [Deutsch](README.md) | **English**
 
 > [!NOTE]
-> This is a fork of [kayl669/unsure-hub](https://github.com/kayl669/unsure-hub), with the web interface in German and English (**DE** / **EN** at the top of the page) and the texts in Home Assistant in German. The [German README](README.md) is the main one: it also tells what was tested with this fork, on a DFRobot FireBeetle 2 ESP32-C5 (DFR1222) bought from [Bastelgarage](https://www.bastelgarage.ch/firebeetle-2-esp32-c5-iot-development-board).
+> This is a fork of [kayl669/unsure-hub](https://github.com/kayl669/unsure-hub), with the web interface in German and English (**DE** / **EN** at the top of the page) and the texts in Home Assistant in German. The [German README](README.md) is the main one. [What was tested](#tests) with this fork was on a DFRobot FireBeetle 2 ESP32-C5 (DFR1222) bought from [Bastelgarage](https://www.bastelgarage.ch/firebeetle-2-esp32-c5-iot-development-board).
 
 A **$7, 100% local replacement for the SureFlap / Sure Petcare Connect Hub** built on an **ESP32-C5** (dual-band 5 GHz Wi-Fi + IEEE 802.15.4) that talks directly to **Home Assistant** over MQTT.
 
@@ -18,8 +18,10 @@ No cloud account, no official SureFlap Hub, no companion server, no TLS hacks, a
 
 ## Contents
 
+- [Web interface](#web-interface)
 - [Features](#features)
 - [Hardware](#hardware-required--compatibility)
+- [What was tested](#tests)
 - [Quick start](#quick-start)
 - [Home Assistant and MQTT](#home-assistant-and-mqtt)
 - [Wireless updates](#wireless-updates-ota)
@@ -31,12 +33,42 @@ No cloud account, no official SureFlap Hub, no companion server, no TLS hacks, a
 - [Development](#development)
 - [Project layout](#project-layout)
 
+## Web interface
+
+The hub serves its own web page, in English and German. The names, chip numbers, times and network details in the pictures are made up.
+
+<p align="center">
+  <img src="docs/images/status-en.png" width="620" alt="Status page with the lock, battery, signal strength, pets and passages">
+</p>
+
+**Pets** tells for each pet whether it is inside or outside, whether the flap knows its chip and what it may do. **Passages** lists who used the flap and when.
+
+<p align="center">
+  <img src="docs/images/phone-en.png" width="260" alt="Status page on a phone, light theme">
+  &nbsp;
+  <img src="docs/images/phone-dark-en.png" width="260" alt="Status page on a phone, dark theme">
+</p>
+
+The page adapts to a phone and to the light or dark theme of the device.
+
+The **Curfew** card holds up to four windows during which the hub sets the flap to **Keep In** ([experimental](#curfew)):
+
+<p align="center">
+  <img src="docs/images/curfew-en.png" width="620" alt="Curfew card with four windows">
+</p>
+
+Settings for the Wi-Fi, MQTT, the flap and the clock (here the upper part of the page):
+
+<p align="center">
+  <img src="docs/images/config-en.png" width="520" alt="Settings for the Wi-Fi and MQTT">
+</p>
+
 ## Features
 
 * **Full two-way local control:** Set lock mode (**Unlocked**, **Keep In**, **Keep Out**, **Locked**, **Curfew**) directly from Home Assistant.
 * **Native Home Assistant MQTT Auto-Discovery:** a **SureFlap Katzenklappe** device with the battery, the curfew and the lock-mode `select`, and a device per pet with its location and the list correcting it — no HA token or YAML needed.
 * **Automatic clock sync + onboard curfew (register-based flaps):** the hub keeps the flap clock on NTP time, and the status page writes the curfew times into the flap's registers (`519–523`), so that the flap applies them even if Wi-Fi or Home Assistant goes down.
-* **Real-time pet tracking & telemetry:** per-pet inside/outside state (with an optional toggle mode for Pet Door Connect units that send `0x61` for both entries and normal-speed exits), `0x40` peek (`looked in`) decoding, last event, battery voltage/percentage (the percentage follows the cells chosen on the configuration page: alkaline, or 4 or 5 NiMH rechargeables), flap clock, and curfew state.
+* **Real-time pet tracking & telemetry:** per-pet inside/outside state (with an optional toggle mode for Pet Door Connect units that send `0x61` for both entries and normal-speed exits), `0x40` peek (`looked in`) decoding, last event, signal strength of the flap, battery voltage/percentage (the percentage follows the cells chosen on the configuration page: alkaline, or 4 or 5 NiMH rechargeables), flap clock, and curfew state.
 * **Pet passages from long reports:** [pets recognised by their chip number](#passages), with the direction read with the [command key](#command-key), or told once on the status page.
 * **Auto-learning session keystream:** the hub recovers the flap's per-session XOR keystream on pair/re-pair and verifies it against NTP time before writing any register.
 * **Wi-Fi and 802.15.4 on one chip:** the ESP32-C5 has a single radio, shared through the ESP-IDF coexistence arbitration with Wi-Fi modem sleep. The hub connects over 5 GHz only.
@@ -44,7 +76,7 @@ No cloud account, no official SureFlap Hub, no companion server, no TLS hacks, a
 * **Status LED:** on the on-board RGB LED, green while the flap is connected (purple while it is connected and a pet is outside, green again once every pet with a known location is inside), blinking orange while the hub waits for it, blue in [listening mode](#listening), blinking red without Wi-Fi.
 * **Listening mode:** from the status page, the hub stays silent and [logs the exchanges of the flap with another hub](#listening).
 * **Flaps using records:** with a key [worked out by the hub or learnt in listening mode](#command-key), set the lock modes, a curfew applied by the hub and what each pet may do, from Home Assistant or the web pages, and follow the pets going in and out, with the battery of the flap. The hub [reads the chips of the flap](#flap-chips) when it connects.
-* **Web interface and wireless updates:** status page with a radio debug log, configuration page and ArduinoOTA-compatible updates. In this fork the pages and the Home Assistant entities are in German (`data/app.js` and [`src/ha_text.c`](MQTT_HOME_ASSISTANT.md#home-assistant-entities) translate the states sent by the hub; the API, the MQTT topics and the log stay in English). This document names buttons and fields in English, as upstream has them; the [German README](README.de.md) uses the labels shown.
+* **Web interface and wireless updates:** status page with a radio debug log, configuration page and ArduinoOTA-compatible updates. The pages are in German and English, switched at the top (**DE** / **EN**, each browser keeps its choice). The Home Assistant entities are in German ([`src/ha_text.c`](MQTT_HOME_ASSISTANT.md#home-assistant-entities) translates the states sent by the hub); the API, the MQTT topics and the log stay in English.
 
 ---
 
@@ -54,6 +86,29 @@ No cloud account, no official SureFlap Hub, no companion server, no TLS hacks, a
 * **Flap tested:** **SureFlap Microchip Cat Flap Connect**, both with register-based firmware and with a firmware [using records](#command-key). Leave the physical rotary dial in **Position 1 / Unlocked** so the motorized lock pins respond to wireless commands.
 * **Untested (may require register/direction adjustments):** SureFlap Microchip Pet Door Connect (DualScan), Microchip Pet Feeder Connect, and Felaqua Connect.
 * An MQTT broker (e.g. the Mosquitto add-on of Home Assistant) and NTP access from your network.
+
+<a id="tests"></a>
+
+### What was tested
+
+Checked on 2026-12-30 with the FireBeetle 2 ESP32-C5 and a flap using records (type plate `IDSCF`, firmware `335.422` in the Sure Petcare app), without an official hub:
+
+| Function | Result |
+| --- | --- |
+| Pairing the flap with the hub's own address | works |
+| Working out the [command key](#command-key) without an official hub | works |
+| Key after a change of batteries | After four changes the flap always came back with the same session, and the kept key was still valid, also after the hub and the flap lost power together. |
+| Resetting the flap (holding its gear button for about 10 seconds) | deletes the pets and the curfew times in the flap; the session and the key were kept |
+| Teaching the pets again afterwards | works, the hub recognises them and shows them as learned |
+| Clock of the flap after a change of batteries | set again automatically |
+| **Unlocked** and **Locked** | confirmed with a pet at the flap |
+| Reading the chips, recognising pets | works, also if the pet does not go through |
+| Home Assistant over MQTT | display, and switching to **Locked** and **Unlocked**, confirmed |
+| Signal strength of the flap, on the status page and in Home Assistant | works |
+| Passages in and out | not checked yet |
+| **Keep In**, **Keep Out**, access of single pets | not checked yet |
+| Curfew applied by the hub | **experimental**: switched at the time set, not checked with a pet yet |
+| Curfew stored in the flap | **experimental**: reading works, the flap did not take over what was written |
 
 > [!WARNING]
 > **Pet Safety & Disclaimer:** This is an independent, reverse-engineered open-source project and is **not affiliated with, endorsed by, or connected to Sure Petcare / SureFlap** (all product names and trademarks belong to their respective owners). Software bugs, RF interference, or power loss could cause a flap to lock a pet inside or outside unexpectedly. Always verify lock behavior thoroughly before relying on it, keep the flap's onboard curfew configured as a fallback where the flap supports it (see [Curfew](#curfew)), and never rely on this project as the sole safeguard for your pet's welfare.
@@ -258,7 +313,7 @@ pio run -e esp32c5_ota -t uploadfs                            # web pages, when 
 
 ## Flap Clock
 
-A flap [using records](#command-key), as seen so far, never sends the reports the key of its clock is learnt from: the hub does not set its clock.
+A flap [using records](#command-key), as seen so far, never sends the reports the key of its clock is learnt from. The hub therefore does not keep its clock set all the time, but sets it with the command key: once it has worked the key out, and when the clock restarts after a change of batteries. By hand, use **Set the clock of the flap** under **Diagnostics**.
 
 For the others, the hub sets the flap clock from NTP time by itself (registers `34` and `35`, local time of the configured time zone):
 
@@ -365,6 +420,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I src src/rssi.c test/test_rssi.c -o test_
 | `homeassistant/` | dashboard section and automations, with their installation notes |
 | `MQTT_HOME_ASSISTANT.md` | MQTT topics, Home Assistant entities and commands |
 | `docs/PROTOCOL.md` | protocol reference |
+| `docs/images/` | pictures of the web interface, with made-up data |
 | `platformio.ini`, `CMakeLists.txt`, `sdkconfig.defaults`, `partitions.csv` | build and flash layout, for PlatformIO and ESP-IDF |
 
 ## Credits & License

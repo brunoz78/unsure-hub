@@ -18,6 +18,7 @@ Kein Cloud-Konto, kein offizieller SureFlap-Hub, kein Begleitserver, keine TLS-T
 
 ## Inhalt
 
+- [Weboberfläche](#weboberflaeche)
 - [Funktionen](#funktionen)
 - [Hardware](#hardware)
 - [Stand der Tests](#stand-der-tests)
@@ -32,12 +33,44 @@ Kein Cloud-Konto, kein offizieller SureFlap-Hub, kein Begleitserver, keine TLS-T
 - [Entwicklung](#entwicklung)
 - [Projektaufbau](#projektaufbau)
 
+<a id="weboberflaeche"></a>
+
+## Weboberfläche
+
+Der Hub bringt seine eigene Webseite mit, auf Deutsch und Englisch. Namen, Chipnummern, Zeiten und Netzwerkangaben in den Bildern sind erfunden.
+
+<p align="center">
+  <img src="docs/images/status-de.png" width="620" alt="Statusseite mit Verriegelung, Batterie, Signalstärke, Tieren und Durchgängen">
+</p>
+
+Unter **Tiere** steht zu jedem Tier, ob es drinnen oder draussen ist, ob die Klappe seinen Chip kennt und was es darf. **Durchgänge** listet, wer wann durch die Klappe ging.
+
+<p align="center">
+  <img src="docs/images/phone-de.png" width="260" alt="Statusseite auf dem Handy, helle Darstellung">
+  &nbsp;
+  <img src="docs/images/phone-dark-de.png" width="260" alt="Statusseite auf dem Handy, dunkle Darstellung">
+</p>
+
+Die Seite passt sich dem Handy und der hellen oder dunklen Darstellung des Geräts an.
+
+Auf der Karte **Ausgangssperre** lassen sich bis zu vier Zeitfenster setzen, in denen der Hub die Klappe auf «Nur hinein» stellt ([experimentell](#curfew)):
+
+<p align="center">
+  <img src="docs/images/curfew-de.png" width="620" alt="Karte Ausgangssperre mit vier Zeitfenstern">
+</p>
+
+Einstellungen für WLAN, MQTT, Klappe und Uhr (hier der obere Teil der Seite):
+
+<p align="center">
+  <img src="docs/images/config-de.png" width="520" alt="Einstellungen für WLAN und MQTT">
+</p>
+
 ## Funktionen
 
 * **Lokale Steuerung in beide Richtungen:** Der Verriegelungsmodus (**Unlocked**, **Keep In**, **Keep Out**, **Locked**, **Curfew**) lässt sich direkt in Home Assistant setzen.
 * **MQTT Discovery für Home Assistant:** ein Gerät **SureFlap Katzenklappe** mit Batterie, Curfew und Auswahlliste für den Verriegelungsmodus, dazu ein Gerät pro Tier mit Aufenthaltsort und einer Liste, um ihn zu korrigieren. Weder HA-Token noch YAML nötig.
 * **Automatische Uhr und Curfew in der Klappe (registerbasierte Klappen):** Der Hub hält die Uhr der Klappe auf NTP-Zeit. Die Statusseite schreibt die Curfew-Zeiten in die Register der Klappe (`519–523`), sodass sie auch bei Ausfall von WLAN oder Home Assistant gelten.
-* **Tiere und Messwerte in Echtzeit:** drinnen/draussen pro Tier (mit wählbarem Umschaltmodus für Pet Door Connect-Geräte, die `0x61` für Eintritte und für Austritte in normalem Tempo senden), Erkennung von `0x40` (Tier hat nur hineingeschaut, `looked in`), letztes Ereignis, Batteriespannung und -prozent (gerechnet für die auf der Konfigurationsseite gewählten Zellen: Alkaline oder 4 bzw. 5 NiMH-Akkus), Uhr der Klappe und Curfew-Zustand.
+* **Tiere und Messwerte in Echtzeit:** drinnen/draussen pro Tier (mit wählbarem Umschaltmodus für Pet Door Connect-Geräte, die `0x61` für Eintritte und für Austritte in normalem Tempo senden), Erkennung von `0x40` (Tier hat nur hineingeschaut, `looked in`), letztes Ereignis, Signalstärke der Klappe, Batteriespannung und -prozent (gerechnet für die auf der Konfigurationsseite gewählten Zellen: Alkaline oder 4 bzw. 5 NiMH-Akkus), Uhr der Klappe und Curfew-Zustand.
 * **Durchgänge aus langen Meldungen:** [Tiere werden an ihrer Chipnummer erkannt](#durchgaenge). Die Richtung wird mit dem [Command Key](#command-key) gelesen oder einmal auf der Statusseite angegeben.
 * **Selbstlernender Sitzungsschlüssel:** Der Hub ermittelt den XOR-Schlüsselstrom jeder Sitzung beim Koppeln und prüft ihn gegen die NTP-Zeit, bevor er ein Register schreibt.
 * **WLAN und 802.15.4 auf einem Chip:** Der ESP32-C5 hat nur ein Funkteil. Es wird über die Koexistenzsteuerung von ESP-IDF und den Schlafmodus des WLAN-Modems geteilt. Der Hub verbindet sich nur über 5 GHz.
@@ -70,10 +103,13 @@ Geprüft am 30.12.2026 mit dem FireBeetle 2 ESP32-C5 und einer Klappe mit Record
 | Klappe mit der eigenen Adresse des Hubs koppeln | funktioniert |
 | [Command Key](#command-key) ohne offiziellen Hub ermitteln | funktioniert |
 | Schlüssel nach einem Batteriewechsel | Nach vier Wechseln meldete sich die Klappe immer mit derselben Sitzung. Der gespeicherte Schlüssel galt weiter, auch nach einem gleichzeitigen Stromausfall von Hub und Klappe. |
+| Zurücksetzen der Klappe (Zahnrad rund 10 Sekunden drücken) | löscht die Tiere und die Zeiten der Ausgangssperre in der Klappe, Sitzung und Schlüssel blieben erhalten |
+| Tiere danach neu anlernen | funktioniert, der Hub erkennt sie wieder und zeigt sie als angelernt |
 | Uhr der Klappe nach einem Batteriewechsel | wird automatisch neu gestellt |
 | **Entriegelt** und **Verriegelt** | mit einem Tier an der Klappe bestätigt |
 | Chips lesen, Tiere erkennen | funktioniert, auch wenn das Tier nicht hindurchgeht |
 | Home Assistant über MQTT | Anzeige sowie Umschalten auf **Verriegelt** und **Entriegelt** bestätigt |
+| Signalstärke der Klappe, auf der Statusseite und in Home Assistant | funktioniert |
 | Durchgang hinein und hinaus | noch nicht geprüft |
 | **Nur hinein**, **Nur hinaus**, Rechte einzelner Tiere | noch nicht geprüft |
 | Ausgangssperre, vom Hub gesteuert | **experimentell**: schaltete zur eingestellten Zeit um, mit einem Tier noch nicht geprüft |
@@ -395,6 +431,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I src src/ha_text.c src/flap.c src/record.
 | `homeassistant/` | Dashboard-Abschnitt und Automationen mit Installationshinweisen |
 | `MQTT_HOME_ASSISTANT.md` | MQTT-Topics, Entitäten und Befehle für Home Assistant |
 | `docs/PROTOCOL.md` | Protokollreferenz |
+| `docs/images/` | Bilder der Weboberfläche, mit erfundenen Angaben |
 | `platformio.ini`, `CMakeLists.txt`, `sdkconfig.defaults`, `partitions.csv` | Build und Flash-Aufteilung, für PlatformIO und ESP-IDF |
 
 ## Dank und Lizenz
