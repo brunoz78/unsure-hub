@@ -324,11 +324,11 @@ Unbeaufsichtigtes Schreiben mit falschem Schlüssel würde die Uhr und damit den
 ## Ausgangssperre: nicht verwenden
 
 > [!WARNING]
-> Eine verlässliche Ausgangssperre (Curfew) bietet dieser Hub nicht. Die Weboberfläche und Home Assistant zeigen sie noch an, sie ist aber nur ein Versuch. Verlass dich nicht darauf, schon gar nicht während einer Abwesenheit.
+> Eine verlässliche Ausgangssperre (Curfew) bietet dieser Hub nicht. Bei Klappen mit Records gibt es sie **nur im Hub, sie wird nicht in der Klappe gespeichert**. Darum ist sie dort ausgeblendet. Verlass dich nicht darauf, schon gar nicht während einer Abwesenheit.
 
-* **In der Klappe gespeichert:** Bei der getesteten Klappe (mit Records) lassen sich die Zeiten lesen, aber nicht ändern. Zwei Schreibversuche am 2026-12-30 bestätigte sie nicht, und die Zeiten blieben unverändert.
-* **Vom Hub gesteuert:** Der Hub schaltete zur eingestellten Zeit um, mit einem Tier ist das aber nicht geprüft. Fällt der Hub oder die Funkverbindung aus, bleibt die Klappe im letzten Modus: Ein Tier kann dann ausgesperrt bleiben oder nachts hinaus.
-* **Registerbasierte Klappen:** Der Code dafür stammt aus den Ursprungsprojekten und wurde hier nicht getestet.
+* **In der Klappe gespeichert:** Bei der getesteten Klappe (mit Records) liessen sich die Zeiten lesen, aber nicht ändern. Zwei Schreibversuche am 2026-12-30 bestätigte sie nicht, und die Zeiten blieben unverändert. Die Weboberfläche bietet das nicht mehr an.
+* **Vom Hub gesteuert:** Der Hub schaltete zur eingestellten Zeit um, mit einem Tier ist das aber nicht geprüft. Fällt der Hub oder die Funkverbindung aus, bleibt die Klappe im letzten Modus: Ein Tier kommt dann vielleicht nicht mehr hinaus oder kann nachts hinaus. Wer sie trotzdem will, blendet sie in den Einstellungen mit **Ausgangssperre des Hubs anzeigen** ein, auf der Statusseite und in Home Assistant. Solange sie eingeschaltet ist, bleibt sie immer sichtbar.
+* **Registerbasierte Klappen:** Sie speichern ihre Ausgangssperre selbst, darum erscheint sie dort automatisch, sobald der Hub die Klappe erkannt hat. Der Code dafür stammt aus den Ursprungsprojekten und wurde hier nicht getestet.
 
 ---
 
