@@ -32,12 +32,12 @@
 
 static const char *TAG = "bridge";
 
-typedef enum { MSG_FRAME, MSG_TX, MSG_TX_ACK, MSG_REPUBLISH, MSG_SET_LOCK, MSG_RENAME,
+typedef enum { MSG_FRAME, MSG_TX, MSG_TX_ACK, MSG_BACKGROUND_ACK, MSG_REPUBLISH, MSG_SET_LOCK, MSG_RENAME,
                MSG_PASSAGE_DIR, MSG_ADD_PET, MSG_SET_LOCATION,
                MSG_HUB_FRAME, MSG_SET_ACCESS, MSG_SET_CURFEW, MSG_CURFEW_TIMES, MSG_CONNECTED,
                MSG_READ_CHIPS, MSG_SET_TIME, MSG_REMOVE_CHIP, MSG_CURFEW_EXTRA, MSG_CURFEW_WINDOW, MSG_REQUEST_STATE,
                MSG_SOLVE_FURTHER, MSG_RESOLVE_CURFEW_KEY, MSG_WRITE_CURFEW_MEMORY, MSG_NUMBER_USED,
-               MSG_SESSION_OPEN, MSG_REPLAY_FRAME, MSG_WRITE_CURFEW_CHAIN } msg_type_t;
+               MSG_SESSION_OPEN, MSG_REPLAY_FRAME, MSG_WRITE_CURFEW_CHAIN, MSG_CHECKIN } msg_type_t;
 
 typedef struct {
     uint8_t type;
@@ -276,6 +276,9 @@ static void push_battery(void)
     add_opt_str(a, "flap_clock", s_flap.st.battery.clock);
     add_opt_str(a, "updated", s_flap.st.battery.time);
     publish_json("battery/attrs", a, true);
+    char level[8];
+    snprintf(level, sizeof level, "%d", pct);
+    publish_sub("battery_level/state", level, true);
 }
 
 static void push_curfew(void)
@@ -511,6 +514,16 @@ static void announce_fixed(void)
     cJSON_AddStringToObject(batt, "state_class", "measurement");
     cJSON_AddStringToObject(batt, "unit_of_measurement", "V");
     publish_sensor("sureflap_battery", "battery", batt);
+
+    // the same reading as a percentage, by the curve of the battery type set on the config page:
+    // its own entity, so Home Assistant shows it as the battery of the device and can graph it
+    cJSON *level = entity("Battery level", "sureflap_catflap_battery_level", "sensor.catflap_battery_level",
+                          "mdi:battery");
+    cJSON_AddStringToObject(level, "device_class", "battery");
+    cJSON_AddStringToObject(level, "state_class", "measurement");
+    cJSON_AddStringToObject(level, "unit_of_measurement", "%");
+    add_topic(level, "state_topic", "battery_level/state");
+    publish_entity("sensor", "sureflap_battery_level", level);
 }
 
 static void announce_windows(void)
@@ -661,6 +674,11 @@ static void op_sync_key(void *ctx, const uint8_t k[REC_KEY_LEN], uint16_t number
     hub_sync_key(k, number, valid);
 }
 
+static bool op_send_probe(void *ctx, const uint8_t *frame, size_t n)
+{
+    return hub_queue_probe(frame, n);
+}
+
 static void op_log(void *ctx, const char *msg)
 {
     hub_log_str("bridge ", msg);
@@ -766,9 +784,19 @@ void bridge_on_number_used(uint16_t number)
     post(MSG_NUMBER_USED, &number, sizeof number);
 }
 
+void bridge_on_checkin(const uint8_t *p, int n)
+{
+    if (n > 0 && n <= 127) post(MSG_CHECKIN, p, (size_t)n);
+}
+
 void bridge_on_tx(bool acked)
 {
     post(acked ? MSG_TX_ACK : MSG_TX, NULL, 0);
+}
+
+void bridge_on_background_ack(void)
+{
+    post(MSG_BACKGROUND_ACK, NULL, 0);
 }
 
 // MSG_PASSAGE_DIR: the passage id followed by the direction.
@@ -1114,6 +1142,9 @@ static void bridge_task(void *arg)
                 flap_record_number_used(&s_flap, number);
                 break;
             }
+            case MSG_CHECKIN:
+                flap_checkin(&s_flap, m.data, m.len, flap_now(), now_ms());
+                break;
             case MSG_SET_ACCESS:
                 if (hub_listening()) {
                     flap_refuse_access(&s_flap, m.data[0], m.data[1], "the hub is in listening mode");
@@ -1124,6 +1155,9 @@ static void bridge_task(void *arg)
             case MSG_TX:
             case MSG_TX_ACK:
                 flap_command_progress(&s_flap, m.type == MSG_TX_ACK);
+                break;
+            case MSG_BACKGROUND_ACK:
+                flap_background_acked(&s_flap);
                 break;
             case MSG_REPUBLISH:
                 s_push = 0;    // the entities first, then the states
@@ -1290,6 +1324,7 @@ void bridge_start(void)
 
     static flap_cfg_t cfg;
     cfg.toggle_on_in = g_cfg.toggle_on_in;
+    cfg.battery_type = g_cfg.battery_type;
     cfg.home_country = flap_country_number(g_cfg.country);
     if (!flap_parse_pets(g_cfg.pets, cfg.pets)) ESP_LOGW(TAG, "invalid pet list '%s'", g_cfg.pets);
     if (!flap_parse_chips(g_cfg.chips, &cfg)) ESP_LOGW(TAG, "invalid chip list '%s'", g_cfg.chips);
@@ -1307,6 +1342,7 @@ void bridge_start(void)
         .revoke_key = op_revoke_key,
         .send_record = op_send_record,
         .sync_key = op_sync_key,
+        .send_probe = op_send_probe,
         .log = op_log,
     };
     static flap_state_t saved;
@@ -1332,4 +1368,17 @@ void bridge_get_status(bridge_status_t *out)
     struct tm tm;
     out->time_valid = local_now(&tm);
     if (out->time_valid) strftime(out->time, sizeof out->time, "%Y-%m-%d %H:%M:%S", &tm);
+}
+
+void bridge_pet_locations(int *inside, int *outside)
+{
+    *inside = *outside = 0;
+    if (!s_lock) return;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    for (int slot = 1; slot <= FLAP_MAX_PETS; slot++) {
+        if (!flap_pet_known(&s_flap, slot)) continue;
+        if (s_flap.st.location[slot - 1] == FLAP_LOC_INSIDE) (*inside)++;
+        else if (s_flap.st.location[slot - 1] == FLAP_LOC_OUTSIDE) (*outside)++;
+    }
+    xSemaphoreGive(s_lock);
 }

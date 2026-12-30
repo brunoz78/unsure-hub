@@ -516,7 +516,8 @@ bool hub_queue_write(uint16_t reg, uint8_t value)
     return !busy && queue_writereg1(reg, value);
 }
 
-bool hub_queue_record(const uint8_t *frame, size_t n, bool background, bool readonly)
+// Queues a frame sent as it is, at up to `sends` check-ins until the flap acknowledges it.
+static bool queue_frame(const uint8_t *frame, size_t n, bool background, bool readonly, int sends)
 {
     if (n > sizeof cmd_buf) return false;
     taskENTER_CRITICAL(&cmd_mux);
@@ -524,7 +525,7 @@ bool hub_queue_record(const uint8_t *frame, size_t n, bool background, bool read
     if (free) {
         memcpy(cmd_buf, frame, n);
         cmd_len = (int)n;
-        cmd_retries = readonly ? 6 : 3;   // listening: the other hub often wins the check-in
+        cmd_retries = sends;
         cmd_waiting_ack = false;
         cmd_direct = true;
         cmd_background = background;
@@ -533,6 +534,17 @@ bool hub_queue_record(const uint8_t *frame, size_t n, bool background, bool read
     taskEXIT_CRITICAL(&cmd_mux);
     if (free) hub_log("cmd-queued ", frame, (int)n);
     return free;
+}
+
+bool hub_queue_record(const uint8_t *frame, size_t n, bool background, bool readonly)
+{
+    // readonly, while listening: the other hub often wins the check-in
+    return queue_frame(frame, n, background, readonly, readonly ? 6 : 3);
+}
+
+bool hub_queue_probe(const uint8_t *frame, size_t n)
+{
+    return queue_frame(frame, n, true, false, 1);
 }
 
 // cca: checks the channel is clear just before transmitting, rather than going out regardless.
@@ -618,6 +630,7 @@ static void hub_handle(const rxf_t *r)
         int64_t previous = last_beacon_us;
         last_beacon_us = esp_timer_get_time();
         if (!previous || last_beacon_us - previous > RECONNECT_US) bridge_on_connect();
+        bridge_on_checkin(p, n);
         dev_online = true;
         uint8_t txpkt[64];
         int txlen = 0;
@@ -682,6 +695,7 @@ static void hub_handle(const rxf_t *r)
         hub_tx(1, false, src, out, 4, false);
         hub_log(was_waiting ? "txcmd-ack " : "ack ", p, n);
         if (was_waiting && !background) bridge_on_tx(true);
+        else if (was_waiting) bridge_on_background_ack();
     } else if (p[0] == 0x0a && n > 1) {
         dev_ctr = p[1];
         hub_log("resync ", p, n);
@@ -867,7 +881,11 @@ static led_state_t link_state(void)
     if (!wifi_up) return LED_NO_WIFI;
     if (listening) return LED_LISTENING;
     int64_t last = last_beacon_us;
-    return last && esp_timer_get_time() - last < 20000000 ? LED_FLAP : LED_SEARCHING;
+    if (!last || esp_timer_get_time() - last >= 20000000) return LED_SEARCHING;
+    // connected: the colour then follows the pets, purple as long as one is outside
+    int inside, outside;
+    bridge_pet_locations(&inside, &outside);
+    return outside ? LED_PETS_OUT : inside ? LED_PETS_IN : LED_FLAP;
 }
 
 static void wd_task(void *a)

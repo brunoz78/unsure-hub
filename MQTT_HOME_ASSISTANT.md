@@ -22,6 +22,7 @@ Everything below is relative to the topic prefix, `sureflap` by default (**Topic
 | `<prefix>/curfew/state`, `…/attrs` | published, retained | curfew |
 | `<prefix>/curfew/window/<n>` | published, retained | curfew window `<n>` = 1–4 of the hub, `HH:MM-HH:MM`, empty when not used |
 | `<prefix>/battery/state`, `…/attrs` | published, retained | battery of the flap |
+| `<prefix>/battery_level/state` | published, retained | the same in %, for the battery type set on the configuration page |
 | `<prefix>/last_event/state`, `…/attrs` | published, retained | last passage |
 | `<prefix>/pet/<slot>/state`, `…/attrs` | published, retained | location of a pet, `<slot>` = 1–8 |
 | `<prefix>/pet/<slot>/name` | published, retained | name of a pet |
@@ -87,6 +88,7 @@ Each `state` topic holds a plain value, and the matching `attrs` topic a JSON ob
 | `text.catflap_curfew_window_1` … `_4` | the four curfew windows of the hub, `HH:MM-HH:MM` (the last three may be empty); several windows are for a flap using records |
 | `button.catflap_set_time`, `button.catflap_read_chips` | set the time of the flap, read its chips ([flap using records](README.md#flap-chips)) |
 | `sensor.catflap_battery` | battery voltage |
+| `sensor.catflap_battery_level` | battery in % |
 | `sensor.catflap_last_event` | last passage |
 
 **Pets** each have a device named after them, connected through the flap. They are numbered 1 to 8 (the chip slot of a register-based flap), so renaming one keeps its device, entities and history:

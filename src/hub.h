@@ -27,6 +27,9 @@ void hub_clear_key(void);
 // is let through even while listening, over a few check-ins if need be, racing the other hub
 // for each rather than leaving listening mode.
 bool hub_queue_record(const uint8_t *frame, size_t n, bool background, bool readonly);
+// The same for a background frame sent once only: the check-in after it stays free for the flap.
+// Never while listening.
+bool hub_queue_probe(const uint8_t *frame, size_t n);
 // Text log line, kept for the status page.
 void hub_log_str(const char *ev, const char *t);
 // flap.c's current command key, kept on hand so listen_frame can re-stamp a queued readonly

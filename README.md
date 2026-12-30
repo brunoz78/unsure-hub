@@ -33,14 +33,14 @@ No cloud account, no official SureFlap Hub, no companion server, no TLS hacks, a
 * **Full two-way local control:** Set lock mode (**Unlocked**, **Keep In**, **Keep Out**, **Locked**, **Curfew**) directly from Home Assistant.
 * **Native Home Assistant MQTT Auto-Discovery:** a **SureFlap Cat Flap** device with the battery, the curfew and the lock-mode `select`, and a device per pet with its location and the list correcting it — no HA token or YAML needed.
 * **Automatic clock sync + onboard curfew (register-based flaps):** the hub keeps the flap clock on NTP time, and the status page writes the curfew times into the flap's registers (`519–523`), so that the flap applies them even if Wi-Fi or Home Assistant goes down.
-* **Real-time pet tracking & telemetry:** per-pet inside/outside state (with an optional toggle mode for Pet Door Connect units that send `0x61` for both entries and normal-speed exits), `0x40` peek (`looked in`) decoding, last event, battery voltage/percentage, flap clock, and curfew state.
+* **Real-time pet tracking & telemetry:** per-pet inside/outside state (with an optional toggle mode for Pet Door Connect units that send `0x61` for both entries and normal-speed exits), `0x40` peek (`looked in`) decoding, last event, battery voltage/percentage (the percentage follows the cells chosen on the configuration page: alkaline, or 4 or 5 NiMH rechargeables), flap clock, and curfew state.
 * **Pet passages from long reports:** [pets recognised by their chip number](#passages), with the direction read with the [command key](#command-key), or told once on the status page.
 * **Auto-learning session keystream:** the hub recovers the flap's per-session XOR keystream on pair/re-pair and verifies it against NTP time before writing any register.
 * **Wi-Fi and 802.15.4 on one chip:** the ESP32-C5 has a single radio, shared through the ESP-IDF coexistence arbitration with Wi-Fi modem sleep. The hub connects over 5 GHz only.
 * **Takes over from a previous hub:** with the radio address of that hub, the flap keeps talking to "its" hub, without a new pairing. With any other address (the one the ESP32 builds from its own MAC by default), the flap pairs again with its button, or when its batteries are put back.
-* **Status LED:** on the on-board RGB LED, green while the flap is connected, blinking orange while the hub waits for it, blue in [listening mode](#listening), blinking red without Wi-Fi.
+* **Status LED:** on the on-board RGB LED, green while the flap is connected (purple while it is connected and a pet is outside, green again once every pet with a known location is inside), blinking orange while the hub waits for it, blue in [listening mode](#listening), blinking red without Wi-Fi.
 * **Listening mode:** from the status page, the hub stays silent and [logs the exchanges of the flap with another hub](#listening).
-* **Flaps using records:** with a key [learnt in listening mode](#command-key), set the lock modes, a curfew applied by the hub and what each pet may do, from Home Assistant or the web pages, and follow the pets going in and out, with the battery of the flap. The hub [reads the chips of the flap](#flap-chips) when it connects.
+* **Flaps using records:** with a key [worked out by the hub or learnt in listening mode](#command-key), set the lock modes, a curfew applied by the hub and what each pet may do, from Home Assistant or the web pages, and follow the pets going in and out, with the battery of the flap. The hub [reads the chips of the flap](#flap-chips) when it connects.
 * **Web interface and wireless updates:** status page with a radio debug log, configuration page and ArduinoOTA-compatible updates.
 
 ---
@@ -125,7 +125,7 @@ Seen on a flap using records that was following the address of an official hub (
 * Its **session and the command key learnt earlier were kept**: the hub does not send the `0e` message with which the official hub opens a session. The memory of the flap was read with that key (the four chips, with their access), after the flap had repeated for a while a record of its lock mode instead of answering, which the log shows as `answer not understood`; the first reading ended 30 minutes after, a second one at once.
 * The button of the flap also starts its adding of a pet, which the hub reads as `a pet was added at the flap`.
 
-So the key is tied to the session of the flap, not seen to depend on the radio address; but a new session (batteries, another hub opening one) still needs the key to be captured again in [listening mode](#listening). Going back to the address of the other hub, before the flap re-associates, makes it follow again with the same session.
+So the key is tied to the session of the flap, not seen to depend on the radio address; but a new session (batteries, another hub opening one) needs another key, which the hub [works out again](#command-key) or learns in [listening mode](#listening). Going back to the address of the other hub, before the flap re-associates, makes it follow again with the same session.
 
 <a id="listening"></a>
 
@@ -150,7 +150,18 @@ Place the ESP32 where it hears both. It shares its radio with Wi-Fi, so a frame 
 
 #### Commands of a flap using records
 
-Some flaps take their settings as [records](docs/PROTOCOL.md#records) which the keystream learnt from their reports does not cover. The hub learns the key of such a flap from changes made through another hub:
+Some flaps take their settings as [records](docs/PROTOCOL.md#records) which the keystream learnt from their reports does not cover.
+
+**Without another hub.** The hub works the key out by itself from the flap's own reports, in every new session (after a battery change, say), and logs its progress as `KEYSEARCH …` lines:
+
+1. It listens: a status report and one passage (a pet, or the flap opening without a chip) give most of the key, and the check-ins give the flap's clock, whether it is the real time or restarted from 00:00.
+2. Then it sends memory requests, one every other check-in (about 45 minutes at most, again if one gets lost), trying the 256 values of their checksum: the flap answers the right one, which gives the rest of the key but the memory record bytes.
+3. It reads the flap's memory, acknowledging each record, which gives the last bytes. The log reads `Command key learnt for session …`.
+4. It sets the flap's clock, and checks it in the next check-ins (the time of day comes out right; the date the flap keeps may not).
+
+Requests, acknowledgements and the clock change no setting of the flap. A session number always has the same key, and a flap goes back to sessions it used before: the hub keeps the keys it learnt (eight sessions), checks the one of a session against its first report when the flap goes back to it, and uses it at once (it then only sets the clock), or learns the session again if three reports in a row do not fit. **Key search** on the status page shows how far it is.
+
+**From another hub.** The hub also learns the key from changes made through another hub:
 
 1. **Start listening**, then plug in the other hub and wait until the flap is connected to it.
 2. In its app, change the lock mode, once or twice, ending with the one you want. The log reads `Command key learnt for session …`; wait for it after the **last** change, as another session may start at any time.
@@ -162,7 +173,7 @@ Some flaps take their settings as [records](docs/PROTOCOL.md#records) which the 
 * turn on the **curfew of the hub**, with the `Curfew` lock mode in Home Assistant: the hub sends **Keep In** and **Unlocked** at the times of its [curfew windows](#curfew), so it only changes while the hub is powered and hears the flap. A failed change is sent again every minute. Choosing another lock mode ends the curfew. Writing a curfew into the flap itself is [experimental](#curfew);
 * set what each pet may do: **Unlocked**, **Indoor only**, **Keep Out** or **Locked**, from a list next to its current access on the status page, or from its list in Home Assistant. They are greyed out until the flap has told where it keeps the chip. **Keep Out** lets the pet go out and keeps it from coming back in; **Locked** keeps it from going through either way. Mind where the pet is when choosing one of them, as it may be shut outside.
 
-The same key reads, in the reports of the flap, the direction of the [passages](#passages) and the battery voltage. The flap seldom gives the latter (once in one night observed), so it may stay empty for a day.
+The same key reads, in the reports of the flap, the direction of the [passages](#passages) and the battery voltage. The flap seldom gives the latter (once in one night observed); until it does, and without the key, the battery comes from the check-ins of the flap, which carry it unencrypted (byte 3, `V = 2.1075 + adc * 0.0225`), published when it moves or every 15 minutes.
 
 <a id="flap-chips"></a>
 
@@ -175,7 +186,7 @@ The same key reads, in the reports of the flap, the direction of the [passages](
 
 Keep in mind:
 
-* The key holds as long as the session of the flap: after its batteries are removed, a new pairing or another hub, capture it again.
+* The key holds as long as the session of the flap: after its batteries are removed, a new pairing or another hub, the hub works it out again, or takes the one it kept if the flap goes back to an earlier session.
 * This was worked out with one flap over one afternoon: check at the flap that a command did what you expect.
 
 <a id="curfew-capture"></a>
@@ -202,8 +213,8 @@ The result is not saved: it is lost, like any session key, at the next session.
 
 Some flaps report their passages in [long reports](docs/PROTOCOL.md#long-reports). The **Passages** section of the status page lists them, newest first; the actions on it are protected by the same password as the configuration.
 
-1. Let the pets go through the flap. The hub finds how to read their chip numbers, and **Pets** on the status page offers each unknown chip with its number: type the name and press **Add this pet**. With the [command key](#command-key), a record without a chip, which follows most passages, tells it at once. Otherwise, to tell which key is right, the hub waits for the passages of two pets whose microchips start with the code of your country (the Wi-Fi country code) or of a manufacturer, or for several passages of one. The records without a chip, once recognised, are left out of the list.
-2. With the [command key](#command-key) of the session, the hub reads the direction by itself. A pet which did not go through, such as one only looking through the flap, stays where it was, and the last event reads **did not go out** if the flap read it inside, **did not come in** if outside. Otherwise, on a line matching a passage you saw, choose what the pet did and press **Set**: **It went out**, **It came in**, or for a pet read without going through, **It did not go out** (read inside) or **It did not come in** (read outside). The other values are deduced, and the list is no longer offered.
+1. Let the pets go through the flap. The hub finds how to read their chip numbers, and **Pets** on the status page offers each unknown chip with its number: type the name and press **Add this pet**. With the [command key](#command-key), a record without a chip, which follows most passages, tells it at once. Otherwise, to tell which key is right, the hub waits for the passages of two pets whose microchips start with the code of your country (the Wi-Fi country code) or of a manufacturer, or for several passages of one. With a single pet, both values come as often as each other: the record without a chip is then told by its direction bytes, which never change while the pet's do, so one passage each way is enough, and those bytes also give the direction of every passage, without telling it (step 2). The records without a chip, once recognised, are left out of the list.
+2. With the [command key](#command-key) of the session, or once the record without a chip is recognised from its direction bytes (step 1), the hub reads the direction by itself. A pet which did not go through, such as one only looking through the flap, stays where it was, and the last event reads **did not go out** if the flap read it inside, **did not come in** if outside. Otherwise, on a line matching a passage you saw, choose what the pet did and press **Set**: **It went out**, **It came in**, or for a pet read without going through, **It did not go out** (read inside) or **It did not come in** (read outside). The other values are deduced, and the list is no longer offered.
 3. The following passages update the pet's location and the last event, in the web page and in Home Assistant.
 
 A line headed **record 2** (second event of one report) has so far always been a record without a chip. With the command key, the hub leaves them out once the same one has followed two different pets going through; until then they read **Unknown chip**. Should one name a pet, it has its own direction values, which the command key does not reach: tell its direction once too. After a new pairing the pets are recognised again by themselves; only the directions must be told again, or the command key captured again.
@@ -235,6 +246,7 @@ pio run -e esp32c5_ota -t uploadfs                            # web pages, when 
 
 * The firmware and the web pages are two separate updates: after a change of both, send both, so that they match.
 * Uploads are refused until an OTA password is configured.
+* The firmware (not the web pages) can also be sent from the browser: **Firmware update** on the configuration page, with the application image (`firmware.bin`, as flashed at `0x20000`), not the merged image.
 * The hub connects back to your computer over TCP: allow Python through the firewall.
 * `espota` may report success although the hub rejected the image; an `Unexpected response from device: 'ERROR: ...'` line means the update failed and the previous firmware keeps running.
 * A new firmware is rolled back automatically if it restarts before running for 20 seconds with Wi-Fi connected.
@@ -291,12 +303,12 @@ The hub publishes the messages of its protocol decoding on the `sureflap/debug` 
   * only `beaconreq`, or `start` repeated while failed transmissions increase: the flap probably does not hear the replies; bring the ESP32 closer to it.
 * **Forgotten OTA password:** erase the flash over USB (`pio run -t erase`, then `pio run -t upload` and `pio run -t uploadfs`) and configure the hub again. All settings and the flap state are lost.
 * **Factory reset over Wi-Fi:** write `factory reset` in a text file and send it as a file system image with the OTA password: `python espota.py -i <hub address> -a <OTA password> -s -f reset.txt` (`espota.py` is in `.pio/packages/framework-arduinoespressif32/tools`). The hub erases all its settings and the flap state, command key included, then starts as on first use: the `SureFlap-hub` access point.
-* **Commands fail asking to capture the key in listening mode:** a flap using records has no command key yet, or has started a new session (batteries, pairing, another hub): [capture its key](#command-key).
+* **Commands fail asking to capture the key in listening mode:** a flap using records has no command key yet, or has started a new session (batteries, pairing, another hub): **Key search** on the status page shows how far the hub is with [working it out](#command-key); it can also be captured in listening mode.
 * **Lock commands fail with `waiting for key verification`, or the log says `Holding key`:** by design, the hub waits to confirm the flap's clock across an even and an odd hour before enabling writes, so a wrong time zone or drifted clock can never flip a lock mode. Check the time zone setting, that the hub shows the right time, and that the flap clock matched it when pairing.
 * **Lock commands confirm in HA, but the physical pins don't move:** make sure the flap's physical rotary dial is in **Position 1 (Unlocked)** — other dial positions override wireless lock commands. Also check battery voltage (below `4.9 V` the motor can stall).
 * **Entries work, but exits are never detected:** some Connect units emit `0x61` for both entries and normal-speed exits (`0x40` for peeks, `reg 621` only for fast unchipped exits). Tick **Toggle inside / outside** on the configuration page so `0x61` toggles `inside ↔ outside` while unlocked and forces `in` during Curfew / Keep In / Locked. Use `select.catflap_pet_<slot>_location` for manual corrections.
 * **Duplicate `_2` sensors in Home Assistant:** make sure no other bridge publishes to the same broker, remove the stale entities (**Settings → Devices & services → Entities**), and restart the hub.
-* **Curfew or clock stopped working after changing batteries:** removing the 4× C-cell batteries resets the flap's internal clock and onboard curfew schedule. [Write the curfew times again](#curfew); see the note under [Flap Clock](#flap-clock) about the clock. A flap using records needs its [command key](#command-key) again.
+* **Curfew or clock stopped working after changing batteries:** removing the 4× C-cell batteries resets the flap's internal clock and onboard curfew schedule. [Write the curfew times again](#curfew); see the note under [Flap Clock](#flap-clock) about the clock. For a flap using records, the hub works out its [command key](#command-key) again and then sets its clock.
 
 ---
 

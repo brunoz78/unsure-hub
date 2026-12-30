@@ -36,14 +36,14 @@ Kein Cloud-Konto, kein offizieller SureFlap-Hub, kein Begleitserver, keine TLS-T
 * **Lokale Steuerung in beide Richtungen:** Der Verriegelungsmodus (**Unlocked**, **Keep In**, **Keep Out**, **Locked**, **Curfew**) lässt sich direkt in Home Assistant setzen.
 * **MQTT Discovery für Home Assistant:** ein Gerät **SureFlap Cat Flap** mit Batterie, Curfew und Auswahlliste für den Verriegelungsmodus, dazu ein Gerät pro Tier mit Aufenthaltsort und einer Liste, um ihn zu korrigieren. Weder HA-Token noch YAML nötig.
 * **Automatische Uhr und Curfew in der Klappe (registerbasierte Klappen):** Der Hub hält die Uhr der Klappe auf NTP-Zeit. Die Statusseite schreibt die Curfew-Zeiten in die Register der Klappe (`519–523`), sodass sie auch bei Ausfall von WLAN oder Home Assistant gelten.
-* **Tiere und Messwerte in Echtzeit:** drinnen/draussen pro Tier (mit wählbarem Umschaltmodus für Pet Door Connect-Geräte, die `0x61` für Eintritte und für Austritte in normalem Tempo senden), Erkennung von `0x40` (Tier hat nur hineingeschaut, `looked in`), letztes Ereignis, Batteriespannung und -prozent, Uhr der Klappe und Curfew-Zustand.
+* **Tiere und Messwerte in Echtzeit:** drinnen/draussen pro Tier (mit wählbarem Umschaltmodus für Pet Door Connect-Geräte, die `0x61` für Eintritte und für Austritte in normalem Tempo senden), Erkennung von `0x40` (Tier hat nur hineingeschaut, `looked in`), letztes Ereignis, Batteriespannung und -prozent (gerechnet für die auf der Konfigurationsseite gewählten Zellen: Alkaline oder 4 bzw. 5 NiMH-Akkus), Uhr der Klappe und Curfew-Zustand.
 * **Durchgänge aus langen Meldungen:** [Tiere werden an ihrer Chipnummer erkannt](#durchgaenge). Die Richtung wird mit dem [Command Key](#command-key) gelesen oder einmal auf der Statusseite angegeben.
 * **Selbstlernender Sitzungsschlüssel:** Der Hub ermittelt den XOR-Schlüsselstrom jeder Sitzung beim Koppeln und prüft ihn gegen die NTP-Zeit, bevor er ein Register schreibt.
 * **WLAN und 802.15.4 auf einem Chip:** Der ESP32-C5 hat nur ein Funkteil. Es wird über die Koexistenzsteuerung von ESP-IDF und den Schlafmodus des WLAN-Modems geteilt. Der Hub verbindet sich nur über 5 GHz.
 * **Übernahme von einem bisherigen Hub:** Mit dessen Funkadresse spricht die Klappe weiter mit «ihrem» Hub, ohne neu zu koppeln. Mit jeder anderen Adresse (standardmässig der aus der MAC des ESP32 gebildeten) koppelt sie neu, sobald ihre Taste gedrückt oder die Batterien wieder eingesetzt werden.
-* **Status-LED:** die RGB-LED auf dem Board. Grün: Klappe verbunden. Orange blinkend: Hub wartet auf sie. Blau: [Mithörmodus](#mithoeren). Rot blinkend: kein WLAN.
+* **Status-LED:** die RGB-LED auf dem Board. Grün: Klappe verbunden. Violett: verbunden, und ein Tier ist draussen. Orange blinkend: Hub wartet auf sie. Blau: [Mithörmodus](#mithoeren). Rot blinkend: kein WLAN.
 * **Mithörmodus:** Auf der Statusseite einschaltbar. Der Hub bleibt stumm und [protokolliert den Austausch der Klappe mit einem anderen Hub](#mithoeren).
-* **Klappen mit «Records»:** Mit einem [im Mithörmodus gelernten Schlüssel](#command-key) lassen sich Verriegelungsmodus, ein vom Hub angewendeter Curfew und die Rechte jedes Tiers in Home Assistant oder auf der Weboberfläche setzen, Durchgänge verfolgen und die Batterie der Klappe ablesen. Beim Verbinden [liest der Hub die Chips der Klappe](#chips-der-klappe).
+* **Klappen mit «Records»:** Mit einem Schlüssel, den der Hub [selbst ermittelt oder im Mithörmodus lernt](#command-key), lassen sich Verriegelungsmodus, ein vom Hub angewendeter Curfew und die Rechte jedes Tiers in Home Assistant oder auf der Weboberfläche setzen, Durchgänge verfolgen und die Batterie der Klappe ablesen. Beim Verbinden [liest der Hub die Chips der Klappe](#chips-der-klappe).
 * **Weboberfläche und Updates über WLAN:** Statusseite mit Funkprotokoll, Konfigurationsseite und Updates nach dem ArduinoOTA-Protokoll.
 
 ---
@@ -130,7 +130,7 @@ Beobachtet an einer Klappe mit Records, die der Adresse eines offiziellen Hubs f
 * **Sitzung und früher gelernter Command Key blieben erhalten:** Der Hub sendet die Nachricht `0e` nicht, mit der der offizielle Hub eine Sitzung eröffnet. Der Speicher der Klappe liess sich mit diesem Schlüssel lesen (die vier Chips mit ihren Rechten). Zuvor hatte die Klappe eine Weile einen Record ihres Verriegelungsmodus wiederholt, statt zu antworten; das Log zeigt das als `answer not understood`. Das erste Auslesen endete nach 30 Minuten, ein zweites sofort.
 * Die Taste der Klappe startet auch das Hinzufügen eines Tiers. Der Hub liest das als `a pet was added at the flap`.
 
-Der Schlüssel hängt also an der Sitzung der Klappe und nach bisheriger Beobachtung nicht an der Funkadresse. Eine neue Sitzung (Batterien, ein anderer Hub, der eine eröffnet) verlangt aber, ihn im [Mithörmodus](#mithoeren) neu aufzuzeichnen. Kehrt man zur Adresse des anderen Hubs zurück, bevor sich die Klappe neu angemeldet hat, folgt sie wieder mit derselben Sitzung.
+Der Schlüssel hängt also an der Sitzung der Klappe und nach bisheriger Beobachtung nicht an der Funkadresse. Eine neue Sitzung (Batterien, ein anderer Hub, der eine eröffnet) verlangt aber einen neuen Schlüssel, den der Hub [selbst ermittelt](#command-key) oder im [Mithörmodus](#mithoeren) lernt. Kehrt man zur Adresse des anderen Hubs zurück, bevor sich die Klappe neu angemeldet hat, folgt sie wieder mit derselben Sitzung.
 
 <a id="mithoeren"></a>
 
@@ -155,7 +155,18 @@ Den ESP32 so aufstellen, dass er beide hört. Er teilt sein Funkteil mit dem WLA
 
 #### Befehle für eine Klappe mit Records
 
-Manche Klappen nehmen ihre Einstellungen als [Records](docs/PROTOCOL.md#records) entgegen, für die der aus ihren Meldungen gelernte Schlüsselstrom nicht reicht. Den Schlüssel (Command Key) lernt der Hub aus Änderungen, die über einen anderen Hub gemacht werden:
+Manche Klappen nehmen ihre Einstellungen als [Records](docs/PROTOCOL.md#records) entgegen, für die der aus ihren Meldungen gelernte Schlüsselstrom nicht reicht. Den Schlüssel dafür (Command Key) bekommt der Hub auf zwei Wegen.
+
+**Ohne anderen Hub.** Der Hub ermittelt den Schlüssel in jeder neuen Sitzung (z. B. nach einem Batteriewechsel) selbst aus den Meldungen der Klappe. Den Fortschritt zeigen die Zeilen `KEYSEARCH …` im Log und **Key search** auf der Statusseite:
+
+1. Er hört zu: Eine Statusmeldung und ein Durchgang (ein Tier, oder die Klappe öffnet sich ohne Chip) ergeben den grössten Teil des Schlüssels.
+2. Dann fragt er bei jeder zweiten Anmeldung der Klappe ihren Speicher ab und probiert dabei die 256 möglichen Prüfsummen durch (höchstens rund 45 Minuten; geht eine Anfrage verloren, beginnt eine neue Runde).
+3. Er liest den Speicher der Klappe, was die letzten Bytes ergibt. Im Log erscheint `Command key learnt for session …`.
+4. Er stellt die Uhr der Klappe und prüft sie. Die Uhrzeit stimmt danach, das Datum in der Klappe eventuell nicht.
+
+Die Abfragen ändern keine Einstellung der Klappe, nur ihre Uhr wird gestellt. Der Hub behält die Schlüssel der letzten acht Sitzungen und verwendet sie wieder, wenn die Klappe zu einer davon zurückkehrt. Im Mithörmodus sendet diese Suche nichts.
+
+**Von einem anderen Hub.** Der Hub lernt den Schlüssel auch aus Änderungen, die über einen anderen Hub gemacht werden:
 
 1. **Start listening** drücken, dann den anderen Hub einstecken und warten, bis die Klappe mit ihm verbunden ist.
 2. In dessen App den Verriegelungsmodus ein- oder zweimal ändern, zuletzt auf den gewünschten. Im Log erscheint `Command key learnt for session …`. Nach der **letzten** Änderung darauf warten, denn jederzeit kann eine neue Sitzung beginnen.
@@ -167,7 +178,7 @@ Auf der Statusseite steht bei **Command key** nun `ready`. Statusseite und Home 
 * den **Curfew des Hubs** einschalten, mit dem Modus `Curfew` in Home Assistant: Der Hub sendet zu den Zeiten seiner [Curfew-Fenster](#curfew) **Keep In** und **Unlocked**. Umgeschaltet wird darum nur, solange der Hub Strom hat und die Klappe hört. Eine misslungene Änderung wird jede Minute erneut gesendet. Ein anderer Verriegelungsmodus beendet den Curfew. Einen Curfew in die Klappe selbst zu schreiben, ist [experimentell](#curfew);
 * die Rechte jedes Tiers setzen: **Unlocked**, **Indoor only**, **Keep Out** oder **Locked**, in der Liste neben dem aktuellen Recht auf der Statusseite oder in Home Assistant. Die Listen sind ausgegraut, bis die Klappe gemeldet hat, wo sie den Chip speichert. **Keep Out** lässt das Tier hinaus, aber nicht wieder herein; **Locked** sperrt beide Richtungen. Achte darauf, wo das Tier gerade ist, sonst wird es womöglich ausgesperrt.
 
-Mit demselben Schlüssel liest der Hub aus den Meldungen die Richtung der [Durchgänge](#durchgaenge) und die Batteriespannung. Letztere sendet die Klappe selten (beobachtet: einmal in einer Nacht), das Feld kann also einen Tag lang leer bleiben.
+Mit demselben Schlüssel liest der Hub aus den Meldungen die Richtung der [Durchgänge](#durchgaenge) und die Batteriespannung. Letztere sendet die Klappe selten (beobachtet: einmal in einer Nacht). Bis dahin, und auch ohne Schlüssel, stammt der Wert aus den regelmässigen Anmeldungen der Klappe, die ihn unverschlüsselt enthalten.
 
 <a id="chips-der-klappe"></a>
 
@@ -184,7 +195,7 @@ Mit demselben Schlüssel liest der Hub aus den Meldungen die Richtung der [Durch
 
 Zu beachten:
 
-* Der Schlüssel gilt so lange wie die Sitzung der Klappe. Nach dem Entfernen der Batterien, einer neuen Kopplung oder einem anderen Hub muss er neu aufgezeichnet werden.
+* Der Schlüssel gilt so lange wie die Sitzung der Klappe. Nach dem Entfernen der Batterien, einer neuen Kopplung oder einem anderen Hub ermittelt der Hub ihn neu oder nimmt den behaltenen, falls die Klappe zu einer früheren Sitzung zurückkehrt.
 * Das alles wurde an einer einzigen Klappe an einem Nachmittag erarbeitet: Prüfe an der Klappe, ob ein Befehl das Erwartete bewirkt.
 
 <a id="befehl-aufzeichnen"></a>
@@ -204,8 +215,8 @@ Das Ergebnis wird nicht gespeichert: Es geht wie jeder Sitzungsschlüssel mit de
 
 Manche Klappen melden Durchgänge in [langen Meldungen](docs/PROTOCOL.md#long-reports). Der Abschnitt **Passages** der Statusseite listet sie, neueste zuerst. Die Aktionen dort sind mit demselben Passwort geschützt wie die Konfiguration.
 
-1. Die Tiere durch die Klappe gehen lassen. Der Hub findet heraus, wie ihre Chipnummern zu lesen sind, und bietet unter **Pets** jeden unbekannten Chip mit seiner Nummer an: Namen eintippen und **Add this pet** drücken. Mit dem [Command Key](#command-key) genügt dafür ein Record ohne Chip, wie er auf die meisten Durchgänge folgt. Ohne ihn wartet der Hub, um den richtigen Schlüssel zu erkennen, auf Durchgänge zweier Tiere, deren Chips mit dem Code des eigenen Landes (Ländercode des WLANs) oder eines Herstellers beginnen, oder auf mehrere Durchgänge eines Tiers. Records ohne Chip verschwinden aus der Liste, sobald sie erkannt sind.
-2. Mit dem [Command Key](#command-key) der Sitzung liest der Hub die Richtung selbst. Ein Tier, das nicht hindurchging, etwa weil es nur schaute, bleibt, wo es war. Als letztes Ereignis steht dann **did not go out**, wenn die Klappe es innen gelesen hat, und **did not come in**, wenn aussen. Ohne den Schlüssel in einer Zeile, die zu einem beobachteten Durchgang gehört, wählen, was das Tier getan hat, und **Set** drücken: **It went out**, **It came in** oder, wenn es nicht hindurchging, **It did not go out** (innen gelesen) bzw. **It did not come in** (aussen gelesen). Die übrigen Werte werden abgeleitet, und die Liste erscheint nicht mehr.
+1. Die Tiere durch die Klappe gehen lassen. Der Hub findet heraus, wie ihre Chipnummern zu lesen sind, und bietet unter **Pets** jeden unbekannten Chip mit seiner Nummer an: Namen eintippen und **Add this pet** drücken. Mit dem [Command Key](#command-key) genügt dafür ein Record ohne Chip, wie er auf die meisten Durchgänge folgt. Ohne ihn wartet der Hub, um den richtigen Schlüssel zu erkennen, auf Durchgänge zweier Tiere, deren Chips mit dem Code des eigenen Landes (Ländercode des WLANs) oder eines Herstellers beginnen, oder auf mehrere Durchgänge eines Tiers. Bei einem einzigen Tier genügt je ein Durchgang in jede Richtung: Den Record ohne Chip verraten dann seine Richtungsbytes, die immer gleich bleiben. Sie ergeben zugleich die Richtung aller Durchgänge. Records ohne Chip verschwinden aus der Liste, sobald sie erkannt sind.
+2. Mit dem [Command Key](#command-key) der Sitzung, oder sobald der Record ohne Chip an seinen Richtungsbytes erkannt ist (Schritt 1), liest der Hub die Richtung selbst. Ein Tier, das nicht hindurchging, etwa weil es nur schaute, bleibt, wo es war. Als letztes Ereignis steht dann **did not go out**, wenn die Klappe es innen gelesen hat, und **did not come in**, wenn aussen. Ohne den Schlüssel in einer Zeile, die zu einem beobachteten Durchgang gehört, wählen, was das Tier getan hat, und **Set** drücken: **It went out**, **It came in** oder, wenn es nicht hindurchging, **It did not go out** (innen gelesen) bzw. **It did not come in** (aussen gelesen). Die übrigen Werte werden abgeleitet, und die Liste erscheint nicht mehr.
 3. Die folgenden Durchgänge aktualisieren Aufenthaltsort und letztes Ereignis auf der Weboberfläche und in Home Assistant.
 
 Eine Zeile mit **record 2** (zweites Ereignis einer Meldung) war bisher immer ein Record ohne Chip. Mit dem Command Key blendet der Hub sie aus, sobald derselbe auf Durchgänge zweier verschiedener Tiere gefolgt ist; bis dahin steht dort **Unknown chip**. Sollte einer doch ein Tier nennen, hat er eigene Richtungswerte, an die der Command Key nicht heranreicht: Auch dafür die Richtung einmal angeben. Nach einer neuen Kopplung werden die Tiere von selbst wiedererkannt; nur die Richtungen müssen erneut angegeben oder der Command Key neu aufgezeichnet werden.
@@ -239,6 +250,7 @@ pio run -e esp32c5_ota -t uploadfs                            # Webseiten, wenn 
 
 * Firmware und Webseiten sind zwei getrennte Updates: Haben sich beide geändert, beide übertragen, damit sie zueinander passen.
 * Solange kein OTA-Passwort gesetzt ist, werden Updates abgelehnt.
+* Die Firmware (nicht die Webseiten) lässt sich auch im Browser einspielen: **Firmware update** auf der Konfigurationsseite, mit dem Image der Anwendung (`firmware.bin`, wie an `0x20000` geflasht), nicht mit dem zusammengefügten Image.
 * Der Hub baut eine TCP-Verbindung zurück zum Computer auf: Python in der Firewall zulassen.
 * `espota` kann Erfolg melden, obwohl der Hub das Image abgelehnt hat. Eine Zeile `Unexpected response from device: 'ERROR: ...'` bedeutet, dass das Update misslungen ist und die bisherige Firmware weiterläuft.
 * Eine neue Firmware wird automatisch zurückgenommen, wenn sie neu startet, bevor sie 20 Sekunden mit WLAN-Verbindung gelaufen ist.
@@ -297,12 +309,12 @@ Der Hub veröffentlicht die Meldungen seiner Protokollauswertung im MQTT-Topic `
   * nur `beaconreq` oder wiederholtes `start`, während die misslungenen Sendungen zunehmen: Die Klappe hört die Antworten vermutlich nicht; den ESP32 näher heranbringen.
 * **OTA-Passwort vergessen:** den Flash über USB löschen (`pio run -t erase`, danach `pio run -t upload` und `pio run -t uploadfs`) und den Hub neu konfigurieren. Alle Einstellungen und der Zustand der Klappe gehen verloren.
 * **Auf Werkseinstellungen zurücksetzen über WLAN:** `factory reset` in eine Textdatei schreiben und sie als Dateisystem-Image mit dem OTA-Passwort senden: `python espota.py -i <Adresse des Hubs> -a <OTA-Passwort> -s -f reset.txt` (`espota.py` liegt in `.pio/packages/framework-arduinoespressif32/tools`). Der Hub löscht alle Einstellungen und den Zustand der Klappe samt Command Key und startet wie beim ersten Mal mit dem Zugangspunkt `SureFlap-hub`.
-* **Befehle scheitern mit der Aufforderung, den Schlüssel im Mithörmodus aufzuzeichnen:** Eine Klappe mit Records hat noch keinen Command Key oder eine neue Sitzung begonnen (Batterien, Kopplung, anderer Hub): [Schlüssel aufzeichnen](#command-key).
+* **Befehle scheitern mit der Aufforderung, den Schlüssel im Mithörmodus aufzuzeichnen:** Eine Klappe mit Records hat noch keinen Command Key oder eine neue Sitzung begonnen (Batterien, Kopplung, anderer Hub). **Key search** auf der Statusseite zeigt, wie weit der Hub mit dem [Ermitteln](#command-key) ist; im Mithörmodus lässt er sich auch aufzeichnen.
 * **Verriegelungsbefehle scheitern mit `waiting for key verification`, oder im Log steht `Holding key`:** Das ist Absicht. Der Hub bestätigt erst die Uhr der Klappe über eine gerade und eine ungerade Stunde, bevor er schreibt, damit eine falsche Zeitzone oder abweichende Uhr nie die Verriegelung umstellt. Zeitzone und Uhrzeit des Hubs prüfen und ob die Uhr der Klappe beim Koppeln damit übereinstimmte.
 * **HA bestätigt die Verriegelung, aber die Stifte bewegen sich nicht:** Das Drehrad der Klappe muss auf **Position 1 (Unlocked)** stehen; andere Stellungen haben Vorrang vor Funkbefehlen. Auch die Batteriespannung prüfen (unter `4.9 V` kann der Motor stehen bleiben).
 * **Eintritte werden erkannt, Austritte nie:** Manche Connect-Geräte senden `0x61` für Eintritte und für Austritte in normalem Tempo (`0x40` für Hineinschauen, `reg 621` nur für schnelle Austritte ohne Chip). Auf der Konfigurationsseite **Toggle inside / outside** ankreuzen: `0x61` wechselt dann im entriegelten Zustand zwischen drinnen und draussen und gilt bei Curfew / Keep In / Locked immer als drinnen. Von Hand korrigieren mit `select.catflap_pet_<slot>_location`.
 * **Doppelte Sensoren mit `_2` in Home Assistant:** prüfen, dass keine andere Bridge auf demselben Broker veröffentlicht, die veralteten Entitäten entfernen (**Einstellungen → Geräte & Dienste → Entitäten**) und den Hub neu starten.
-* **Curfew oder Uhr funktionieren nach einem Batteriewechsel nicht mehr:** Das Entfernen der 4 C-Batterien setzt Uhr und Curfew der Klappe zurück. [Die Curfew-Zeiten neu schreiben](#curfew); zur Uhr siehe den Hinweis unter [Uhr der Klappe](#uhr-der-klappe). Eine Klappe mit Records braucht ihren [Command Key](#command-key) neu.
+* **Curfew oder Uhr funktionieren nach einem Batteriewechsel nicht mehr:** Das Entfernen der 4 C-Batterien setzt Uhr und Curfew der Klappe zurück. [Die Curfew-Zeiten neu schreiben](#curfew); zur Uhr siehe den Hinweis unter [Uhr der Klappe](#uhr-der-klappe). Bei einer Klappe mit Records ermittelt der Hub den [Command Key](#command-key) neu und stellt danach ihre Uhr.
 
 ---
 

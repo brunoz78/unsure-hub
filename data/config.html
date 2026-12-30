@@ -27,6 +27,11 @@
 
             <div class="section-title"><h3>Cat flap</h3></div>
             <div class="field"><label class="check"><input type="checkbox" name="toggle" value="1" {{TOGGLE_CHECKED}}>Toggle inside / outside on every entry frame (units that report exits as entries)</label></div>
+            <div class="field"><label>Batteries (for the battery percentage)</label><select name="batt">
+                <option value="0" {{BATT0}}>Alkaline, 4 cells (4.4 V empty, 6.0 V full)</option>
+                <option value="1" {{BATT1}}>NiMH rechargeable, 4 cells</option>
+                <option value="2" {{BATT2}}>NiMH rechargeable, 5 cells</option>
+            </select></div>
 
             <div class="section-title"><h3>Clock</h3></div>
             <div class="field"><label>Time zone (POSIX TZ string, must match the flap clock)</label><input name="tz" maxlength="47" value="{{TZ}}"></div>
@@ -37,6 +42,25 @@
 
             <button class="btn btn-blue" type="submit">Save configuration</button>
         </form>
+        <div {{BACK_HIDDEN}}>
+            <div class="section-title"><h3>Firmware update</h3></div>
+            <div class="field"><label>Application image (.bin, as flashed at 0x20000). Settings and pets are kept.</label>
+                <input type="file" id="fw" accept=".bin"></div>
+            <button class="btn btn-blue" type="button" id="fw-send">Upload and restart</button>
+            <p id="fw-msg"></p>
+        </div>
+        <script>
+        document.getElementById('fw-send').onclick = async () => {
+            const file = document.getElementById('fw').files[0], msg = document.getElementById('fw-msg');
+            if (!file) { msg.textContent = 'Choose the .bin file first.'; return; }
+            msg.textContent = 'Uploading ' + Math.round(file.size / 1024) + ' kB, do not close this page…';
+            try {
+                const r = await fetch('/update', { method: 'POST', body: file });
+                msg.textContent = await r.text();
+                if (r.ok) setTimeout(() => { location.href = '/'; }, 8000);
+            } catch (e) { msg.textContent = 'Upload failed: ' + e; }
+        };
+        </script>
         <div class="links" {{BACK_HIDDEN}}><a href="/">Back to the status page</a></div>
     </section>
 </main>
