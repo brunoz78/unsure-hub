@@ -278,6 +278,14 @@ pio run -e esp32c5_ota -t upload --upload-port 192.168.1.42   # or by IP address
 pio run -e esp32c5_ota -t uploadfs                            # web pages, when data/ changed
 ```
 
+With the built files (`sureflap_hub.bin` and `sureflap_hub_web.bin` in one folder), Python alone will do, without PlatformIO:
+
+```powershell
+python tools/wlan_update.py C:\path\to\folder --hub 192.168.1.42
+```
+
+The script (its messages are in German) asks for the OTA password, sends the firmware and the web pages, and then checks that the hub runs the new version. So far it is tested against a simulated hub only.
+
 * The firmware and the web pages are two separate updates: after a change of both, send both, so that they match.
 * Uploads are refused until an OTA password is configured.
 * The firmware (not the web pages) can also be sent from the browser: **Firmware update** on the configuration page, with the application image (`firmware.bin`, as flashed at `0x20000`), not the merged image.
@@ -387,6 +395,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I src src/rssi.c test/test_rssi.c -o test_
 | `homeassistant/` | dashboard section and automations, with their installation notes |
 | `MQTT_HOME_ASSISTANT.md` | MQTT topics, Home Assistant entities and commands |
 | `docs/PROTOCOL.md` | protocol reference |
+| `tools/wlan_update.py` | sends the firmware and the web pages over Wi-Fi, without PlatformIO |
 | `docs/images/` | pictures of the web interface, with made-up data |
 | `platformio.ini`, `CMakeLists.txt`, `sdkconfig.defaults`, `partitions.csv` | build and flash layout, for PlatformIO and ESP-IDF |
 

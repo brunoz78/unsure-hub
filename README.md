@@ -290,6 +290,14 @@ pio run -e esp32c5_ota -t upload --upload-port 192.168.1.42   # oder per IP-Adre
 pio run -e esp32c5_ota -t uploadfs                            # Webseiten, wenn sich data/ geändert hat
 ```
 
+Ohne PlatformIO geht es mit fertig gebauten Dateien (`sureflap_hub.bin` und `sureflap_hub_web.bin` in einem Ordner) und Python allein:
+
+```powershell
+python tools/wlan_update.py C:\Pfad\zum\Ordner --hub 192.168.1.42
+```
+
+Das Skript fragt das OTA-Passwort ab, überträgt Firmware und Webseiten und prüft danach, ob der Hub mit der neuen Version läuft. Bisher ist es nur gegen einen nachgebauten Hub getestet.
+
 * Firmware und Webseiten sind zwei getrennte Updates: Haben sich beide geändert, beide übertragen, damit sie zueinander passen.
 * Solange kein OTA-Passwort gesetzt ist, werden Updates abgelehnt.
 * Die Firmware (nicht die Webseiten) lässt sich auch im Browser einspielen: **Firmware aktualisieren** auf der Konfigurationsseite, mit dem Image der Anwendung (`firmware.bin`, wie an `0x20000` geflasht), nicht mit dem zusammengefügten Image.
@@ -404,6 +412,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I src src/ha_text.c src/flap.c src/record.
 | `homeassistant/` | Dashboard-Abschnitt und Automationen mit Installationshinweisen |
 | `MQTT_HOME_ASSISTANT.md` | MQTT-Topics, Entitäten und Befehle für Home Assistant |
 | `docs/PROTOCOL.md` | Protokollreferenz |
+| `tools/wlan_update.py` | Firmware und Webseiten über WLAN übertragen, ohne PlatformIO |
 | `docs/images/` | Bilder der Weboberfläche, mit erfundenen Angaben |
 | `platformio.ini`, `CMakeLists.txt`, `sdkconfig.defaults`, `partitions.csv` | Build und Flash-Aufteilung, für PlatformIO und ESP-IDF |
 
