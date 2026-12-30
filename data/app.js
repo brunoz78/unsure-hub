@@ -1,11 +1,20 @@
-// ---- German ----
+// ---- languages ----
+// L(german, english) and LANG come from lang.js. A firmware older than these pages does not serve
+// it: they are then in German.
+if (!window.L) {
+    window.LANG = 'de';
+    window.L = german => german;
+}
+
 // The hub sends its states in English, as in the API and over MQTT, where Home Assistant relies on
-// them: they are only translated here, for display. A text without a translation is shown as it is.
+// them: they are translated here, for display in German only. A text without a translation is shown
+// as it is.
 
 const LOCK_DE = {Unlocked: 'Entriegelt', 'Keep In': 'Nur hinein', 'Keep Out': 'Nur hinaus', Locked: 'Verriegelt',
     Curfew: 'Ausgangssperre', Unknown: 'unbekannt'};
 const ACCESS_DE = {Unlocked: 'Frei', 'Indoor only': 'Nur drinnen', 'Keep Out': 'Nur hinaus', Locked: 'Gesperrt'};
 const LOCATION_DE = {inside: 'drinnen', outside: 'draussen', unknown: 'unbekannt'};
+const DIRECTION_EN = {in: 'came in', out: 'went out'};
 const ROLE_DE = {flap: 'Klappe', hub: 'Hub', unknown: 'unbekannt'};
 const DIRECTION_DE = {in: 'kam herein', out: 'ging hinaus', 'came in': 'kam herein', 'went out': 'ging hinaus',
     'tried to go out': 'wollte hinaus', 'looked in': 'schaute herein', 'did not go out': 'ging nicht hinaus',
@@ -74,8 +83,9 @@ const TEXTS_DE = {
     'could not solve: the capture does not fit a command': 'nicht lösbar: Die Aufzeichnung passt zu keinem Befehl'
 };
 
-const lockDe = name => LOCK_DE[name] ?? name;
-const accessDe = name => ACCESS_DE[name] ?? name;
+const named = names => name => LANG === 'de' ? names[name] ?? name : name;
+const lockDe = named(LOCK_DE), accessDe = named(ACCESS_DE), locationDe = named(LOCATION_DE), roleDe = named(ROLE_DE);
+const directionDe = name => (LANG === 'de' ? DIRECTION_DE : DIRECTION_EN)[name] ?? name;
 
 // Texts with a part of their own, the most particular first.
 const PATTERNS_DE = [
@@ -95,7 +105,7 @@ const PATTERNS_DE = [
 ];
 
 function de(text) {
-    if (!text) return text;
+    if (!text || LANG !== 'de') return text;
     if (Object.hasOwn(TEXTS_DE, text)) return TEXTS_DE[text];
     for (const [pattern, translate] of PATTERNS_DE) {
         const match = pattern.exec(text);
@@ -106,6 +116,7 @@ function de(text) {
 
 // "Milo did not go out · 12:34": the name of the pet is kept as it is.
 function eventDe(text) {
+    if (LANG !== 'de') return text;
     const match = /^(.+?) (came in|went out|in|out|tried to go out|looked in|did not go out|did not come in|did not go through)( · .+)?$/
         .exec(text ?? '');
     if (!match) return text;
@@ -131,32 +142,32 @@ function setConnection(ok, text) {
 }
 
 const MQTT_TEXT = {
-    connected: 'MQTT verbunden',
-    disconnected: 'MQTT getrennt',
-    not_configured: 'MQTT nicht eingerichtet'
+    connected: L('MQTT verbunden', 'MQTT connected'),
+    disconnected: L('MQTT getrennt', 'MQTT disconnected'),
+    not_configured: L('MQTT nicht eingerichtet', 'MQTT not configured')
 };
 
 function flapClockText(clock, records) {
-    if (clock.synced_at) return `gestellt um ${clock.synced_at}`;
-    if (clock.key_proven) return 'wird demnächst gestellt';
+    if (clock.synced_at) return L(`gestellt um ${clock.synced_at}`, `set at ${clock.synced_at}`);
+    if (clock.key_proven) return L('wird demnächst gestellt', 'to be set soon');
     // such a flap does not send the reports the key of its clock is learnt from
-    if (records) return 'wird gestellt, wenn die Klappe neu startet';
-    return 'wartet auf genügend stündliche Meldungen der Uhr (bis zu 9 Stunden)';
+    if (records) return L('wird gestellt, wenn die Klappe neu startet', 'set when the flap restarts');
+    return L('wartet auf genügend stündliche Meldungen der Uhr (bis zu 9 Stunden)', 'waiting for enough hourly clock reports (up to 9 hours)');
 }
 
 // key.ready already means key.session matches the flap's current one (flap_command_key_ready).
 // capture (capture.h) is the *deeper* key, reaching past this one (needed for the curfew): it
 // only ever arms once this key is ready (bridge_tick), so its progress belongs on this same line.
 function commandKeyText(key, session, capture, listening) {
-    if (!key) return 'keiner: Manche Klappen brauchen ihn, siehe Schlüsselsuche';
+    if (!key) return L('keiner: Manche Klappen brauchen ihn, siehe Schlüsselsuche', 'none: some flaps need one, see Key search');
     if (!key.ready) {
-        const now = session ? session.id : 'unbekannt';
-        return `passt nicht: gehört zu Sitzung ${key.session}, die Klappe hat jetzt ${now} (siehe Schlüsselsuche)`;
+        const now = session ? session.id : L('unbekannt', 'unknown');
+        return L(`passt nicht: gehört zu Sitzung ${key.session}, die Klappe hat jetzt ${now} (siehe Schlüsselsuche)`, `does not fit: for session ${key.session}, the flap now has ${now} (see Key search)`);
     }
-    if (!listening) return 'bereit';
-    if (capture.armed) return `bereit, zeichnet den Schlüssel der Ausgangssperre auf: ${capture.frames.length} behalten (3 nötig)`;
-    if (capture.frames.length) return 'bereit, Schlüssel der Ausgangssperre aufgezeichnet';
-    return 'bereit';
+    if (!listening) return L('bereit', 'ready');
+    if (capture.armed) return L(`bereit, zeichnet den Schlüssel der Ausgangssperre auf: ${capture.frames.length} behalten (3 nötig)`, `ready, capturing the curfew key: ${capture.frames.length} kept (3 needed)`);
+    if (capture.frames.length) return L('bereit, Schlüssel der Ausgangssperre aufgezeichnet', 'ready, curfew key captured');
+    return L('bereit', 'ready');
 }
 
 // Buttons telling where a pet is, when it did not use the flap.
@@ -164,7 +175,7 @@ function positionForm(pet) {
     const button = (name, label) => element('button', {type: 'submit', name, value: pet.slot,
         className: 'btn btn-light btn-small' + (pet.location === name ? ' active' : '')}, label);
     return element('form', {method: 'POST', action: '/location'},
-        button('inside', 'Drinnen'), button('outside', 'Draussen'));
+        button('inside', L('Drinnen', 'Inside')), button('outside', L('Draussen', 'Outside')));
 }
 
 const ACCESS_NAMES = ['Unlocked', 'Indoor only', 'Keep Out', 'Locked'];
@@ -172,32 +183,32 @@ const ACCESS_NAMES = ['Unlocked', 'Indoor only', 'Keep Out', 'Locked'];
 // The list changing what a flap using records lets a pet do, showing its current access.
 function accessForm(pet, ready) {
     const known = pet.access !== null;
-    const select = element('select', {name: 'access', required: true, disabled: !known || !ready, ariaLabel: `Recht von ${pet.name}`},
+    const select = element('select', {name: 'access', required: true, disabled: !known || !ready, ariaLabel: L(`Recht von ${pet.name}`, `Access of ${pet.name}`)},
         ...ACCESS_NAMES.map(name => element('option', {value: name, selected: pet.access === name}, accessDe(name))));
     const button = element('button', {type: 'submit', name: 'pet', value: pet.slot, disabled: !known || !ready,
-        className: 'btn btn-light btn-small'}, 'Setzen');
+        className: 'btn btn-light btn-small'}, L('Setzen', 'Set'));
     button.dataset.pet = pet.name;
     return element('form', {method: 'POST', action: '/command',
-        title: known ? '' : 'Die Klappe hat nicht gemeldet, wo sie diesen Chip speichert'}, select, button);
+        title: known ? '' : L('Die Klappe hat nicht gemeldet, wo sie diesen Chip speichert', 'The flap has not told where it keeps this chip')}, select, button);
 }
 
 // Takes the chip of a pet out of the memory of the flap.
 function removeForm(pet, ready) {
     const button = element('button', {type: 'submit', name: 'remove', value: pet.slot, disabled: pet.access === null || !ready,
-        className: 'btn btn-light btn-small btn-danger', title: 'Den Chip aus dem Speicher der Klappe löschen'},
-        'Aus der Klappe entfernen');
+        className: 'btn btn-light btn-small btn-danger', title: L('Den Chip aus dem Speicher der Klappe löschen', 'Remove the chip from the memory of the flap')},
+        L('Aus der Klappe entfernen', 'Remove from the flap'));
     button.dataset.pet = pet.name;
     return element('form', {method: 'POST', action: '/command'}, button);
 }
 
 // The name of a pet, in a field changing it.
 function nameForm(pet) {
-    const button = element('button', {type: 'submit', className: 'btn btn-light btn-small'}, 'Speichern');
+    const button = element('button', {type: 'submit', className: 'btn btn-light btn-small'}, L('Speichern', 'Save'));
     button.dataset.pet = pet.name;
     return element('form', {method: 'POST', action: '/pets'},
         element('input', {type: 'hidden', name: 'slot', value: pet.slot}),
-        element('input', {name: 'name', defaultValue: pet.name, maxLength: 31, ariaLabel: 'Name des Tiers',
-            title: 'Name des Tiers; leer speichern, um das Tier zu vergessen'}),
+        element('input', {name: 'name', defaultValue: pet.name, maxLength: 31, ariaLabel: L('Name des Tiers', 'Name of the pet'),
+            title: L('Name des Tiers; leer speichern, um das Tier zu vergessen', 'Name of the pet; save it empty to forget the pet')}),
         button);
 }
 
@@ -207,10 +218,10 @@ function petCard(pet, key) {
     const label = text => element('div', {className: 'label'}, text);
     const card = element('div', {className: 'pet'},
         element('div', {className: 'pet-head'}, element('span', {}, pet.name),
-            element('span', {className: `place ${pet.location}`}, LOCATION_DE[pet.location] ?? pet.location)),
-        label('Aufenthaltsort'), positionForm(pet));
-    if (key) card.append(label(`Recht${pet.access === null ? ': unbekannt' : ''}`), accessForm(pet, key.ready));
-    const more = element('details', {}, element('summary', {}, 'Name und Chip'), nameForm(pet));
+            element('span', {className: `place ${pet.location}`}, locationDe(pet.location))),
+        label(L('Aufenthaltsort', 'Position')), positionForm(pet));
+    if (key) card.append(label(L(`Recht${pet.access === null ? ': unbekannt' : ''}`, `Access${pet.access === null ? ': unknown' : ''}`)), accessForm(pet, key.ready));
+    const more = element('details', {}, element('summary', {}, L('Name und Chip', 'Name and chip')), nameForm(pet));
     if (pet.chip) more.append(element('div', {className: 'muted'}, `Chip ${pet.chip}`));
     if (key) more.append(removeForm(pet, key.ready));
     card.append(more);
@@ -222,12 +233,12 @@ let shownPets = '';
 // Rebuilt only on a change, so that a button is not replaced while being pressed.
 function showPets(s) {
     const list = document.getElementById('pets');
-    setText('pets-summary', s.pets.length ? `· ${s.pets.length} Tier${s.pets.length === 1 ? '' : 'e'}` : '');
+    setText('pets-summary', s.pets.length ? L(`· ${s.pets.length} Tier${s.pets.length === 1 ? '' : 'e'}`, `· ${s.pets.length} pet${s.pets.length === 1 ? '' : 's'}`) : '');
     const content = JSON.stringify([s.pets, s.command_key]);
     if (content === shownPets || list.contains(document.activeElement)) return;
     shownPets = content;
     if (s.pets.length) list.replaceChildren(...s.pets.map(pet => petCard(pet, s.command_key)));
-    else list.replaceChildren(element('div', {className: 'empty'}, 'Noch kein Tier: Sie erscheinen, sobald die Klappe sie meldet'));
+    else list.replaceChildren(element('div', {className: 'empty'}, L('Noch kein Tier: Sie erscheinen, sobald die Klappe sie meldet', 'No pet yet: they show up once the flap tells about them')));
 }
 
 let shownTimes;     // the curfew times (register flap) last put in their fields
@@ -253,12 +264,14 @@ function showCurfew(s, ready) {
     const button = document.getElementById('curfew-button');
     button.disabled = !ready && !enabled;
     button.value = enabled ? 'off' : 'on';
-    button.textContent = enabled ? 'Ausgangssperre ausschalten und entriegeln' : 'Ausgangssperre einschalten';
+    button.textContent = enabled ? L('Ausgangssperre ausschalten und entriegeln', 'Disable curfew and unlock') : L('Ausgangssperre einschalten', 'Enable curfew');
     button.classList.toggle('active', enabled);
-    setText('curfew-state', enabled ? 'ein' : 'aus');
-    setText('curfew-summary', `· ${enabled ? 'ein' : 'aus'}`);
-    setText('curfew-note', `Die Klappe führt ihre eigene Ausgangssperre: Speichern schreibt diese Zeiten hinein${
-        flap ? ` (dort steht ${flap.lock_at} bis ${flap.unlock_at})` : ''}.`);
+    setText('curfew-state', enabled ? L('ein', 'on') : L('aus', 'off'));
+    setText('curfew-summary', L(`· ${enabled ? 'ein' : 'aus'}`, `· ${enabled ? 'on' : 'off'}`));
+    setText('curfew-note', L(`Die Klappe führt ihre eigene Ausgangssperre: Speichern schreibt diese Zeiten hinein${
+        flap ? ` (dort steht ${flap.lock_at} bis ${flap.unlock_at})` : ''}.`,
+        `The flap keeps its own curfew: saving writes these times to it${
+        flap ? ` (it has ${flap.lock_at} to ${flap.unlock_at})` : ''}.`));
     document.getElementById('curfew-note').hidden = false;
 }
 
@@ -291,7 +304,7 @@ function showCurfewMemory(s) {
     }
     const verified = s.curfew_write?.verified ?? [false, false, false, false];
     document.querySelectorAll('#curfew-memory-table tbody tr').forEach((row, i) => {
-        row.lastElementChild.textContent = verified[i] ? 'geprüft' : 'geraten';
+        row.lastElementChild.textContent = verified[i] ? L('geprüft', 'verified') : L('geraten', 'guessed');
         row.lastElementChild.classList.toggle('sure', verified[i]);
     });
     const ready = !!s.command_key.ready;
@@ -299,7 +312,7 @@ function showCurfewMemory(s) {
     document.getElementById('curfew-memory-write-button').disabled = !ready;
     setText('curfew-memory-status', de(s.curfew_write?.status ?? s.curfew_read_status) ?? '');
     const used = windows.filter(w => w?.on !== null && w?.on !== undefined).length;
-    setText('curfew-summary', `· ${used} Fenster gelesen`);
+    setText('curfew-summary', L(`· ${used} Fenster gelesen`, `· ${used} window${used === 1 ? '' : 's'} read`));
     // fetched once, not a form submission: the table then fills in on its own at the next
     // status refresh, instead of starting blank and risking a write before it is read
     if (ready && !s.curfew_memory && !curfewMemoryReadOnce) {
@@ -307,6 +320,15 @@ function showCurfewMemory(s) {
         fetch('/command', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
             body: 'curfew_memory=read'});
     }
+}
+
+// The first window of a table of curfew entries lacking a time, or null: to write, one left empty
+// and off is unused; to resolve the key (prefix r), the times of every window are needed.
+function curfewMissingTime(form, prefix) {
+    const value = (letter, i) => form.elements[`${prefix}${letter}${i}`].value;
+    const lacks = i => !value('s', i) || !value('e', i);
+    const unused = i => prefix === 'w' && !value('s', i) && !value('e', i) && !form.elements[`wo${i}`].checked;
+    return [0, 1, 2, 3].find(i => lacks(i) && !unused(i)) ?? null;
 }
 
 // Same rule the flap itself (and the official hub) enforces: no two "on" windows may overlap
@@ -321,10 +343,10 @@ function curfewOverlapError(form) {
     const ranges = i => end[i] > start[i] ? [[start[i], end[i]]] : [[start[i], 1440], [0, end[i]]];
     for (let i = 0; i < 4; i++) {
         if (!on[i]) continue;
-        if (start[i] === end[i]) return `Fenster ${i} darf nicht zur gleichen Zeit beginnen und enden`;
+        if (start[i] === end[i]) return L(`Fenster ${i} darf nicht zur gleichen Zeit beginnen und enden`, `window ${i} cannot start and end at the same time`);
         for (let j = i + 1; j < 4; j++) {
             if (on[j] && ranges(i).some(([as, ae]) => ranges(j).some(([bs, be]) => as < be && bs < ae))) {
-                return `die Fenster ${i} und ${j} überschneiden sich oder sind gleich`;
+                return L(`die Fenster ${i} und ${j} überschneiden sich oder sind gleich`, `windows ${i} and ${j} overlap or coincide`);
             }
         }
     }
@@ -333,20 +355,40 @@ function curfewOverlapError(form) {
 
 document.getElementById('curfew-memory-controls').addEventListener('submit', event => {
     if (event.submitter?.value !== 'write') return;
+    const missing = curfewMissingTime(event.target, 'w');
+    if (missing !== null) {
+        alert(L(`Bei Fenster ${missing} fehlt Beginn oder Ende. Ein unbenutztes Fenster ganz leer lassen, ohne «Aktiv».`,
+            `Window ${missing} has no start or no end. Leave an unused window entirely empty, without “On”.`));
+        event.preventDefault();
+        return;
+    }
     const overlap = curfewOverlapError(event.target);
     if (overlap) {
-        alert(`Schreiben nicht möglich: ${overlap}.`);
+        alert(L(`Schreiben nicht möglich: ${overlap}.`, `Cannot write: ${overlap}.`));
         event.preventDefault();
         return;
     }
     if (!curfewMemoryUnknown.length) return;
     const list = curfewMemoryUnknown.join(', ');
-    if (!confirm(`Fenster ${list} ${
-            curfewMemoryUnknown.length > 1 ? 'wurden' : 'wurde'} nie vollständig gelesen: Schreiben sendet ${
-            curfewMemoryUnknown.length > 1 ? 'sie' : 'es'} so, wie es das Formular jetzt zeigt (leer = aus). ` +
-            'Das entspricht vielleicht nicht der echten Ausgangssperre der Klappe. Trotzdem fortfahren?')) {
+    const many = curfewMemoryUnknown.length > 1;
+    if (!confirm(L(`Fenster ${list} ${many ? 'wurden' : 'wurde'} nie vollständig gelesen: Schreiben sendet ${
+            many ? 'sie' : 'es'} so, wie es das Formular jetzt zeigt (leer = aus). `
+            + 'Das entspricht vielleicht nicht der echten Ausgangssperre der Klappe. Trotzdem fortfahren?',
+            `Window${many ? 's' : ''} ${list} ${many ? 'were' : 'was'} never fully read: writing sends ${
+            many ? 'them' : 'it'} as the form shows now (blank = off). `
+            + 'That may not be the real curfew of the flap. Continue anyway?'))) {
         event.preventDefault();
     }
+});
+
+document.getElementById('curfew-resolve-controls').addEventListener('submit', event => {
+    const missing = curfewMissingTime(event.target, 'r');
+    if (missing === null) return;
+    alert(L(`Bei Fenster ${missing} fehlt Beginn oder Ende. Um den Schlüssel zu ermitteln, braucht es die echten Zeiten aller `
+        + 'vier Fenster, auch der ausgeschalteten.',
+        `Window ${missing} has no start or no end. Resolving the key takes the real times of all four windows, those `
+        + 'switched off included.'));
+    event.preventDefault();
 });
 
 document.getElementById('curfew-table').addEventListener('click', event => {
@@ -356,10 +398,10 @@ document.getElementById('curfew-table').addEventListener('click', event => {
 
 // What each mode does, and the look of its icon.
 const LOCK_LOOK = {
-    Unlocked: ['open', 'Angelernte Tiere kommen hinein und hinaus'],
-    'Keep In': ['part', 'Tiere kommen herein, aber nicht hinaus'],
-    'Keep Out': ['part', 'Tiere kommen hinaus, aber nicht herein'],
-    Locked: ['shut', 'Kein Tier kommt hindurch']
+    Unlocked: ['open', L('Angelernte Tiere kommen hinein und hinaus', 'Known pets come in and go out')],
+    'Keep In': ['part', L('Tiere kommen herein, aber nicht hinaus', 'Pets come in but cannot go out')],
+    'Keep Out': ['part', L('Tiere kommen hinaus, aber nicht herein', 'Pets go out but cannot come in')],
+    Locked: ['shut', L('Kein Tier kommt hindurch', 'No pet can pass')]
 };
 
 // The lock mode, and the buttons changing it.
@@ -381,7 +423,7 @@ function showLock(s, ready) {
 }
 
 function showBattery(battery) {
-    setText('battery', battery ? `${battery.pct} % · ${battery.volts.toFixed(2)} V` : 'wartet');
+    setText('battery', battery ? `${battery.pct} % · ${battery.volts.toFixed(2)} V` : L('wartet', 'waiting'));
     const meter = document.getElementById('battery-meter');
     meter.hidden = !battery;
     meter.classList.toggle('low', !!battery && battery.pct <= 25);
@@ -390,9 +432,9 @@ function showBattery(battery) {
 
 // The session of the flap, and the state of its register key where one is expected.
 function sessionText(session, records) {
-    if (!session) return 'wartet auf die Klappe';
-    const state = session.verified ? 'Schlüssel geprüft' : records ? '' : 'Schlüssel noch nicht geprüft';
-    return [`${session.id}${state ? ' - ' + state : ''}`, `Schlüssel ${session.key}`].join(', ');
+    if (!session) return L('wartet auf die Klappe', 'waiting for the flap');
+    const state = session.verified ? L('Schlüssel geprüft', 'key verified') : records ? '' : L('Schlüssel noch nicht geprüft', 'key not verified yet');
+    return [`${session.id}${state ? ' - ' + state : ''}`, L(`Schlüssel ${session.key}`, `key ${session.key}`)].join(', ');
 }
 
 // A flap using records only takes commands while the key of its session is known.
@@ -404,27 +446,27 @@ function showControls(s) {
     document.getElementById('chip-controls').hidden = !s.command_key;
     const reading = s.chip_reading === 'reading';
     document.getElementById('chips-button').disabled = !s.command_key?.ready || reading;
-    setText('chips-state', reading ? 'liest, dauert einige Minuten'
-        : de(s.chip_reading) ?? 'werden gelesen, wenn sich die Klappe verbindet');
+    setText('chips-state', reading ? L('liest, dauert einige Minuten', 'reading, takes a few minutes')
+        : de(s.chip_reading) ?? L('werden gelesen, wenn sich die Klappe verbindet', 'read when the flap connects'));
     document.getElementById('time-controls').hidden = !s.command_key;
     document.getElementById('clock-title').hidden = !s.command_key;
     document.getElementById('time-button').disabled = !s.command_key?.ready;
     document.getElementById('time-offset').disabled = !s.command_key?.ready;
-    setText('time-state', de(s.time_set) ?? 'sendet, was auch der andere Hub sendet: UTC, ohne Zeitzone');
+    setText('time-state', de(s.time_set) ?? L('sendet, was auch der andere Hub sendet: UTC, ohne Zeitzone', 'sends what the other hub sends too: UTC, without a time zone'));
     showCurfewMemory(s);
     // collapsed by default (no "open" attribute, see restoreViewState), not hidden: whether
     // there is still something to solve is not a reason to take the option away
     document.getElementById('curfew-resolve-card').hidden = !s.command_key;
     document.getElementById('curfew-resolve-button').disabled = !s.command_key?.ready;
     setText('curfew-resolve-state', de(s.curfew_resolve_status)
-        ?? 'die echte Ausgangssperre der Klappe eintippen, um mehr vom Schlüssel zu ermitteln');
+        ?? L('die echte Ausgangssperre der Klappe eintippen, um mehr vom Schlüssel zu ermitteln', 'type the real curfew of the flap, to find more of the key'));
     const clock = s.record_clock;
     document.getElementById('clock-state').hidden = !clock;
     if (clock) {
         // a report reaches the hub a few seconds after the flap writes it: the flap then seems behind
         const late = -clock.offset_s;
-        setText('clock-state', `Uhr der Klappe in ihrer letzten Meldung: ${clock.utc} UTC, `
-            + (late >= 0 ? `${late} s bevor der Hub sie hörte` : `${-late} s nachdem der Hub sie hörte`));
+        setText('clock-state', L(`Uhr der Klappe in ihrer letzten Meldung: ${clock.utc} UTC, `, `Clock of the flap in its latest report: ${clock.utc} UTC, `)
+            + (late >= 0 ? L(`${late} s bevor der Hub sie hörte`, `${late} s before the hub heard it`) : L(`${-late} s nachdem der Hub sie hörte`, `${-late} s after the hub heard it`)));
     }
 }
 
@@ -440,8 +482,8 @@ function chipRow(chip, label) {
     return element('form', {method: 'POST', action: '/pets', className: 'new-chip'},
         element('span', {}, `${label} ${chip}`),
         element('input', {type: 'hidden', name: 'chip', value: chip}),
-        element('input', {name: 'name', placeholder: 'Name des Tiers', required: true, maxLength: 31}),
-        element('button', {type: 'submit', className: 'btn btn-light btn-small'}, 'Dieses Tier hinzufügen'));
+        element('input', {name: 'name', placeholder: L('Name des Tiers', 'Name of the pet'), required: true, maxLength: 31}),
+        element('button', {type: 'submit', className: 'btn btn-light btn-small'}, L('Dieses Tier hinzufügen', 'Add this pet')));
 }
 
 const shownChips = {};
@@ -457,9 +499,9 @@ function showChips(id, chips, label) {
 
 // A passage of the flap, with a list telling its direction where the hub cannot read it.
 function passageRow(passage) {
-    const who = passage.pet ?? 'Unbekannter Chip';
+    const who = passage.pet ?? L('Unbekannter Chip', 'Unknown chip');
     const record = passage.record > 1 ? `, Record ${passage.record}` : '';
-    const direction = DIRECTION_DE[passage.direction] ?? passage.direction ?? 'Richtung unbekannt';
+    const direction = directionDe(passage.direction) ?? L('Richtung unbekannt', 'direction unknown');
     const row = element('div', {className: 'passage'},
         element('p', {}, element('time', {}, passage.time ?? '--:--:--'), element('strong', {}, who), direction),
         element('div', {className: 'muted code'}, `Chip ${passage.chip_number ?? passage.chip}, Code ${passage.code}${record}`));
@@ -468,11 +510,11 @@ function passageRow(passage) {
         const option = (value, label) => element('option', {value}, label);
         row.append(element('form', {method: 'POST', action: '/passage'},
             element('input', {type: 'hidden', name: 'id', value: passage.id}),
-            element('select', {name: 'action', required: true, ariaLabel: 'Was das Tier getan hat'},
-                element('option', {value: '', selected: true, disabled: true}, 'Was hat es getan?'),
-                option('out', 'Es ging hinaus'), option('in', 'Es kam herein'),
-                option('not-out', 'Es ging nicht hinaus'), option('not-in', 'Es kam nicht herein')),
-            element('button', {type: 'submit', className: 'btn btn-light btn-small'}, 'Setzen')));
+            element('select', {name: 'action', required: true, ariaLabel: L('Was das Tier getan hat', 'What the pet did')},
+                element('option', {value: '', selected: true, disabled: true}, L('Was hat es getan?', 'What did it do?')),
+                option('out', L('Es ging hinaus', 'It went out')), option('in', L('Es kam herein', 'It came in')),
+                option('not-out', L('Es ging nicht hinaus', 'It did not go out')), option('not-in', L('Es kam nicht herein', 'It did not come in'))),
+            element('button', {type: 'submit', className: 'btn btn-light btn-small'}, L('Setzen', 'Set'))));
     }
     return row;
 }
@@ -487,7 +529,7 @@ function showPassages(s) {
     if (content === shownPassages || chosen || list.contains(document.activeElement)) return;
     shownPassages = content;
     if (s.passages.length) list.replaceChildren(...s.passages.map(passageRow));
-    else list.textContent = 'Nichts seit dem Start des Hubs';
+    else list.textContent = L('Nichts seit dem Start des Hubs', 'Nothing since the hub started');
 }
 
 let listening = false;
@@ -505,21 +547,21 @@ let shownHeard = '';
 // The radio address of this hub, and the addresses heard while listening.
 function showHeard(s) {
     setText('hub-address', s.hub_address);
-    setText('hub-address-note', s.hub_address_default ? '(aus der MAC dieses Chips gebildet)' : '(von einem anderen Hub übernommen)');
+    setText('hub-address-note', s.hub_address_default ? L('(aus der MAC dieses Chips gebildet)', '(built from the MAC of this chip)') : L('(von einem anderen Hub übernommen)', '(taken from another hub)'));
     const reset = document.getElementById('hub-address-reset');
-    reset.replaceChildren(...(s.hub_address_default ? [] : [listenButton('use', 'default', 'Neu bilden',
-        'Zurück zur Adresse aus der MAC dieses Chips')]));
+    reset.replaceChildren(...(s.hub_address_default ? [] : [listenButton('use', 'default', L('Neu bilden', 'Build it again'),
+        L('Zurück zur Adresse aus der MAC dieses Chips', 'Back to the address built from the MAC of this chip'))]));
     const content = JSON.stringify([s.heard, s.listen_filter, s.hub_address]);
     const list = document.getElementById('heard');
     if (content === shownHeard || list.contains(document.activeElement)) return;
     shownHeard = content;
     document.getElementById('listen-filter').hidden = !s.heard.some(p => p.role === 'hub');
     const filter = document.getElementById('listen-filter-list');
-    filter.replaceChildren(element('option', {value: 'all', selected: !s.listen_filter}, 'allen Hubs'),
+    filter.replaceChildren(element('option', {value: 'all', selected: !s.listen_filter}, L('allen Hubs', 'all hubs')),
         ...s.heard.filter(p => p.role === 'hub').map(p =>
             element('option', {value: p.address, selected: p.address === s.listen_filter}, p.address)));
     if (!s.heard.length) {
-        list.textContent = s.listening ? 'Noch nichts gehört' : 'Mithören starten, um die gehörten Adressen zu sehen';
+        list.textContent = s.listening ? L('Noch nichts gehört', 'Nothing heard yet') : L('Mithören starten, um die gehörten Adressen zu sehen', 'Start listening to see the addresses heard');
         return;
     }
     const title = text => element('th', {}, text);
@@ -527,17 +569,17 @@ function showHeard(s) {
         const mine = p.address === s.hub_address;
         const actions = element('td', {});
         if (p.role === 'hub') {
-            actions.append(listenButton('filter', p.address, 'Filtern', 'Nur die Pakete dieses Hubs zeigen'));
-            if (!mine) actions.append(listenButton('use', p.address, 'Diese Adresse verwenden',
-                'Diese Adresse übernehmen, um seine Klappe ohne neues Koppeln zu übernehmen'));
+            actions.append(listenButton('filter', p.address, L('Filtern', 'Filter'), L('Nur die Pakete dieses Hubs zeigen', 'Show only the frames of this hub')));
+            if (!mine) actions.append(listenButton('use', p.address, L('Diese Adresse verwenden', 'Use this address'),
+                L('Diese Adresse übernehmen, um seine Klappe ohne neues Koppeln zu übernehmen', 'Take this address, to take its flap over without pairing it')));
         }
         const row = element('tr', {}, element('td', {}, element('code', {}, p.address)),
-            element('td', {}, (ROLE_DE[p.role] ?? p.role) + (mine ? ' (dieser Hub)' : '')), element('td', {}, String(p.frames)),
+            element('td', {}, roleDe(p.role) + (mine ? L(' (dieser Hub)', ' (this hub)') : '')), element('td', {}, String(p.frames)),
             element('td', {}, new Date(p.last * 1000).toLocaleTimeString()), actions);
         return row;
     });
     list.replaceChildren(element('table', {className: 'pets', id: 'heard-table'},
-        element('thead', {}, element('tr', {}, title('Adresse'), title('Erkannt als'), title('Pakete'), title('Zuletzt'), title(''))),
+        element('thead', {}, element('tr', {}, title(L('Adresse', 'Address')), title(L('Erkannt als', 'Seen as')), title(L('Pakete', 'Frames')), title(L('Zuletzt', 'Last')), title(''))),
         element('tbody', {}, ...rows)));
 }
 
@@ -552,10 +594,10 @@ function showCapture(s) {
 function showListening(s) {
     const on = s.listening;
     const button = document.getElementById('listen-button');
-    setText('listen-state', on ? 'hört mit, der Klappe wird nichts gesendet' : 'aus, dieser Hub antwortet der Klappe');
-    setText('debug-summary', on ? '· hört mit' : '');
+    setText('listen-state', on ? L('hört mit, der Klappe wird nichts gesendet', 'listening, nothing is sent to the flap') : L('aus, dieser Hub antwortet der Klappe', 'off, this hub answers the flap'));
+    setText('debug-summary', on ? L('· hört mit', '· listening') : '');
     button.value = on ? 'off' : 'on';
-    button.textContent = on ? 'Mithören beenden' : 'Mithören starten';
+    button.textContent = on ? L('Mithören beenden', 'Stop listening') : L('Mithören starten', 'Start listening');
     button.disabled = false;
     // the log is the point of this mode: open it once, when the mode is first seen
     if (on && !listening) document.getElementById('debug').open = true;
@@ -568,7 +610,7 @@ function showStatus(s) {
     setConnection(s.mqtt === 'connected', MQTT_TEXT[s.mqtt]);
     showListening(s);
     setText('firmware', s.firmware);
-    setText('time', s.time ?? 'wartet auf NTP');
+    setText('time', s.time ?? L('wartet auf NTP', 'waiting for NTP'));
     setText('session', sessionText(s.session, s.command_key));
     setText('flap-clock', flapClockText(s.flap_clock, s.command_key));
     setText('command-key', commandKeyText(s.command_key, s.session, s.capture, s.listening));
@@ -582,7 +624,7 @@ function showStatus(s) {
     // a command is confirmed within seconds
     clearTimeout(soon);
     if (s.command_status.startsWith('sending')) soon = setTimeout(refreshStatus, 3000);
-    showChips('new-chips', s.new_chips, 'Neuer Chip');
+    showChips('new-chips', s.new_chips, L('Neuer Chip', 'New chip'));
     showPassages(s);
 }
 
@@ -592,15 +634,17 @@ async function refreshStatus() {
         if (!response.ok) throw new Error(response.status);
         showStatus(await response.json());
     } catch (e) {
-        setConnection(false, 'Hub nicht erreichbar');
+        setConnection(false, L('Hub nicht erreichbar', 'Hub unreachable'));
     }
 }
 
 function radioText(r) {
-    if (!r.started) return 'Funk noch nicht gestartet (etwa 10 s nach der WLAN-Verbindung)';
-    const signal = r.frames ? `, letztes Signal ${r.last_rssi} dBm` : '';
-    return `Kanal ${r.channel} - empfangen ${r.frames} (verworfen ${r.dropped})${signal} - `
-        + `gesendet ${r.tx_done} (fehlgeschlagen ${r.tx_failed})`;
+    if (!r.started) return L('Funk noch nicht gestartet (etwa 10 s nach der WLAN-Verbindung)', 'Radio not started yet (about 10 s after the Wi-Fi connection)');
+    const signal = r.frames ? L(`, letztes Signal ${r.last_rssi} dBm`, `, last signal ${r.last_rssi} dBm`) : '';
+    return L(`Kanal ${r.channel} - empfangen ${r.frames} (verworfen ${r.dropped})${signal} - `
+        + `gesendet ${r.tx_done} (fehlgeschlagen ${r.tx_failed})`,
+        `Channel ${r.channel} - received ${r.frames} (dropped ${r.dropped})${signal} - `
+        + `sent ${r.tx_done} (failed ${r.tx_failed})`);
 }
 
 function logLine(line) {
@@ -616,10 +660,10 @@ let lastBoot = null, nextLine = 0;
 function keepLines(log) {
     const note = text => kept.set(`note:${log.boot}:${log.first}`, {text: `---- ${text} ----`, count: 1});
     if (log.boot !== lastBoot) {
-        if (lastBoot !== null) note('Hub neu gestartet');
+        if (lastBoot !== null) note(L('Hub neu gestartet', 'hub restarted'));
         lastBoot = log.boot;
     } else if (log.first > nextLine) {
-        note(`${log.first - nextLine} Zeilen verpasst`);
+        note(L(`${log.first - nextLine} Zeilen verpasst`, `${log.first - nextLine} lines missed`));
     }
     // a line already received is updated in place: its count may have grown
     log.lines.forEach((line, i) => kept.set(`${log.boot}:${log.first + i}`, line));
@@ -646,7 +690,7 @@ let clearings = 0;    // a log requested before the latest clearing is out of da
 let dumpClearings = 0;    // the same for the dump, whose request takes a while: it is streamed
 
 function showLog() {
-    setPane('log', keptLines().join('\n') || 'Noch nichts');
+    setPane('log', keptLines().join('\n') || L('Noch nichts', 'Nothing yet'));
 }
 
 // Only fetched while actually shown (both the Debug panel and the Log section itself open):
@@ -662,13 +706,13 @@ async function refreshLog() {
         const log = await response.json();
         if (asked !== clearings) return;
         // the time shows that the log is alive even when nothing new arrives
-        setText('radio', `${radioText(log.radio)} - aktualisiert ${new Date().toLocaleTimeString()}`);
+        setText('radio', `${radioText(log.radio)} - ${L('aktualisiert', 'updated')} ${new Date().toLocaleTimeString()}`);
         keepLines(log);
         showLog();
         // not while it is being typed in: the log is polled every few seconds
         if (document.activeElement !== logRoutineField) logRoutineField.value = log.routine ?? '';
     } catch (e) {
-        setText('radio', 'Hub nicht erreichbar');
+        setText('radio', L('Hub nicht erreichbar', 'Hub unreachable'));
     }
 }
 
@@ -681,7 +725,7 @@ async function filterLog() {
             body: 'routine=' + encodeURIComponent(logRoutineField.value)});
         if (!response.ok) throw new Error(response.status);
     } catch (e) {
-        alert('Die Tags liessen sich nicht speichern.');
+        alert(L('Die Tags liessen sich nicht speichern.', 'The tags could not be saved.'));
         return;
     }
     logRoutineField.blur();    // else the read-back leaves what was typed in
@@ -719,11 +763,11 @@ async function refreshRawdump() {
         const dump = await response.json();
         if (asked !== dumpClearings) return;    // cleared while this one was on its way
         lastRawdump = dump.frames.slice();
-        setPane('rawdump', lastRawdump.map(rawdumpLine).join('\n') || 'Noch nichts');
+        setPane('rawdump', lastRawdump.map(rawdumpLine).join('\n') || L('Noch nichts', 'Nothing yet'));
         // not while it is being typed in: the dump is polled every few seconds
         if (document.activeElement !== routineField) routineField.value = dump.routine ?? '';
     } catch (e) {
-        setText('rawdump', 'Hub nicht erreichbar');
+        setText('rawdump', L('Hub nicht erreichbar', 'Hub unreachable'));
     }
 }
 
@@ -736,7 +780,7 @@ async function filterRawdump() {
             body: 'routine=' + encodeURIComponent(routineField.value)});
         if (!response.ok) throw new Error(response.status);
     } catch (e) {
-        alert('Die Tags liessen sich nicht speichern.');
+        alert(L('Die Tags liessen sich nicht speichern.', 'The tags could not be saved.'));
         return;
     }
     routineField.blur();    // else the read-back leaves what was typed in
@@ -745,28 +789,28 @@ async function filterRawdump() {
 
 // Empties the ring of the hub, then what is shown: unlike the log, nothing else is kept here.
 async function clearRawdump() {
-    if (!confirm('Rohdaten leeren? Vorher speichern, um sie zu behalten.')) return;
+    if (!confirm(L('Rohdaten leeren? Vorher speichern, um sie zu behalten.', 'Clear the raw data? Save them first to keep them.'))) return;
     try {
         const response = await fetch('/rawdump/clear', {method: 'POST'});
         if (!response.ok) throw new Error(response.status);
     } catch (e) {
-        alert('Die Rohdaten liessen sich nicht leeren.');
+        alert(L('Die Rohdaten liessen sich nicht leeren.', 'The raw data could not be cleared.'));
         return;
     }
     dumpClearings++;
     lastRawdump = [];
-    setText('rawdump', 'Noch nichts');
+    setText('rawdump', L('Noch nichts', 'Nothing yet'));
     refreshRawdump();
 }
 
 // Empties the log of the hub, then the lines kept here: else the next request brings them back.
 async function clearLog() {
-    if (!confirm('Log leeren? Vorher speichern, um es zu behalten.')) return;
+    if (!confirm(L('Log leeren? Vorher speichern, um es zu behalten.', 'Clear the log? Save it first to keep it.'))) return;
     try {
         const response = await fetch('/log/clear', {method: 'POST'});
         if (!response.ok) throw new Error(response.status);
     } catch (e) {
-        alert('Das Log liess sich nicht leeren.');
+        alert(L('Das Log liess sich nicht leeren.', 'The log could not be cleared.'));
         return;
     }
     clearings++;
@@ -790,26 +834,30 @@ routineField.addEventListener('keydown', event => {
 document.getElementById('pets').addEventListener('submit', event => {
     const name = event.target.elements.namedItem('name');
     if (name && !name.value.trim()
-        && !confirm(`${event.submitter.dataset.pet} vergessen, mit Name, Chip und Aufenthaltsort? Steht der Chip noch `
-            + 'in der Klappe, kommt das Tier beim nächsten Lesen als neues Tier zurück.')) {
+        && !confirm(L(`${event.submitter.dataset.pet} vergessen, mit Name, Chip und Aufenthaltsort? Steht der Chip noch `
+            + 'in der Klappe, kommt das Tier beim nächsten Lesen als neues Tier zurück.',
+            `Forget ${event.submitter.dataset.pet}: its name, chip and position? If the chip is still in the flap, `
+            + 'the next reading adds it back as a new pet.'))) {
         event.preventDefault();
     }
     if (event.submitter?.name === 'remove'
-        && !confirm(`${event.submitter.dataset.pet} aus der Klappe entfernen? Der Chip wird aus ihrem Speicher gelöscht: Das Tier `
-            + 'kann sie erst wieder benutzen, wenn es über ihre Taste neu angelernt ist. Hier bleibt es erhalten.')) {
+        && !confirm(L(`${event.submitter.dataset.pet} aus der Klappe entfernen? Der Chip wird aus ihrem Speicher gelöscht: Das Tier `
+            + 'kann sie erst wieder benutzen, wenn es über ihre Taste neu angelernt ist. Hier bleibt es erhalten.',
+            `Remove ${event.submitter.dataset.pet} from the flap? Its chip is deleted from the memory of the flap: the pet `
+            + 'can only use it again once added with the button of the flap. It is kept here.'))) {
         event.preventDefault();
         return;
     }
     const select = event.target.elements.access;
     if ((select?.value === 'Keep Out' || select?.value === 'Locked')
-        && !confirm(`${accessDe(select.value)} für ${event.submitter.dataset.pet}: Das Tier könnte ausgesperrt werden. Fortfahren?`)) {
+        && !confirm(L(`${accessDe(select.value)} für ${event.submitter.dataset.pet}: Das Tier könnte ausgesperrt werden. Fortfahren?`, `${accessDe(select.value)} for ${event.submitter.dataset.pet}: it may be shut outside. Continue?`))) {
         event.preventDefault();
     }
 });
 document.getElementById('lock-controls').addEventListener('submit', event => {
     const mode = event.submitter?.value;
     if ((mode === 'Locked' || mode === 'Keep Out')
-        && !confirm(`${lockDe(mode)}: Tiere, die draussen sind, kommen nicht mehr herein. Fortfahren?`)) {
+        && !confirm(L(`${lockDe(mode)}: Tiere, die draussen sind, kommen nicht mehr herein. Fortfahren?`, `${lockDe(mode)}: pets outside will not be able to come in. Continue?`))) {
         event.preventDefault();
     }
 });
@@ -820,12 +868,12 @@ logRoutineField.addEventListener('keydown', event => {
 });
 // Taking the address of a hub, or going back to the own one: that hub must stay unplugged
 document.addEventListener('submit', event => {
-    if (event.target.elements.use && !confirm('Die Klappe wird dieser Adresse antworten: Ist der andere Hub ausgesteckt?')) {
+    if (event.target.elements.use && !confirm(L('Die Klappe wird dieser Adresse antworten: Ist der andere Hub ausgesteckt?', 'The flap will answer to this address: is the other hub unplugged?'))) {
         event.preventDefault();
     }
 });
 document.getElementById('listen').addEventListener('submit', event => {
-    if (listening && !confirm('Ist der andere Hub ausgesteckt? Dieser Hub antwortet der Klappe dann wieder.')) {
+    if (listening && !confirm(L('Ist der andere Hub ausgesteckt? Dieser Hub antwortet der Klappe dann wieder.', 'Is the other hub unplugged? This one will answer the flap again.'))) {
         event.preventDefault();
     }
 });

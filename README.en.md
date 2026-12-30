@@ -3,7 +3,7 @@
 [Deutsch](README.md) | **English**
 
 > [!NOTE]
-> This is a fork of [kayl669/unsure-hub](https://github.com/kayl669/unsure-hub), with the web interface and the texts in Home Assistant in German. The [German README](README.md) is the main one: it also tells what was tested with this fork, on a DFRobot FireBeetle 2 ESP32-C5 (DFR1222) bought from [Bastelgarage](https://www.bastelgarage.ch/firebeetle-2-esp32-c5-iot-development-board).
+> This is a fork of [kayl669/unsure-hub](https://github.com/kayl669/unsure-hub), with the web interface in German and English (**DE** / **EN** at the top of the page) and the texts in Home Assistant in German. The [German README](README.md) is the main one: it also tells what was tested with this fork, on a DFRobot FireBeetle 2 ESP32-C5 (DFR1222) bought from [Bastelgarage](https://www.bastelgarage.ch/firebeetle-2-esp32-c5-iot-development-board).
 
 A **$7, 100% local replacement for the SureFlap / Sure Petcare Connect Hub** built on an **ESP32-C5** (dual-band 5 GHz Wi-Fi + IEEE 802.15.4) that talks directly to **Home Assistant** over MQTT.
 

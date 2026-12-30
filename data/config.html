@@ -9,6 +9,7 @@
 <body>
 <main class="container">
     <section class="card form">
+        <div id="lang" class="lang" role="group" aria-label="Sprache / Language"></div>
         <h1>Unsure Hub einrichten</h1>
         <p class="muted">WLAN, MQTT und Katzenklappe einrichten. Ein leeres Passwortfeld behält das bisherige Passwort. Das WLAN-Passwort wird aber gelöscht, wenn sich die SSID ändert, und das MQTT-Passwort, wenn kein Benutzer angegeben ist.</p>
         <form method="POST" action="/config">
@@ -48,20 +49,23 @@
             <button class="btn btn-blue" type="button" id="fw-send">Hochladen und neu starten</button>
             <p id="fw-msg"></p>
         </div>
-        <script>
-        document.getElementById('fw-send').onclick = async () => {
-            const file = document.getElementById('fw').files[0], msg = document.getElementById('fw-msg');
-            if (!file) { msg.textContent = 'Zuerst die .bin-Datei auswählen.'; return; }
-            msg.textContent = 'Lädt ' + Math.round(file.size / 1024) + ' kB hoch, diese Seite nicht schliessen…';
-            try {
-                const r = await fetch('/update', { method: 'POST', body: file });
-                msg.textContent = await r.text();
-                if (r.ok) setTimeout(() => { location.href = '/'; }, 8000);
-            } catch (e) { msg.textContent = 'Hochladen fehlgeschlagen: ' + e; }
-        };
-        </script>
         <div class="links" {{BACK_HIDDEN}}><a href="/">Zurück zur Statusseite</a></div>
     </section>
 </main>
+<script src="/lang.js"></script>
+<script>
+const text = window.tr || (german => german);
+document.getElementById('fw-send').onclick = async () => {
+    const file = document.getElementById('fw').files[0], msg = document.getElementById('fw-msg');
+    if (!file) { msg.textContent = text('Zuerst die .bin-Datei auswählen.'); return; }
+    const size = Math.round(file.size / 1024) + ' kB';
+    msg.textContent = window.LANG === 'en' ? `Uploading ${size}, do not close this page…` : `Lädt ${size} hoch, diese Seite nicht schliessen…`;
+    try {
+        const r = await fetch('/update', { method: 'POST', body: file });
+        msg.textContent = text(await r.text());
+        if (r.ok) setTimeout(() => { location.href = '/'; }, 8000);
+    } catch (e) { msg.textContent = (window.LANG === 'en' ? 'Upload failed: ' : 'Hochladen fehlgeschlagen: ') + e; }
+};
+</script>
 </body>
 </html>

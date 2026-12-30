@@ -150,6 +150,11 @@ static esp_err_t script_get(httpd_req_t *r)
     return send_file(r, "application/javascript; charset=utf-8", "app.js");
 }
 
+static esp_err_t lang_get(httpd_req_t *r)
+{
+    return send_file(r, "application/javascript; charset=utf-8", "lang.js");
+}
+
 // A short message; with refresh > 0 the browser returns to "/" after that many seconds.
 static esp_err_t message(httpd_req_t *r, const char *status, const char *title, const char *text, int refresh)
 {
@@ -1135,8 +1140,9 @@ static bool windows_of_form(const char *body, char *spec, size_t size, bool *too
 }
 
 // The four curfew entries of a form, named <sp>0.."s"/"e"/"o"i (times HH:MM, on "on" or
-// absent): used for both "resolve" (rsN/reN/roN) and "write" (wsN/weN/woN). False if a time is
-// not HH:MM.
+// absent): used for both "resolve" (rsN/reN/roN) and "write" (wsN/weN/woN). To write, a window
+// left empty and off is an unused one, as the official hub sends it: 12:00-12:05, off. To
+// resolve, every time counts, as the key is worked out from them. False if a time is not HH:MM.
 static bool curfew_entries_of_form(const char *body, char sp, rec_curfew_entry_t entries[4], bool *too_long)
 {
     for (int i = 0; i < 4; i++) {
@@ -1146,9 +1152,14 @@ static bool curfew_entries_of_form(const char *body, char sp, rec_curfew_entry_t
         form_get(body, name, s, sizeof s, too_long);
         name[1] = 'e';
         form_get(body, name, e, sizeof e, too_long);
-        if (!flap_parse_hhmm(s, &smin) || !flap_parse_hhmm(e, &emin)) return false;
         name[1] = 'o';
         form_get(body, name, on, sizeof on, too_long);
+        if (sp == 'w' && !s[0] && !e[0] && !on[0]) {
+            smin = 12 * 60;
+            emin = 12 * 60 + 5;
+        } else if (!flap_parse_hhmm(s, &smin) || !flap_parse_hhmm(e, &emin)) {
+            return false;
+        }
         entries[i] = (rec_curfew_entry_t){ .start_hour = (uint8_t)(smin / 60), .start_min = (uint8_t)(smin % 60),
             .end_hour = (uint8_t)(emin / 60), .end_min = (uint8_t)(emin % 60), .on = on[0] != 0 };
     }
@@ -1263,7 +1274,7 @@ static esp_err_t log_filter_post(httpd_req_t *r)
     if (!read_form(r, body, sizeof body))
         return message(r, "400 Bad Request", "Ungültige Anfrage", "Unerwartetes Formular.", 0);
     if (!form_get(body, "routine", value, sizeof value, &too_long) || too_long)
-        return message(r, "400 Bad Request", "Invalid request", "The list of tags is too long.", 0);
+        return message(r, "400 Bad Request", "Ungültige Anfrage", "Die Liste der Tags ist zu lang.", 0);
     strlcpy(g_cfg.log_routine, value, sizeof g_cfg.log_routine);
     cfg_sanitize(&g_cfg);
     cfg_save();
@@ -1281,7 +1292,7 @@ static esp_err_t rawdump_filter_post(httpd_req_t *r)
     if (!read_form(r, body, sizeof body))
         return message(r, "400 Bad Request", "Ungültige Anfrage", "Unerwartetes Formular.", 0);
     if (!form_get(body, "routine", value, sizeof value, &too_long) || too_long)
-        return message(r, "400 Bad Request", "Invalid request", "The list of tags is too long.", 0);
+        return message(r, "400 Bad Request", "Ungültige Anfrage", "Die Liste der Tags ist zu lang.", 0);
     strlcpy(g_cfg.rawdump_routine, value, sizeof g_cfg.rawdump_routine);
     cfg_sanitize(&g_cfg);
     cfg_save();
@@ -1299,15 +1310,15 @@ static esp_err_t listen_post(httpd_req_t *r)
     if (form_get(body, "filter", value, sizeof value, &too_long)) {
         if (!strcmp(value, "all")) hub_set_listen_filter(NULL);
         else if (!too_long && parse_eui64(value, a)) hub_set_listen_filter(a);
-        else return message(r, "400 Bad Request", "Invalid request", "Choose a hub of the list.", 0);
+        else return message(r, "400 Bad Request", "Ungültige Anfrage", "Einen Hub der Liste wählen.", 0);
     } else if (form_get(body, "use", value, sizeof value, &too_long)) {
         if (!strcmp(value, "default")) hub_default_address(a);
-        else if (too_long || !parse_eui64(value, a)) return message(r, "400 Bad Request", "Invalid request", "The address must be 16 hex digits.", 0);
+        else if (too_long || !parse_eui64(value, a)) return message(r, "400 Bad Request", "Ungültige Anfrage", "Die Adresse muss aus 16 Hexziffern bestehen.", 0);
         hub_set_address(a);
     } else {
         form_get(body, "action", action, sizeof action, &too_long);
         if (strcmp(action, "on") && strcmp(action, "off"))
-            return message(r, "400 Bad Request", "Invalid request", "Choose on or off.", 0);
+            return message(r, "400 Bad Request", "Ungültige Anfrage", "Ein oder aus wählen.", 0);
         hub_set_listening(!strcmp(action, "on"));
     }
     return back_to_status(r);
@@ -1346,6 +1357,7 @@ static void start_server(void)
         { .uri = "/config", .method = HTTP_POST, .handler = config_post },
         { .uri = "/style.css", .method = HTTP_GET, .handler = style_get },
         { .uri = "/app.js", .method = HTTP_GET, .handler = script_get },
+        { .uri = "/lang.js", .method = HTTP_GET, .handler = lang_get },
     };
     const httpd_uri_t station[] = {
         { .uri = "/api/status", .method = HTTP_GET,  .handler = status_get },
