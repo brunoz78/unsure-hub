@@ -2786,6 +2786,47 @@ static void test_chained_curfew_write(void)
     CHECK(!g.curfew_chain.active && strstr(g.curfew_write.status, "ten minutes"));
 }
 
+// What was read of the flap's curfew belongs to its session: a new one starts without it. And the
+// outcome of an earlier write must not stand for a reading asked for after it.
+static void test_curfew_status_is_not_stale(void)
+{
+    flap_t f = make_records(true);
+    f.utc = UTC;
+    rec_curfew_entry_t entries[4] = {
+        { .start_hour = 1, .start_min = 5, .end_hour = 6, .end_min = 10, .on = true },
+    };
+    uint8_t raw[80];
+    curfew_memory_report(entries, raw);
+    flap_note_session_open(&f, raw, sizeof raw);
+    flap_resolve_curfew_key(&f, entries, 0);
+    flap_handle_frame(&f, raw, sizeof raw, utc_at(UTC + 5), 5000);
+    flap_tick(&f, utc_at(UTC + 70), 5000 + 61000);
+    CHECK(f.curfew_read.got && f.curfew_resolve.status[0]);
+
+    // a write the flap never answers, and a reading asked for meanwhile: both outcomes are kept
+    flap_write_curfew_memory(&f, entries, 100000);
+    CHECK(f.curfew_write.pending);
+    flap_read_curfew(&f, 101000);
+    CHECK(f.curfew_read.queued && strstr(f.curfew_write.status, "sent"));
+    flap_tick(&f, utc_at(UTC + 200), 100000 + FLAP_REC_TIMEOUT_MS);
+    CHECK(f.curfew_read.pending && strstr(f.curfew_write.status, "no answer"));
+    flap_tick(&f, utc_at(UTC + 300), 100000 + FLAP_REC_TIMEOUT_MS + 61000);
+
+    // asked for once the write is over: its outcome goes
+    flap_read_curfew(&f, 400000);
+    CHECK(f.curfew_read.pending && !f.curfew_write.status[0]);
+    flap_tick(&f, utc_at(UTC + 500), 400000 + 61000);
+
+    // the same session heard again keeps the reading, a new one does not
+    snprintf(f.curfew_write.status, sizeof f.curfew_write.status, "failed: no answer from the flap");
+    flap_note_session_open(&f, raw, sizeof raw);
+    CHECK(f.curfew_read.got && f.curfew_write.status[0]);
+    raw[2] ^= 0xff;
+    flap_note_session_open(&f, raw, sizeof raw);
+    CHECK(!f.curfew_read.got && !f.curfew_read.status[0]);
+    CHECK(!f.curfew_resolve.status[0] && !f.curfew_write.status[0]);
+}
+
 int main(void)
 {
     test_learns_key_and_pushes_after_parity();
@@ -2801,6 +2842,7 @@ int main(void)
     test_state_request();
     test_resolve_curfew_key();
     test_chained_curfew_write();
+    test_curfew_status_is_not_stale();
     test_records_curfew_other_windows();
     test_command_status_failures();
     test_curfew_written_into_the_flap();

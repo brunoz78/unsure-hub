@@ -311,7 +311,11 @@ function showCurfewMemory(s) {
     // Only read when asked: opening the page sends nothing, which would ask for the password. A write
     // sends all four windows, so not before they were read.
     document.getElementById('curfew-memory-write-button').disabled = !ready || !s.curfew_memory;
-    setText('curfew-memory-status', de(s.curfew_write?.status ?? s.curfew_read_status) ?? '');
+    // both, each named: the outcome of a write is not that of a reading
+    setText('curfew-memory-status', [
+        s.curfew_write?.status && `${L('Schreiben', 'Write')}: ${de(s.curfew_write.status)}`,
+        s.curfew_read_status && `${L('Auslesen', 'Read')}: ${de(s.curfew_read_status)}`
+    ].filter(Boolean).join(' · '));
     const used = windows.filter(w => w?.on !== null && w?.on !== undefined).length;
     setText('curfew-summary', L(`· ${used} Fenster gelesen`, `· ${used} window${used === 1 ? '' : 's'} read`));
 }

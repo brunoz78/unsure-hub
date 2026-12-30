@@ -342,7 +342,7 @@ typedef struct {
     } rec_ack;
     struct {                    // rec_read_curfew's result of the last report answering a
         // state request of type REC_CURFEW: what the flap keeps of its own curfew, as far as
-        // the key of this hub reaches it -- not saved, and stale once the session rotates
+        // the key of this hub reaches it -- not saved, and forgotten once the session rotates
         bool got;                // a curfew record answered, even if nothing of it was read
         rec_curfew_entry_t entries[4];
         uint8_t reach[4];        // rec_read_curfew's reach for each
@@ -475,6 +475,7 @@ bool flap_request_state(flap_t *f, uint8_t type, int64_t now_ms);
 // Asks the flap for its curfew (flap_request_state) and tracks that request's own outcome in
 // curfew_read.status, since probe_curfew updates curfew_read for either this or
 // flap_resolve_curfew_key's own probe, and that one already has its own status to speak for it.
+// Forgets the outcome of a write which is over.
 void flap_read_curfew(flap_t *f, int64_t now_ms);
 // Reads the flap's curfew memory and extends the deep key as far as entries (the times and
 // on/off state known some other way, e.g. through the official hub, to be the real ones) and

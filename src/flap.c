@@ -1194,7 +1194,7 @@ static bool flap_busy_briefly(const flap_t *f)
            f->curfew_write.pending || f->list.step;
 }
 
-void flap_read_curfew(flap_t *f, int64_t now_ms)
+static void read_curfew(flap_t *f, int64_t now_ms)
 {
     f->curfew_read.queued = false;
     if (flap_busy_briefly(f)) {
@@ -1209,6 +1209,19 @@ void flap_read_curfew(flap_t *f, int64_t now_ms)
     }
     f->curfew_read.pending = true;
     snprintf(f->curfew_read.status, sizeof f->curfew_read.status, "reading the flap's memory...");
+}
+
+// The outcome of a curfew write no longer matters: forgets it, unless the write is still going on.
+static void forget_curfew_write(flap_t *f)
+{
+    if (f->curfew_write.pending || f->curfew_write.queued || f->curfew_write.verify || f->curfew_chain.active) return;
+    f->curfew_write.status[0] = '\0';
+}
+
+void flap_read_curfew(flap_t *f, int64_t now_ms)
+{
+    forget_curfew_write(f);
+    read_curfew(f, now_ms);
 }
 
 // The plain bytes of a report of the session as far as the key goes, then the rest as received:
@@ -1839,6 +1852,14 @@ void flap_note_session_open(flap_t *f, const uint8_t *b, size_t n)
 {
     if (n < 4 || n > sizeof f->session_open.bytes) return;
     if (f->session_open.pending && f->session_open.hdr[0] == b[2] && f->session_open.hdr[1] == b[3]) return;
+    if (f->session_open.hdr[0] != b[2] || f->session_open.hdr[1] != b[3]) {
+        // read or written in the session before: not to be shown as if it were of this one
+        f->curfew_read.got = false;
+        if (!f->curfew_read.pending && !f->curfew_read.queued) f->curfew_read.status[0] = '\0';
+        if (!f->curfew_resolve.pending && !f->curfew_resolve.queued) f->curfew_resolve.status[0] = '\0';
+        forget_curfew_write(f);
+        f->dirty = true;
+    }
     f->session_open.hdr[0] = b[2];
     f->session_open.hdr[1] = b[3];
     memcpy(f->session_open.bytes, b, n);
@@ -2289,7 +2310,7 @@ void flap_tick(flap_t *f, flap_time_t t, int64_t now_ms)
     }
     // whatever was in the way of a queued curfew read, resolve or write may have just cleared above
     if (f->curfew_read.queued && !flap_busy_briefly(f)) {
-        flap_read_curfew(f, now_ms);
+        read_curfew(f, now_ms);
     }
     if (f->curfew_resolve.queued && !flap_busy_briefly(f)) {
         flap_resolve_curfew_key(f, f->curfew_resolve.entries, now_ms);
