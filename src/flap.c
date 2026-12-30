@@ -3197,6 +3197,18 @@ static bool ks_long(size_t n)
     return n >= LONG_HEADER + LONG_RECORD + 1 && (n - LONG_HEADER - 1) % LONG_RECORD == 0;
 }
 
+// True if a status was made in the first 10 minutes after new batteries: the clock of the flap
+// restarts from zero, without a date.
+static bool ks_restarted(const flap_t *f, const uint8_t *b)
+{
+    uint32_t v = 0;
+    for (unsigned i = 0; i < 4; i++) {
+        if (!ks_has(f, 11 + i)) return false;
+        v |= (uint32_t)(b[11 + i] ^ f->ks.k[11 + i]) << (8 * i);
+    }
+    return v < 10u << 6;        // seconds in bits 0..5, minutes above
+}
+
 static void ks_report(flap_t *f, const uint8_t *b, size_t n, flap_time_t t)
 {
     if (n < 19 || n > 127 || b[0] != 0x01) return;
@@ -3254,6 +3266,12 @@ static void ks_report(flap_t *f, const uint8_t *b, size_t n, flap_time_t t)
         f->ks.clock_tries = 0;
         f->ks.clock_utc = 0;
         return;
+    }
+    if (status && f->ks.state == KS_DONE && ks_restarted(f, b)) {
+        flog(f, "KEYSEARCH the clock of the flap restarted: set again");
+        f->ks.state = KS_CLOCK;
+        f->ks.clock_tries = 0;
+        f->ks.clock_utc = 0;
     }
     // the record time, in the first record of a status or a passage
     if (t.valid && (status || passage) && f->ks.state == KS_WAIT && ks_flap_tod(f, t.utc) >= 0) {

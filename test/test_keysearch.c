@@ -43,7 +43,7 @@ static void seal(uint8_t *p, size_t n, uint8_t *out, uint8_t seq)
 static void put_time(uint8_t *p, int64_t utc) { uint32_t v = flap_packed(utc); for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> (8 * i)); }
 
 static flap_t f;
-static int64_t ms;
+static int64_t ms, ms0;          // the time of the hub, and at the start of a run
 static struct { uint8_t b[128]; size_t n; } up[16];     // the reports waiting at the flap
 static int ups;
 static void send(uint8_t *p, size_t n, int64_t utc)
@@ -88,9 +88,12 @@ static void passage(int64_t utc, bool blank, int in)
 
 static int run(unsigned seed, int real_clock, int64_t utc);
 // One flap: a new session with a restarted clock (mode 0) or the real time (1); then back in the
-// same session after a restart (2), or in it with another key (3).
+// same session after a restart (2), or in it with another key (3); or the flap alone restarted, the
+// hub running on (4).
+static bool hub_stays;
 static int one(unsigned seed, int mode)
 {
+    ms0 = 0;
     srand(seed);
     for (int i = 0; i < 64; i++) TK[i] = (uint8_t)rand();
     flap_ops_t ops = { .publish = pub, .log = lg, .send_record = sendrec, .send_probe = sendprobe };
@@ -99,7 +102,14 @@ static int one(unsigned seed, int mode)
     fnum = 0x40;
     int64_t utc = 1798043590 + rand() % 3600;
     int r = run(seed, mode == 1, utc);
-    if (mode >= 2) {
+    if (mode == 4) {
+        if (verbose) printf("--- the batteries of the flap are changed, the hub runs on\n");
+        ms0 = 86400000;
+        fnum = 0x40;
+        hub_stays = true;
+        r = r && run(seed, 0, utc + 86400);
+        hub_stays = false;
+    } else if (mode >= 2) {
         if (verbose) printf("--- the flap restarts in the same session%s\n", mode == 3 ? ", with another key" : "");
         if (mode == 3) for (int i = 0; i < 64; i++) TK[i] = (uint8_t)rand();
         flap_state_t st = f.st;
@@ -139,7 +149,7 @@ int main(int argc, char **argv)
     }
     verbose = 0;
     int failed = 0;
-    for (int mode = 0; mode < 4; mode++) {
+    for (int mode = 0; mode < 5; mode++) {
         for (unsigned seed = 1; seed <= 25; seed++) {
             if (!one(seed, mode)) {
                 printf("FAIL keysearch seed %u mode %d\n", seed, mode);
@@ -171,7 +181,7 @@ static int run(unsigned seed, int real_clock, int64_t utc)
     int done_at = -1;
     for (int i = 0; i < 4000; i++) {
         utc += 5; steps = i;
-        ms = 1000 + 5000LL * i;
+        ms = ms0 + 1000 + 5000LL * i;
         // the command queued at the last check-in reaches the flap
         bool busy = qs > 0;
         if (qs) qs--;
@@ -236,13 +246,13 @@ static int run(unsigned seed, int real_clock, int64_t utc)
             put_time(p + 11, utc - 1); p[15] = REC_TIME;
             send(p, 19 + 0, utc);
             time_acked = 0;
-        } else if (i % 120 == 1 && (seed % 3 || i > 1000)) status(utc);  // some only after the search
+        } else if (i % 120 == 1 && (seed % 3 || i > 1000 || hub_stays)) status(utc);  // some only after the search
         else if (i == 30) { long_gap = seed % 2; passage(utc, false, 1); long_gap = 0; }
         else if (i == 31) passage(utc + 1, true, 0);
         else if (i == 300) passage(utc, false, 0);
         if (!busy) upload(utc);
         // once the key is installed and the clock right, ask for a lock change
-        if (f.ks.state == 5 && done_at < 0 && !f.time_set.pending && f.pending_target < 0 && i % 10 == 0) {
+        if (f.ks.state == 5 && done_at < 0 && (!hub_stays || i >= 10) && !f.time_set.pending && f.pending_target < 0 && i % 10 == 0) {
             flap_request_lock(&f, FLAP_LOCK_LOCKED, ms);
             done_at = 99999;
         }
