@@ -141,6 +141,18 @@ function setConnection(ok, text) {
     setText('connection-text', text);
 }
 
+// Whether the hub hears the flap itself: MQTT says nothing about that. While listening, the flap is
+// connected to the other hub.
+function showFlapLink(s) {
+    const heard = typeof s.signal === 'number';
+    const badge = document.getElementById('flap-link');
+    badge.hidden = false;
+    badge.className = 'badge ' + (heard ? 'on' : 'off');
+    setText('flap-link-text', s.listening
+        ? heard ? L('Klappe hörbar', 'Flap heard') : L('Klappe nicht hörbar', 'Flap not heard')
+        : heard ? L('Klappe verbunden', 'Flap connected') : L('Klappe nicht verbunden', 'Flap not connected'));
+}
+
 const MQTT_TEXT = {
     connected: L('MQTT verbunden', 'MQTT connected'),
     disconnected: L('MQTT getrennt', 'MQTT disconnected'),
@@ -685,6 +697,7 @@ function firmwareText(s) {
 
 function showStatus(s) {
     setConnection(s.mqtt === 'connected', MQTT_TEXT[s.mqtt]);
+    showFlapLink(s);
     showListening(s);
     setText('firmware', firmwareText(s));
     setText('time', s.time ?? L('wartet auf NTP', 'waiting for NTP'));
@@ -713,6 +726,7 @@ async function refreshStatus() {
         showStatus(await response.json());
     } catch (e) {
         setConnection(false, L('Hub nicht erreichbar', 'Hub unreachable'));
+        document.getElementById('flap-link').hidden = true;    // not known
     }
 }
 
