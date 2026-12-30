@@ -34,6 +34,16 @@ static void test_silence(void)
     CHECK(rssi_get(&r, RSSI_SILENT_MS + 1000, &dbm) && dbm == -80);
 }
 
+// The flap checks in every 5 s: a few may be missed, but without its batteries it is soon told lost.
+static void test_batteries_out(void)
+{
+    rssi_t r = { 0 };
+    int dbm = 0;
+    rssi_add(&r, -65, 0);
+    CHECK(rssi_get(&r, 20 * 1000, &dbm) && dbm == -65);
+    CHECK(!rssi_get(&r, 31 * 1000, &dbm));
+}
+
 static void test_due(void)
 {
     rssi_report_t t = { 0 };
@@ -54,6 +64,7 @@ int main(void)
 {
     test_average();
     test_silence();
+    test_batteries_out();
     test_due();
     printf("All signal tests passed\n");
     return 0;

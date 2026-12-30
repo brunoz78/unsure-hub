@@ -6,7 +6,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define RSSI_SILENT_MS   (5 * 60 * 1000)    // nothing heard for that long: no signal
+#define RSSI_SILENT_MS   (30 * 1000)        // six check-ins of the flap missed: no signal
 #define RSSI_CHANGE_DB   3                  // a change told soon
 #define RSSI_SOON_MS     (30 * 1000)
 #define RSSI_SELDOM_MS   (5 * 60 * 1000)    // any other change

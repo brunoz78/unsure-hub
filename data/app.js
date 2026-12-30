@@ -492,7 +492,7 @@ function showBattery(battery) {
 function showSignal(dbm) {
     const known = typeof dbm === 'number';
     const quality = dbm >= -65 ? L('sehr gut', 'very good') : dbm >= -75 ? L('gut', 'good') : dbm >= -85 ? L('knapp', 'weak') : L('unzuverlässig', 'unreliable');
-    setText('signal', known ? `${dbm} dBm · ${quality}` : L('nichts empfangen', 'nothing received'));
+    setText('signal', known ? `${dbm} dBm · ${quality}` : L('keine Verbindung', 'no connection'));
     const meter = document.getElementById('signal-meter');
     meter.hidden = !known;
     meter.classList.toggle('low', known && dbm < -75);
