@@ -106,7 +106,7 @@ Geprüft am 30.12.2026 mit dem FireBeetle 2 ESP32-C5 und einer Klappe mit Record
 | Chips lesen, Tiere erkennen | funktioniert, auch wenn das Tier nicht hindurchgeht |
 | Home Assistant über MQTT | Anzeige sowie Umschalten auf **Verriegelt** und **Entriegelt** bestätigt |
 | Signalstärke der Klappe, auf der Statusseite und in Home Assistant | funktioniert |
-| WLAN-Signal des Hubs, auf der Statusseite und in Home Assistant | eingebaut, am Gerät noch nicht geprüft |
+| WLAN-Signal des Hubs, auf der Statusseite und in Home Assistant | funktioniert |
 | Durchgang hinein und hinaus | noch nicht geprüft |
 | **Nur hinein**, **Nur hinaus**, Rechte einzelner Tiere | noch nicht geprüft |
 | Ausgangssperre | **nicht verwenden**: In die Klappe geschriebene Zeiten übernahm sie nicht. Die Umschaltung durch den Hub ist mit einem Tier nicht geprüft und fällt mit dem Hub aus ([mehr](#curfew)) |
