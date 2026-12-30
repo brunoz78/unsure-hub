@@ -2941,7 +2941,7 @@ static bool hear_battery(flap_t *f, const uint8_t *b, size_t n, flap_time_t t, i
     if (!rec_read_battery(&f->st.records.key, b, n, &millivolts)) return false;
     if (is_duplicate(f, b + 4, n - 4, now_ms)) return true;
     f->st.battery.valid = true;
-    f->st.battery.adc = 0;
+    f->st.battery.adc = 0;     // told by the next check-in
     f->st.battery_mv = millivolts;
     f->checkin.mv_ms = now_ms;
     f->st.battery.clock[0] = '\0';
@@ -3650,14 +3650,24 @@ void flap_checkin(flap_t *f, const uint8_t *b, size_t n, flap_time_t t, int64_t 
 {
     if (n >= 1 && b[0] == 0x08) ks_checkin(f, b, n, t, now_ms);
     if (n < 6 || b[0] != 0x08) return;
-    if (f->checkin.mv_ms && now_ms - f->checkin.mv_ms < 3 * 3600 * 1000LL) return;
     uint8_t adc = b[3], hr = b[4], mn = b[5];
-    bool first = !f->st.battery.valid || f->st.battery_mv || !f->checkin.published_ms;
-    int moved = abs((int)adc - (int)f->checkin.published_adc);
+    if (f->st.battery_mv && !f->st.battery.adc) {
+        // the ADC which goes with the voltage of the report
+        f->st.battery.adc = adc;
+        f->dirty = true;
+    }
+    if (f->checkin.mv_ms && now_ms - f->checkin.mv_ms < 3 * 3600 * 1000LL) return;
+    bool first = !f->st.battery.valid || !f->checkin.published_ms;
+    int moved = abs((int)adc - (int)(f->st.battery_mv ? f->st.battery.adc : f->checkin.published_adc));
     if (!first && moved < 2 && now_ms - f->checkin.published_ms < 15 * 60 * 1000LL) return;
     f->st.battery.valid = true;
+    if (f->st.battery_mv) {
+        // The scale of the ADC does not hold for every flap (seen: 0.47 V too much), so a voltage
+        // from a report is kept, and only moved as much as the ADC did: 22.5 mV per step.
+        int mv = f->st.battery_mv + ((int)adc - (int)f->st.battery.adc) * 45 / 2;
+        f->st.battery_mv = (uint16_t)(mv < 1 ? 1 : mv);
+    }
     f->st.battery.adc = adc;
-    f->st.battery_mv = 0;
     if (hr < 24 && mn < 60) snprintf(f->st.battery.clock, sizeof f->st.battery.clock, "%02u:%02u", hr, mn);
     else f->st.battery.clock[0] = '\0';
     format_time(f->st.battery.time, t);

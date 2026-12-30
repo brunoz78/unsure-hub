@@ -1205,6 +1205,43 @@ static void test_battery_from_checkin(void)
     CHECK(spy.publishes == 3 && f.st.battery_mv == 6100);
 }
 
+// Seen on a flap using records (2026-12-30): 5.55 V in its report, while the ADC of its check-ins
+// (174) gives 6.02 V. The check-ins only tell how the battery moved since a report gave it in mV.
+static void test_battery_in_mv_is_kept_at_the_check_ins(void)
+{
+    flap_t f = make(false, false);
+    uint8_t checkin[] = { 0x08, 0xb1, 0x00, 174, 0x0d, 0x23, 0x00, 0x2a, 0xcd, 0xff };
+    f.st.battery.valid = true;
+    f.st.battery_mv = 5550;
+    f.checkin.mv_ms = 1000;
+    spy.publishes = 0;
+    flap_checkin(&f, checkin, sizeof checkin, at(13, 35, 0), 6000);     // the ADC at 5.55 V
+    CHECK(f.st.battery_mv == 5550 && f.st.battery.adc == 174 && spy.publishes == 0);
+
+    // the hub restarts: the check-ins do not replace the voltage of the report
+    flap_state_t saved = f.st;
+    flap_t g = make(false, false);
+    g.st = saved;
+    spy.publishes = 0;
+    flap_checkin(&g, checkin, sizeof checkin, at(13, 41, 0), 5000);
+    CHECK(fabs(flap_battery_volts(&g) - 5.55) < 0.001 && spy.publishes == 1);
+    checkin[3] = 173;                                                   // jitter
+    flap_checkin(&g, checkin, sizeof checkin, at(13, 41, 5), 10000);
+    CHECK(fabs(flap_battery_volts(&g) - 5.55) < 0.001 && spy.publishes == 1);
+    checkin[3] = 164;                                                   // 10 steps of 22.5 mV down
+    flap_checkin(&g, checkin, sizeof checkin, at(13, 41, 10), 15000);
+    CHECK(g.st.battery_mv == 5325 && g.st.battery.adc == 164 && spy.publishes == 2);
+    checkin[3] = 174;                                                   // and back
+    flap_checkin(&g, checkin, sizeof checkin, at(13, 41, 15), 20000);
+    CHECK(g.st.battery_mv == 5550 && spy.publishes == 3);
+
+    // a state saved without the ADC: the first check-in gives it
+    g.st.battery.adc = 0;
+    checkin[3] = 170;
+    flap_checkin(&g, checkin, sizeof checkin, at(13, 41, 20), 25000);
+    CHECK(g.st.battery_mv == 5550 && g.st.battery.adc == 170);
+}
+
 // Captured from a flap with one cat (2026-12-13/14, session c93f): each passage is a report
 // of the cat followed ten seconds later by one without a chip. Seen on camera: in, out, in.
 static void test_single_cat_capture(void)
@@ -2796,6 +2833,7 @@ int main(void)
     test_single_pet_tells_the_record_without_chip_by_its_direction();
     test_single_cat_capture();
     test_battery_from_checkin();
+    test_battery_in_mv_is_kept_at_the_check_ins();
     test_single_pet_second_record();
     test_single_pet_second_record_with_command_key();
     test_chip_key_moves_the_pets_seen_just_before();

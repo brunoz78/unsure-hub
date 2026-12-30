@@ -218,7 +218,8 @@ typedef struct {
     uint8_t chip_key_sure;      // bit pos set = chip_key.key[pos] was told by the direction bytes
                                 // (blank_by_direction): the frequencies do not replace it;
                                 // within the former padding: no change of the stored size
-    uint16_t battery_mv;        // battery of a flap using records, 0 = battery.adc holds it;
+    uint16_t battery_mv;        // battery of a flap using records, 0 = battery.adc holds it; else
+                                // battery.adc is the ADC at this voltage, 0 = not known yet;
                                 // within the former padding: no change of the stored size
     // command keys the keysearch learnt, by session: a flap goes back to a session it used
     // before (after a battery change), whose key is the same; checked before it is used again
@@ -425,8 +426,9 @@ void flap_background_acked(flap_t *f);
 // What the search for the command key is doing, for the status page.
 void flap_key_search(const flap_t *f, char *out, size_t size);
 // A check-in of the flap (0x08 ...): its battery ADC (byte 3) and clock (bytes 4, 5) are not
-// encrypted. They give the battery when no report has given it in mV for 3 hours, as a flap
-// using records only reports it with a key; published when it moves or every 15 minutes.
+// encrypted. They give the battery until a report has given it in mV, as a flap using records
+// only reports it with a key; 3 hours after such a report they tell how it moved since.
+// Published when it moves or every 15 minutes.
 void flap_checkin(flap_t *f, const uint8_t *b, size_t n, flap_time_t t, int64_t now_ms);
 void flap_command_progress(flap_t *f, bool acked);
 void flap_request_lock(flap_t *f, int mode, int64_t now_ms);
