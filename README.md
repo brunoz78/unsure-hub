@@ -41,7 +41,7 @@ No cloud account, no official SureFlap Hub, no companion server, no TLS hacks, a
 * **Status LED:** on the on-board RGB LED, green while the flap is connected (purple while it is connected and a pet is outside, green again once every pet with a known location is inside), blinking orange while the hub waits for it, blue in [listening mode](#listening), blinking red without Wi-Fi.
 * **Listening mode:** from the status page, the hub stays silent and [logs the exchanges of the flap with another hub](#listening).
 * **Flaps using records:** with a key [worked out by the hub or learnt in listening mode](#command-key), set the lock modes, a curfew applied by the hub and what each pet may do, from Home Assistant or the web pages, and follow the pets going in and out, with the battery of the flap. The hub [reads the chips of the flap](#flap-chips) when it connects.
-* **Web interface and wireless updates:** status page with a radio debug log, configuration page and ArduinoOTA-compatible updates.
+* **Web interface and wireless updates:** status page with a radio debug log, configuration page and ArduinoOTA-compatible updates. In this fork the pages are in German (`data/`; the states sent by the hub are translated in `data/app.js`, the API, MQTT and the log stay in English). This document names buttons and fields in English, as upstream has them; the [German README](README.de.md) uses the labels shown.
 
 ---
 
@@ -159,7 +159,7 @@ Some flaps take their settings as [records](docs/PROTOCOL.md#records) which the 
 3. It reads the flap's memory, acknowledging each record, which gives the last bytes. The log reads `Command key learnt for session …`.
 4. It sets the flap's clock, and checks it in the next check-ins (the time of day comes out right; the date the flap keeps may not).
 
-Requests, acknowledgements and the clock change no setting of the flap. A session number always has the same key, and a flap goes back to sessions it used before: the hub keeps the keys it learnt (eight sessions), checks the one of a session against its first report when the flap goes back to it, and uses it at once (it then only sets the clock), or learns the session again if three reports in a row do not fit. **Key search** on the status page shows how far it is.
+Requests, acknowledgements and the clock change no setting of the flap. A session number always has the same key, and a flap goes back to sessions it used before: the hub keeps the keys it learnt (32 sessions), checks the one of a session against its first report when the flap goes back to it, and uses it at once (it then only sets the clock), or learns the session again if three reports in a row do not fit. **Key search** on the status page shows how far it is.
 
 **From another hub.** The hub also learns the key from changes made through another hub:
 
@@ -170,7 +170,7 @@ Requests, acknowledgements and the clock change no setting of the flap. A sessio
 **Command key** on the status page then reads `ready`. The status page and Home Assistant can then:
 
 * set the lock modes **Unlocked**, **Keep In**, **Keep Out** and **Locked**. Locked keeps the pets outside from coming in; its value comes from [PetHubLocal](https://github.com/plambrechtsen/pethublocal);
-* turn on the **curfew of the hub**, with the `Curfew` lock mode in Home Assistant: the hub sends **Keep In** and **Unlocked** at the times of its [curfew windows](#curfew), so it only changes while the hub is powered and hears the flap. A failed change is sent again every minute. Choosing another lock mode ends the curfew. Writing a curfew into the flap itself is [experimental](#curfew);
+* turn on the **curfew of the hub**, with the `Curfew` lock mode in Home Assistant: the hub sends **Keep In** and **Unlocked** at the times of its [curfew windows](#curfew), so it only changes while the hub is powered and hears the flap. A failed change is sent again once the flap has not answered for 90 seconds. Choosing another lock mode ends the curfew. Writing a curfew into the flap itself is [experimental](#curfew);
 * set what each pet may do: **Unlocked**, **Indoor only**, **Keep Out** or **Locked**, from a list next to its current access on the status page, or from its list in Home Assistant. They are greyed out until the flap has told where it keeps the chip. **Keep Out** lets the pet go out and keeps it from coming back in; **Locked** keeps it from going through either way. Mind where the pet is when choosing one of them, as it may be shut outside.
 
 The same key reads, in the reports of the flap, the direction of the [passages](#passages) and the battery voltage. The flap seldom gives the latter (once in one night observed); until it does, and without the key, the battery comes from the check-ins of the flap, which carry it unencrypted (byte 3, `V = 2.1075 + adc * 0.0225`), published when it moves or every 15 minutes.

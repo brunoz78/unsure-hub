@@ -1,67 +1,67 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>Unsure Hub setup</title>
+    <title>Unsure Hub einrichten</title>
     <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <main class="container">
     <section class="card form">
-        <h1>Unsure Hub setup</h1>
-        <p class="muted">Configure Wi-Fi, MQTT and the cat flap. A password left blank keeps its current value, but the Wi-Fi one is dropped when the SSID changes, and the MQTT one without a user.</p>
+        <h1>Unsure Hub einrichten</h1>
+        <p class="muted">WLAN, MQTT und Katzenklappe einrichten. Ein leeres Passwortfeld behält das bisherige Passwort. Das WLAN-Passwort wird aber gelöscht, wenn sich die SSID ändert, und das MQTT-Passwort, wenn kein Benutzer angegeben ist.</p>
         <form method="POST" action="/config">
-            <div class="section-title"><h3>Wi-Fi</h3></div>
-            <div class="field"><label>SSID (5 GHz network)</label><input name="w5s" maxlength="32" value="{{W5S}}" required></div>
-            <div class="field"><label>Password</label><input name="w5p" maxlength="64" autocomplete="new-password" placeholder="{{W5P_HINT}}"></div>
-            <div class="field"><label>Country code (2-letter ISO, e.g. FR, GB, DE, US)</label><input name="cc" maxlength="2" value="{{CC}}"></div>
+            <div class="section-title"><h3>WLAN</h3></div>
+            <div class="field"><label>SSID (5-GHz-Netz)</label><input name="w5s" maxlength="32" value="{{W5S}}" required></div>
+            <div class="field"><label>Passwort</label><input name="w5p" maxlength="64" autocomplete="new-password" placeholder="{{W5P_HINT}}"></div>
+            <div class="field"><label>Ländercode (2 Buchstaben nach ISO, z. B. CH, DE, AT)</label><input name="cc" maxlength="2" value="{{CC}}"></div>
 
             <div class="section-title"><h3>MQTT / Home Assistant</h3></div>
-            <div class="field"><label>MQTT server (IP or host name)</label><input name="mqh" maxlength="64" value="{{MQH}}" required></div>
-            <div class="field"><label>MQTT port</label><input type="number" name="mqp" min="1" max="65535" value="{{MQP}}" required></div>
-            <div class="field"><label>MQTT user</label><input name="mqu" maxlength="64" value="{{MQU}}"></div>
-            <div class="field"><label>MQTT password</label><input type="password" name="mqw" maxlength="64" autocomplete="new-password" placeholder="{{MQW_HINT}}"></div>
-            <div class="field"><label>Topic prefix</label><input name="mqpre" maxlength="32" value="{{MQPRE}}"></div>
-            <div class="field"><label>Discovery prefix</label><input name="mqdis" maxlength="32" value="{{MQDIS}}"></div>
+            <div class="field"><label>MQTT-Server (IP oder Hostname)</label><input name="mqh" maxlength="64" value="{{MQH}}" required></div>
+            <div class="field"><label>MQTT-Port</label><input type="number" name="mqp" min="1" max="65535" value="{{MQP}}" required></div>
+            <div class="field"><label>MQTT-Benutzer</label><input name="mqu" maxlength="64" value="{{MQU}}"></div>
+            <div class="field"><label>MQTT-Passwort</label><input type="password" name="mqw" maxlength="64" autocomplete="new-password" placeholder="{{MQW_HINT}}"></div>
+            <div class="field"><label>Topic-Präfix</label><input name="mqpre" maxlength="32" value="{{MQPRE}}"></div>
+            <div class="field"><label>Discovery-Präfix</label><input name="mqdis" maxlength="32" value="{{MQDIS}}"></div>
 
-            <div class="section-title"><h3>Cat flap</h3></div>
-            <div class="field"><label class="check"><input type="checkbox" name="toggle" value="1" {{TOGGLE_CHECKED}}>Toggle inside / outside on every entry frame (units that report exits as entries)</label></div>
-            <div class="field"><label>Batteries (for the battery percentage)</label><select name="batt">
-                <option value="0" {{BATT0}}>Alkaline, 4 cells (4.4 V empty, 6.0 V full)</option>
-                <option value="1" {{BATT1}}>NiMH rechargeable, 4 cells</option>
-                <option value="2" {{BATT2}}>NiMH rechargeable, 5 cells</option>
+            <div class="section-title"><h3>Katzenklappe</h3></div>
+            <div class="field"><label class="check"><input type="checkbox" name="toggle" value="1" {{TOGGLE_CHECKED}}>Bei jeder Eintrittsmeldung zwischen drinnen und draussen wechseln (für Klappen, die Austritte als Eintritte melden)</label></div>
+            <div class="field"><label>Batterien (für die Anzeige in Prozent)</label><select name="batt">
+                <option value="0" {{BATT0}}>Alkaline, 4 Zellen (4,4 V leer, 6,0 V voll)</option>
+                <option value="1" {{BATT1}}>NiMH-Akkus, 4 Zellen</option>
+                <option value="2" {{BATT2}}>NiMH-Akkus, 5 Zellen</option>
             </select></div>
 
-            <div class="section-title"><h3>Clock</h3></div>
-            <div class="field"><label>Time zone (POSIX TZ string, must match the flap clock)</label><input name="tz" maxlength="47" value="{{TZ}}"></div>
-            <div class="field"><label>NTP server</label><input name="ntp" maxlength="64" value="{{NTP}}"></div>
+            <div class="section-title"><h3>Uhr</h3></div>
+            <div class="field"><label>Zeitzone (POSIX-TZ-Angabe, muss zur Uhr der Klappe passen)</label><input name="tz" maxlength="47" value="{{TZ}}"></div>
+            <div class="field"><label>NTP-Server</label><input name="ntp" maxlength="64" value="{{NTP}}"></div>
 
-            <div class="section-title"><h3>Security</h3></div>
-            <div class="field"><label>OTA password, 8 characters minimum (also this web interface, user: admin)</label><input type="password" name="ota" maxlength="64" autocomplete="new-password" placeholder="{{OTA_HINT}}"></div>
+            <div class="section-title"><h3>Sicherheit</h3></div>
+            <div class="field"><label>OTA-Passwort, mindestens 8 Zeichen (gilt auch für diese Weboberfläche, Benutzer: admin)</label><input type="password" name="ota" maxlength="64" autocomplete="new-password" placeholder="{{OTA_HINT}}"></div>
 
-            <button class="btn btn-blue" type="submit">Save configuration</button>
+            <button class="btn btn-blue" type="submit">Einstellungen speichern</button>
         </form>
         <div {{BACK_HIDDEN}}>
-            <div class="section-title"><h3>Firmware update</h3></div>
-            <div class="field"><label>Application image (.bin, as flashed at 0x20000). Settings and pets are kept.</label>
+            <div class="section-title"><h3>Firmware aktualisieren</h3></div>
+            <div class="field"><label>Image der Anwendung (.bin, wie an 0x20000 geflasht). Einstellungen und Tiere bleiben erhalten.</label>
                 <input type="file" id="fw" accept=".bin"></div>
-            <button class="btn btn-blue" type="button" id="fw-send">Upload and restart</button>
+            <button class="btn btn-blue" type="button" id="fw-send">Hochladen und neu starten</button>
             <p id="fw-msg"></p>
         </div>
         <script>
         document.getElementById('fw-send').onclick = async () => {
             const file = document.getElementById('fw').files[0], msg = document.getElementById('fw-msg');
-            if (!file) { msg.textContent = 'Choose the .bin file first.'; return; }
-            msg.textContent = 'Uploading ' + Math.round(file.size / 1024) + ' kB, do not close this page…';
+            if (!file) { msg.textContent = 'Zuerst die .bin-Datei auswählen.'; return; }
+            msg.textContent = 'Lädt ' + Math.round(file.size / 1024) + ' kB hoch, diese Seite nicht schliessen…';
             try {
                 const r = await fetch('/update', { method: 'POST', body: file });
                 msg.textContent = await r.text();
                 if (r.ok) setTimeout(() => { location.href = '/'; }, 8000);
-            } catch (e) { msg.textContent = 'Upload failed: ' + e; }
+            } catch (e) { msg.textContent = 'Hochladen fehlgeschlagen: ' + e; }
         };
         </script>
-        <div class="links" {{BACK_HIDDEN}}><a href="/">Back to the status page</a></div>
+        <div class="links" {{BACK_HIDDEN}}><a href="/">Zurück zur Statusseite</a></div>
     </section>
 </main>
 </body>

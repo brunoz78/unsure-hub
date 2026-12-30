@@ -183,7 +183,8 @@ static bool authorized(httpd_req_t *r)
     }
     httpd_resp_set_status(r, "401 Unauthorized");
     httpd_resp_set_hdr(r, "WWW-Authenticate", "Basic realm=\"Unsure Hub\"");
-    httpd_resp_sendstr(r, "Authentication required (user: admin)");
+    httpd_resp_set_type(r, "text/plain; charset=utf-8");
+    httpd_resp_sendstr(r, "Anmeldung nötig (Benutzer: admin)");
     return false;
 }
 
@@ -215,17 +216,17 @@ static esp_err_t update_post(httpd_req_t *r)
     if (!authorized(r) || !same_origin(r)) return ESP_OK;
     if (!g_cfg.ota_pass[0]) {    // authorized() lets everybody in then: refused, as ArduinoOTA does
         httpd_resp_set_status(r, "403 Forbidden");
-        return httpd_resp_sendstr(r, "Set an OTA password first");
+        return httpd_resp_sendstr(r, "Zuerst ein OTA-Passwort setzen");
     }
     const esp_partition_t *part = esp_ota_get_next_update_partition(NULL);
     if (!part || r->content_len == 0 || r->content_len > part->size) {
         httpd_resp_set_status(r, "400 Bad Request");
-        return httpd_resp_sendstr(r, "Not a firmware image of a size that fits");
+        return httpd_resp_sendstr(r, "Kein Firmware-Image in passender Grösse");
     }
     esp_ota_handle_t h = 0;
     if (esp_ota_begin(part, OTA_WITH_SEQUENTIAL_WRITES, &h) != ESP_OK) {
         httpd_resp_set_status(r, "500 Internal Server Error");
-        return httpd_resp_sendstr(r, "Cannot start the update");
+        return httpd_resp_sendstr(r, "Das Update lässt sich nicht starten");
     }
     static char buf[2048];
     const char *error = NULL;
@@ -235,20 +236,20 @@ static esp_err_t update_post(httpd_req_t *r)
         size_t want = r->content_len - got < sizeof buf ? r->content_len - got : sizeof buf;
         int n = httpd_req_recv(r, buf, want);
         if (n == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < 5) continue;
-        if (n <= 0) error = "Transfer interrupted";
-        else if (esp_ota_write(h, buf, (size_t)n) != ESP_OK) error = "Not a firmware image";
+        if (n <= 0) error = "Übertragung unterbrochen";
+        else if (esp_ota_write(h, buf, (size_t)n) != ESP_OK) error = "Kein Firmware-Image";
         else got += (size_t)n;
     }
     esp_app_desc_t desc;
     if (error) {
         esp_ota_abort(h);
     } else if (esp_ota_end(h) != ESP_OK) {
-        error = "Invalid firmware image";
+        error = "Ungültiges Firmware-Image";
     } else if (esp_ota_get_partition_description(part, &desc) != ESP_OK ||
                strcmp(desc.project_name, esp_app_get_description()->project_name) != 0) {
-        error = "Firmware of another project";
+        error = "Firmware eines anderen Projekts";
     } else if (esp_ota_set_boot_partition(part) != ESP_OK) {
-        error = "Cannot select the new firmware";
+        error = "Die neue Firmware lässt sich nicht aktivieren";
     }
     if (error) {
         ESP_LOGW(TAG, "browser update refused: %s", error);
@@ -256,7 +257,7 @@ static esp_err_t update_post(httpd_req_t *r)
         return httpd_resp_sendstr(r, error);
     }
     ESP_LOGI(TAG, "browser update: %u bytes, restarting", (unsigned)got);
-    httpd_resp_sendstr(r, "Updated: the hub restarts with the new firmware");
+    httpd_resp_sendstr(r, "Aktualisiert: Der Hub startet mit der neuen Firmware");
     restart_soon();
     return ESP_OK;
 }
@@ -799,7 +800,7 @@ static esp_err_t root_get(httpd_req_t *r)
 // Passwords are never sent back to the browser.
 static const char *secret_hint(bool is_set)
 {
-    return is_set ? "unchanged if left blank" : "";
+    return is_set ? "unverändert, wenn leer" : "";
 }
 
 static esp_err_t config_get(httpd_req_t *r)
@@ -940,17 +941,17 @@ static const char *parse_config(const char *body, hub_cfg_t *n)
     GET_SECRET("ota", ota_pass);
 #undef GET
 #undef GET_SECRET
-    if (too_long) return "A value is too long.";
+    if (too_long) return "Ein Wert ist zu lang.";
     long p = strtol(port, NULL, 10);
-    if (p < 1 || p > 65535) return "The MQTT port must be between 1 and 65535.";
+    if (p < 1 || p > 65535) return "Der MQTT-Port muss zwischen 1 und 65535 liegen.";
     n->mqtt_port = (uint16_t)p;
     cfg_sanitize(n);
-    if (!n->wifi5_ssid[0]) return "The Wi-Fi SSID is required.";
-    if (!n->mqtt_host[0]) return "The MQTT server is required.";
+    if (!n->wifi5_ssid[0]) return "Die SSID des WLANs fehlt.";
+    if (!n->mqtt_host[0]) return "Der MQTT-Server fehlt.";
     if (!topic_prefix_ok(n->mqtt_prefix) || !topic_prefix_ok(n->disc_prefix))
-        return "A topic prefix cannot contain + or #, nor start or end with /.";
+        return "Ein Topic-Präfix darf weder + noch # enthalten und nicht mit / beginnen oder enden.";
     if (strlen(n->ota_pass) < 8 && (s_ap_mode || n->ota_pass[0]))
-        return "The OTA password needs at least 8 characters.";
+        return "Das OTA-Passwort braucht mindestens 8 Zeichen.";
     return NULL;
 }
 
@@ -958,7 +959,7 @@ static esp_err_t config_post(httpd_req_t *r)
 {
     if (!authorized(r) || !same_origin(r)) return ESP_OK;
     if (r->content_len == 0 || r->content_len > FORM_MAX)
-        return message(r, "400 Bad Request", "Invalid settings", "Unexpected form size.", 0);
+        return message(r, "400 Bad Request", "Ungültige Einstellungen", "Unerwartete Grösse des Formulars.", 0);
     char *body = malloc(r->content_len + 1);
     hub_cfg_t *n = malloc(sizeof *n);
     if (!body || !n) {
@@ -984,12 +985,12 @@ static esp_err_t config_post(httpd_req_t *r)
     free(body);
     if (error) {
         free(n);
-        return message(r, "400 Bad Request", "Invalid settings", error, 0);
+        return message(r, "400 Bad Request", "Ungültige Einstellungen", error, 0);
     }
     g_cfg = *n;
     free(n);
     cfg_save();
-    message(r, "200 OK", "Saved", "The hub is restarting with the new settings.", 12);
+    message(r, "200 OK", "Gespeichert", "Der Hub startet mit den neuen Einstellungen.", 12);
     restart_soon();
     return ESP_OK;
 }
@@ -999,7 +1000,7 @@ static esp_err_t config_post(httpd_req_t *r)
 static esp_err_t restart_post(httpd_req_t *r)
 {
     if (!authorized(r) || !same_origin(r)) return ESP_OK;
-    message(r, "200 OK", "Restarting", "The hub is restarting.", 12);
+    message(r, "200 OK", "Neustart", "Der Hub startet neu.", 12);
     restart_soon();
     return ESP_OK;
 }
@@ -1034,7 +1035,7 @@ static esp_err_t pet_post(httpd_req_t *r)
     if (!authorized(r) || !same_origin(r)) return ESP_OK;
     char body[192], slot_text[4] = "", chip[24] = "", name[FLAP_NAME_LEN] = "";
     bool too_long = false;
-    if (!read_form(r, body, sizeof body)) return message(r, "400 Bad Request", "Invalid request", "Unexpected form.", 0);
+    if (!read_form(r, body, sizeof body)) return message(r, "400 Bad Request", "Ungültige Anfrage", "Unerwartetes Formular.", 0);
     bool rename = form_get(body, "slot", slot_text, sizeof slot_text, &too_long);
     form_get(body, "chip", chip, sizeof chip, &too_long);
     bool named = form_get(body, "name", name, sizeof name, &too_long);
@@ -1044,7 +1045,7 @@ static esp_err_t pet_post(httpd_req_t *r)
     bool ok = named && !too_long && !strchr(name, ',') &&
               (rename ? slot >= 1 && slot <= FLAP_MAX_PETS : name[0] && flap_parse_chip(chip, number));
     if (!ok)
-        return message(r, "400 Bad Request", "Invalid pet", "A name without comma, 31 bytes at most, is required.", 0);
+        return message(r, "400 Bad Request", "Ungültiges Tier", "Nötig ist ein Name ohne Komma mit höchstens 31 Bytes.", 0);
     if (rename) bridge_rename_pet((int)slot, name);
     else bridge_add_pet(number, name);
     return back_to_status(r);
@@ -1056,7 +1057,7 @@ static esp_err_t passage_post(httpd_req_t *r)
 {
     if (!authorized(r) || !same_origin(r)) return ESP_OK;
     char body[128];
-    if (!read_form(r, body, sizeof body)) return message(r, "400 Bad Request", "Invalid request", "Unexpected form.", 0);
+    if (!read_form(r, body, sizeof body)) return message(r, "400 Bad Request", "Ungültige Anfrage", "Unerwartetes Formular.", 0);
     char id_text[12] = "", action[8] = "";
     bool too_long = false;
     form_get(body, "id", id_text, sizeof id_text, &too_long);
@@ -1071,7 +1072,7 @@ static esp_err_t passage_post(httpd_req_t *r)
         if (!strcmp(action, told[i].action)) dir = told[i].dir;
     }
     if (too_long || !id || dir < 0)
-        return message(r, "400 Bad Request", "Invalid request", "Choose a direction.", 0);
+        return message(r, "400 Bad Request", "Ungültige Anfrage", "Eine Richtung wählen.", 0);
     bridge_label_passage(id, (flap_dir_t)dir);
     return back_to_status(r);
 }
@@ -1084,7 +1085,7 @@ static esp_err_t location_post(httpd_req_t *r)
     if (!authorized(r) || !same_origin(r)) return ESP_OK;
     char body[32], slot_text[4] = "";
     bool too_long = false;
-    if (!read_form(r, body, sizeof body)) return message(r, "400 Bad Request", "Invalid request", "Unexpected form.", 0);
+    if (!read_form(r, body, sizeof body)) return message(r, "400 Bad Request", "Ungültige Anfrage", "Unerwartetes Formular.", 0);
     int location = FLAP_LOC_INSIDE;
     if (!form_get(body, "inside", slot_text, sizeof slot_text, &too_long)) {
         location = FLAP_LOC_OUTSIDE;
@@ -1092,7 +1093,7 @@ static esp_err_t location_post(httpd_req_t *r)
     }
     long slot = strtol(slot_text, NULL, 10);
     if (too_long || slot < 1 || slot > FLAP_MAX_PETS)
-        return message(r, "400 Bad Request", "Invalid request", "Choose a pet and a position.", 0);
+        return message(r, "400 Bad Request", "Ungültige Anfrage", "Ein Tier und einen Aufenthaltsort wählen.", 0);
     bridge_set_pet_location((int)slot, location);
     return back_to_status(r);
 }
@@ -1173,7 +1174,7 @@ static esp_err_t command_post(httpd_req_t *r)
     if (!authorized(r) || !same_origin(r)) return ESP_OK;
     char body[160], value[16] = "", unlock_at[8] = "", hex[128] = "";
     bool too_long = false, ok = false;
-    if (!read_form(r, body, sizeof body)) return message(r, "400 Bad Request", "Invalid request", "Unexpected form.", 0);
+    if (!read_form(r, body, sizeof body)) return message(r, "400 Bad Request", "Ungültige Anfrage", "Unerwartetes Formular.", 0);
     if (form_get(body, "lock", value, sizeof value, &too_long)) {
         int mode = flap_lock_from_name(value);
         if ((ok = mode >= 0)) bridge_set_lock(mode);
@@ -1185,7 +1186,7 @@ static esp_err_t command_post(httpd_req_t *r)
             rec_curfew_entry_t entries[4];
             bool valid = curfew_entries_of_form(body, value[0] == 'r' ? 'r' : 'w', entries, &too_long);
             if (!valid || too_long) {
-                return message(r, "400 Bad Request", "Invalid request", "Curfew times must be HH:MM.", 0);
+                return message(r, "400 Bad Request", "Ungültige Anfrage", "Die Zeiten der Ausgangssperre müssen die Form HH:MM haben.", 0);
             }
             ok = true;
             if (value[0] == 'r') bridge_resolve_curfew_key(entries);
@@ -1216,13 +1217,13 @@ static esp_err_t command_post(httpd_req_t *r)
         // no first window: both empty, for a flap using records (the hub refuses it for another)
         if (!value[0] && !unlock_at[0]) lo = hi = 0;
         else if (!flap_parse_hhmm(value, &lo) || !flap_parse_hhmm(unlock_at, &hi))
-            return message(r, "400 Bad Request", "Invalid request", "Curfew times must be HH:MM.", 0);
+            return message(r, "400 Bad Request", "Ungültige Anfrage", "Die Zeiten der Ausgangssperre müssen die Form HH:MM haben.", 0);
         // the other windows come with the times, from the same table
         char spec[40];
         bool windows_valid;
         bool windows = windows_of_form(body, spec, sizeof spec, &too_long, &windows_valid);
         if (!windows_valid)
-            return message(r, "400 Bad Request", "Invalid request", "Curfew windows must be HH:MM to HH:MM.", 0);
+            return message(r, "400 Bad Request", "Ungültige Anfrage", "Die Fenster der Ausgangssperre müssen die Form HH:MM bis HH:MM haben.", 0);
         bool pressed = form_get(body, "curfew", value, sizeof value, &too_long);
         bool on = pressed && !strcmp(value, "on");
         if ((ok = !pressed || on || !strcmp(value, "off"))) {
@@ -1245,7 +1246,7 @@ static esp_err_t command_post(httpd_req_t *r)
             if (ok) bridge_set_pet_access((int)slot, access);
         }
     }
-    if (!ok || too_long) return message(r, "400 Bad Request", "Invalid request", "Unknown command.", 0);
+    if (!ok || too_long) return message(r, "400 Bad Request", "Ungültige Anfrage", "Unbekannter Befehl.", 0);
     return back_to_status(r);
 }
 
@@ -1260,7 +1261,7 @@ static esp_err_t log_filter_post(httpd_req_t *r)
     char body[768], value[sizeof g_cfg.log_routine] = "";
     bool too_long = false;
     if (!read_form(r, body, sizeof body))
-        return message(r, "400 Bad Request", "Invalid request", "Unexpected form.", 0);
+        return message(r, "400 Bad Request", "Ungültige Anfrage", "Unerwartetes Formular.", 0);
     if (!form_get(body, "routine", value, sizeof value, &too_long) || too_long)
         return message(r, "400 Bad Request", "Invalid request", "The list of tags is too long.", 0);
     strlcpy(g_cfg.log_routine, value, sizeof g_cfg.log_routine);
@@ -1278,7 +1279,7 @@ static esp_err_t rawdump_filter_post(httpd_req_t *r)
     char body[768], value[sizeof g_cfg.rawdump_routine] = "";
     bool too_long = false;
     if (!read_form(r, body, sizeof body))
-        return message(r, "400 Bad Request", "Invalid request", "Unexpected form.", 0);
+        return message(r, "400 Bad Request", "Ungültige Anfrage", "Unerwartetes Formular.", 0);
     if (!form_get(body, "routine", value, sizeof value, &too_long) || too_long)
         return message(r, "400 Bad Request", "Invalid request", "The list of tags is too long.", 0);
     strlcpy(g_cfg.rawdump_routine, value, sizeof g_cfg.rawdump_routine);
@@ -1293,7 +1294,7 @@ static esp_err_t listen_post(httpd_req_t *r)
     if (!authorized(r) || !same_origin(r)) return ESP_OK;
     char body[96], action[8] = "", value[24] = "";
     bool too_long = false;
-    if (!read_form(r, body, sizeof body)) return message(r, "400 Bad Request", "Invalid request", "Unexpected form.", 0);
+    if (!read_form(r, body, sizeof body)) return message(r, "400 Bad Request", "Ungültige Anfrage", "Unerwartetes Formular.", 0);
     uint8_t a[8];
     if (form_get(body, "filter", value, sizeof value, &too_long)) {
         if (!strcmp(value, "all")) hub_set_listen_filter(NULL);

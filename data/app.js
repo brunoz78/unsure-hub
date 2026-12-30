@@ -1,3 +1,117 @@
+// ---- German ----
+// The hub sends its states in English, as in the API and over MQTT, where Home Assistant relies on
+// them: they are only translated here, for display. A text without a translation is shown as it is.
+
+const LOCK_DE = {Unlocked: 'Entriegelt', 'Keep In': 'Nur hinein', 'Keep Out': 'Nur hinaus', Locked: 'Verriegelt',
+    Curfew: 'Ausgangssperre', Unknown: 'unbekannt'};
+const ACCESS_DE = {Unlocked: 'Frei', 'Indoor only': 'Nur drinnen', 'Keep Out': 'Nur hinaus', Locked: 'Gesperrt'};
+const LOCATION_DE = {inside: 'drinnen', outside: 'draussen', unknown: 'unbekannt'};
+const ROLE_DE = {flap: 'Klappe', hub: 'Hub', unknown: 'unbekannt'};
+const DIRECTION_DE = {in: 'kam herein', out: 'ging hinaus', 'came in': 'kam herein', 'went out': 'ging hinaus',
+    'tried to go out': 'wollte hinaus', 'looked in': 'schaute herein', 'did not go out': 'ging nicht hinaus',
+    'did not come in': 'kam nicht herein', 'did not go through': 'ging nicht hindurch'};
+
+const TEXTS_DE = {
+    // commands
+    idle: 'bereit', acked: 'von der Klappe empfangen', transmitted: 'gesendet', confirmed: 'bestätigt',
+    'curfew on': 'Ausgangssperre ein',
+    'sending curfew times': 'sendet die Zeiten der Ausgangssperre',
+    'curfew times written': 'Zeiten der Ausgangssperre geschrieben',
+    'sent, waiting for the flap': 'gesendet, wartet auf die Klappe',
+    'acknowledged by the flap': 'von der Klappe bestätigt',
+    // why they fail
+    'the flap has a new session: capture its key in listening mode':
+        'die Klappe hat eine neue Sitzung, deren Schlüssel noch fehlt (siehe Schlüsselsuche)',
+    'no command key for the session of the flap': 'für die Sitzung der Klappe fehlt der Befehlsschlüssel',
+    'no command key: capture it in listening mode': 'der Befehlsschlüssel fehlt noch (siehe Schlüsselsuche)',
+    'the clock is not synchronised': 'die Uhr des Hubs ist nicht gestellt',
+    'another command is waiting': 'ein anderer Befehl ist noch unterwegs',
+    'a lock command takes priority': 'ein Befehl zur Verriegelung hat Vorrang',
+    'waiting for key verification': 'der Schlüssel ist noch nicht geprüft',
+    'session key not set on the radio': 'der Sitzungsschlüssel fehlt im Funkteil',
+    'the radio cannot send them now': 'das Funkteil kann sie gerade nicht senden',
+    'no answer from the flap': 'keine Antwort der Klappe',
+    'timeout waiting for flap': 'die Klappe hat nicht rechtzeitig geantwortet',
+    'the flap reported another access': 'die Klappe meldete ein anderes Recht',
+    'the flap has not told where it keeps this chip': 'die Klappe hat nicht gemeldet, wo sie diesen Chip speichert',
+    'the hub is in listening mode': 'der Hub ist im Mithörmodus',
+    // chips
+    reading: 'liest',
+    'interrupted by a command, to be read again': 'von einem Befehl unterbrochen, wird nochmals gelesen',
+    // key search
+    'not needed': 'nicht nötig', done: 'abgeschlossen', 'about to start': 'beginnt gleich',
+    'waiting for a first report: use the flap once': 'wartet auf eine erste Meldung: Türchen einmal bewegen',
+    'waiting for the flap to be used': 'wartet, bis das Türchen bewegt wird',
+    'key learnt before: checked at the next use of the flap':
+        'Schlüssel schon bekannt: wird beim nächsten Bewegen des Türchens geprüft',
+    'request accepted, waiting for the answer': 'Anfrage angenommen, wartet auf die Antwort',
+    'asking for the memory of the flap': 'fragt den Speicher der Klappe ab',
+    'key found, setting the clock of the flap': 'Schlüssel gefunden, stellt die Uhr der Klappe',
+    'stopped without finding the key': 'beendet, ohne den Schlüssel zu finden',
+    // curfew memory and its key
+    'reading the flap\'s memory...': 'liest den Speicher der Klappe…',
+    'queued: another command is in the way, retrying once it is done':
+        'wartet: ein anderer Befehl ist unterwegs, danach geht es weiter',
+    'waiting for a session whose key covers all windows':
+        'wartet auf eine Sitzung, deren Schlüssel für alle Fenster reicht',
+    'no session gave a key covering all windows in ten minutes':
+        'in zehn Minuten fand sich kein Schlüssel, der für alle Fenster reicht',
+    'the flap\'s curfew is not the one given, nothing written':
+        'die Ausgangssperre der Klappe ist nicht die angegebene, nichts geschrieben',
+    'give the windows the flap holds first (resolve)':
+        'zuerst die Fenster angeben, die in der Klappe stehen (Schlüssel ermitteln)',
+    'a window cannot start and end at the same time': 'ein Fenster darf nicht zur gleichen Zeit beginnen und enden',
+    'two windows overlap or coincide': 'zwei Fenster überschneiden sich oder sind gleich',
+    'acknowledged; the reading is too short to confirm it': 'angenommen; das Gelesene ist zu kurz, um es zu bestätigen',
+    'confirmed in the flap\'s memory': 'im Speicher der Klappe bestätigt',
+    'acknowledged, but the flap\'s memory differs': 'angenommen, aber im Speicher der Klappe steht etwas anderes',
+    'disagreed with what the flap already confirmed -- wrong table?':
+        'widerspricht dem, was die Klappe schon bestätigt hat: falsche Tabelle?',
+    'nothing more to solve from this reading': 'daraus lässt sich nichts weiter ermitteln',
+    'no curfew record found in this reading': 'darin wurde keine Ausgangssperre gefunden',
+    'capture incomplete: a command, its report and its acknowledgement are needed':
+        'Aufzeichnung unvollständig: nötig sind ein Befehl, seine Meldung und deren Bestätigung',
+    'could not solve: the capture does not fit a command': 'nicht lösbar: Die Aufzeichnung passt zu keinem Befehl'
+};
+
+const lockDe = name => LOCK_DE[name] ?? name;
+const accessDe = name => ACCESS_DE[name] ?? name;
+
+// Texts with a part of their own, the most particular first.
+const PATTERNS_DE = [
+    [/^failed: (.+)$/, (m, why) => `fehlgeschlagen: ${de(why)}`],
+    [/^timeout waiting for flap \((.+)\)$/, (m, mode) => `die Klappe hat nicht rechtzeitig geantwortet (${lockDe(mode)})`],
+    [/^flap reported (.+) instead of (.+)$/, (m, is, wanted) => `die Klappe meldete ${lockDe(is)} statt ${lockDe(wanted)}`],
+    [/^sending (Unlocked|Keep In|Keep Out|Locked|Curfew)$/, (m, mode) => `sendet ${lockDe(mode)}`],
+    [/^sending (.+) (Unlocked|Indoor only|Keep Out|Locked)$/, (m, pet, access) => `sendet für ${pet}: ${accessDe(access)}`],
+    [/^removing (.+) from the flap$/, (m, pet) => `entfernt ${pet} aus der Klappe`],
+    [/^acknowledged at (.+)$/, (m, at) => `bestätigt um ${at}`],
+    [/^(\d+) chips read(?: at (.+))?$/, (m, n, at) => `${n} Chip${n === '1' ? '' : 's'} gelesen${at ? ` um ${at}` : ''}`],
+    [/^searching: request (\d+), round (\d+) of (\d+)$/, (m, n, round, rounds) => `sucht: Anfrage ${n} von 256, Runde ${round} von ${rounds}`],
+    [/^reading the memory of the flap: place (\d+)$/, (m, place) => `liest den Speicher der Klappe: Platz ${place}`],
+    [/^solved (\d+) more bytes? of the entries( from its own curfew write)?$/, (m, n, own) =>
+        `${n} weitere${n === '1' ? 's Byte' : ' Bytes'} der Einträge ermittelt${own ? ', aus dem eigenen Schreibbefehl' : ''}`],
+    [/^key known up to byte (\d+) of command type (\S+)$/, (m, n, type) => `Schlüssel bekannt bis Byte ${n} des Befehls ${type}`]
+];
+
+function de(text) {
+    if (!text) return text;
+    if (Object.hasOwn(TEXTS_DE, text)) return TEXTS_DE[text];
+    for (const [pattern, translate] of PATTERNS_DE) {
+        const match = pattern.exec(text);
+        if (match) return translate(...match);
+    }
+    return text;
+}
+
+// "Milo did not go out · 12:34": the name of the pet is kept as it is.
+function eventDe(text) {
+    const match = /^(.+?) (came in|went out|in|out|tried to go out|looked in|did not go out|did not come in|did not go through)( · .+)?$/
+        .exec(text ?? '');
+    if (!match) return text;
+    return `${match[1] === 'A pet' ? 'Ein Tier' : match[1]} ${DIRECTION_DE[match[2]]}${match[3] ?? ''}`;
+}
+
 function setText(id, value) {
     document.getElementById(id).textContent = value ?? '-';
 }
@@ -17,32 +131,32 @@ function setConnection(ok, text) {
 }
 
 const MQTT_TEXT = {
-    connected: 'MQTT connected',
-    disconnected: 'MQTT disconnected',
-    not_configured: 'MQTT not configured'
+    connected: 'MQTT verbunden',
+    disconnected: 'MQTT getrennt',
+    not_configured: 'MQTT nicht eingerichtet'
 };
 
 function flapClockText(clock, records) {
-    if (clock.synced_at) return `synchronised at ${clock.synced_at}`;
-    if (clock.key_proven) return 'synchronisation pending';
+    if (clock.synced_at) return `gestellt um ${clock.synced_at}`;
+    if (clock.key_proven) return 'wird demnächst gestellt';
     // such a flap does not send the reports the key of its clock is learnt from
-    if (records) return 'not set by the hub for a flap using records';
-    return 'waiting for enough hourly clock reports (up to 9 hours)';
+    if (records) return 'wird bei einer Klappe mit Records nicht laufend gestellt';
+    return 'wartet auf genügend stündliche Meldungen der Uhr (bis zu 9 Stunden)';
 }
 
 // key.ready already means key.session matches the flap's current one (flap_command_key_ready).
 // capture (capture.h) is the *deeper* key, reaching past this one (needed for the curfew): it
 // only ever arms once this key is ready (bridge_tick), so its progress belongs on this same line.
 function commandKeyText(key, session, capture, listening) {
-    if (!key) return 'none: needed by some flaps, see Listening mode';
+    if (!key) return 'keiner: Manche Klappen brauchen ihn, siehe Schlüsselsuche';
     if (!key.ready) {
-        const now = session ? session.id : 'unknown';
-        return `out of sync: captured for session ${key.session}, flap now on ${now} — capture it again`;
+        const now = session ? session.id : 'unbekannt';
+        return `passt nicht: gehört zu Sitzung ${key.session}, die Klappe hat jetzt ${now} (siehe Schlüsselsuche)`;
     }
-    if (!listening) return 'ready';
-    if (capture.armed) return `ready, capturing the curfew key: ${capture.frames.length} kept (3 needed)`;
-    if (capture.frames.length) return 'ready, curfew key capture done';
-    return 'ready';
+    if (!listening) return 'bereit';
+    if (capture.armed) return `bereit, zeichnet den Schlüssel der Ausgangssperre auf: ${capture.frames.length} behalten (3 nötig)`;
+    if (capture.frames.length) return 'bereit, Schlüssel der Ausgangssperre aufgezeichnet';
+    return 'bereit';
 }
 
 // Buttons telling where a pet is, when it did not use the flap.
@@ -50,7 +164,7 @@ function positionForm(pet) {
     const button = (name, label) => element('button', {type: 'submit', name, value: pet.slot,
         className: 'btn btn-light btn-small' + (pet.location === name ? ' active' : '')}, label);
     return element('form', {method: 'POST', action: '/location'},
-        button('inside', 'Inside'), button('outside', 'Outside'));
+        button('inside', 'Drinnen'), button('outside', 'Draussen'));
 }
 
 const ACCESS_NAMES = ['Unlocked', 'Indoor only', 'Keep Out', 'Locked'];
@@ -59,34 +173,34 @@ const ACCESS_NAMES = ['Unlocked', 'Indoor only', 'Keep Out', 'Locked'];
 function accessForm(pet, ready) {
     const known = pet.access !== null;
     const select = element('select', {name: 'access', required: true, disabled: !known || !ready},
-        ...ACCESS_NAMES.map(name => element('option', {selected: pet.access === name}, name)));
+        ...ACCESS_NAMES.map(name => element('option', {value: name, selected: pet.access === name}, accessDe(name))));
     const button = element('button', {type: 'submit', name: 'pet', value: pet.slot, disabled: !known || !ready,
-        className: 'btn btn-light btn-small'}, 'Set');
+        className: 'btn btn-light btn-small'}, 'Setzen');
     button.dataset.pet = pet.name;
     const remove = element('button', {type: 'submit', name: 'remove', value: pet.slot, disabled: !known || !ready,
-        className: 'btn btn-light btn-small', title: 'Remove the chip from the memory of the flap'}, 'Remove');
+        className: 'btn btn-light btn-small', title: 'Den Chip aus dem Speicher der Klappe löschen'}, 'Entfernen');
     remove.dataset.pet = pet.name;
     return element('form', {method: 'POST', action: '/command',
-        title: known ? '' : 'The flap has not told where it keeps this chip'}, select, button, remove);
+        title: known ? '' : 'Die Klappe hat nicht gemeldet, wo sie diesen Chip speichert'}, select, button, remove);
 }
 
 // The name of a pet, in a field changing it.
 function nameForm(pet) {
-    const button = element('button', {type: 'submit', className: 'btn btn-light btn-small'}, 'Save');
+    const button = element('button', {type: 'submit', className: 'btn btn-light btn-small'}, 'Speichern');
     button.dataset.pet = pet.name;
     return element('form', {method: 'POST', action: '/pets'},
         element('input', {type: 'hidden', name: 'slot', value: pet.slot}),
         element('input', {name: 'name', defaultValue: pet.name, maxLength: 31,
-            title: 'Name of the pet; save it empty to forget the pet'}),
+            title: 'Name des Tiers; leer speichern, um das Tier zu vergessen'}),
         button);
 }
 
 function petRow(pet, key) {
     const cell = (...content) => element('td', {}, ...content);
     const name = cell(nameForm(pet));
-    if (pet.chip) name.append(element('div', {className: 'muted chip'}, `chip ${pet.chip}`));
-    const row = element('tr', {}, name, cell(pet.location), cell(positionForm(pet)));
-    if (key) row.append(cell(element('strong', {}, pet.access ?? 'unknown')), cell(accessForm(pet, key.ready)));
+    if (pet.chip) name.append(element('div', {className: 'muted chip'}, `Chip ${pet.chip}`));
+    const row = element('tr', {}, name, cell(LOCATION_DE[pet.location] ?? pet.location), cell(positionForm(pet)));
+    if (key) row.append(cell(element('strong', {}, accessDe(pet.access) ?? 'unbekannt')), cell(accessForm(pet, key.ready)));
     return row;
 }
 
@@ -94,8 +208,8 @@ function petRow(pet, key) {
 // by the controls changing it.
 function petTable(pets, key) {
     const title = (text, colSpan = 1) => element('th', {colSpan}, text);
-    const titles = element('tr', {}, title('Pet'), title('Position', 2));
-    if (key) titles.append(title('Access', 2));
+    const titles = element('tr', {}, title('Tier'), title('Aufenthaltsort', 2));
+    if (key) titles.append(title('Recht', 2));
     return element('table', {className: 'pets'}, element('thead', {}, titles),
         element('tbody', {}, ...pets.map(pet => petRow(pet, key))));
 }
@@ -105,12 +219,12 @@ let shownPets = '';
 // Rebuilt only on a change, so that a button is not replaced while being pressed.
 function showPets(s) {
     const list = document.getElementById('pets');
-    setText('pets-summary', s.pets.length ? `· ${s.pets.length} pet${s.pets.length === 1 ? '' : 's'}` : '');
+    setText('pets-summary', s.pets.length ? `· ${s.pets.length} Tier${s.pets.length === 1 ? '' : 'e'}` : '');
     const content = JSON.stringify([s.pets, s.command_key]);
     if (content === shownPets || list.contains(document.activeElement)) return;
     shownPets = content;
     if (s.pets.length) list.replaceChildren(petTable(s.pets, s.command_key));
-    else list.textContent = 'No pet yet: they show up once the flap tells about them';
+    else list.textContent = 'Noch kein Tier: Sie erscheinen, sobald die Klappe sie meldet';
 }
 
 let shownTimes;     // the curfew times (register flap) last put in their fields
@@ -136,12 +250,12 @@ function showCurfew(s, ready) {
     const button = document.getElementById('curfew-button');
     button.disabled = !ready && !enabled;
     button.value = enabled ? 'off' : 'on';
-    button.textContent = enabled ? 'Disable curfew and unlock' : 'Enable curfew';
+    button.textContent = enabled ? 'Ausgangssperre ausschalten und entriegeln' : 'Ausgangssperre einschalten';
     button.classList.toggle('active', enabled);
-    setText('curfew-state', enabled ? 'on' : 'off');
-    setText('curfew-summary', `· ${enabled ? 'on' : 'off'}`);
-    setText('curfew-note', `The flap keeps its own curfew: saving writes these times into it${
-        flap ? ` (it has ${flap.lock_at} to ${flap.unlock_at})` : ''}.`);
+    setText('curfew-state', enabled ? 'ein' : 'aus');
+    setText('curfew-summary', `· ${enabled ? 'ein' : 'aus'}`);
+    setText('curfew-note', `Die Klappe führt ihre eigene Ausgangssperre: Speichern schreibt diese Zeiten hinein${
+        flap ? ` (dort steht ${flap.lock_at} bis ${flap.unlock_at})` : ''}.`);
     document.getElementById('curfew-note').hidden = false;
 }
 
@@ -174,20 +288,20 @@ function showCurfewMemory(s) {
     }
     const verified = s.curfew_write?.verified ?? [false, false, false, false];
     document.querySelectorAll('#curfew-memory-table tbody tr').forEach((row, i) => {
-        row.lastElementChild.textContent = verified[i] ? 'verified' : 'guessed';
+        row.lastElementChild.textContent = verified[i] ? 'geprüft' : 'geraten';
     });
     const ready = !!s.command_key.ready;
     document.getElementById('curfew-memory-read-button').disabled = !ready;
     document.getElementById('curfew-memory-write-button').disabled = !ready;
-    setText('curfew-memory-status', s.curfew_write?.status ?? s.curfew_read_status ?? '');
+    setText('curfew-memory-status', de(s.curfew_write?.status ?? s.curfew_read_status) ?? '');
     setText('curfew-memory-note',
-        'Start, end and on are the flap\'s own curfew entries (type 0x12): read automatically once ' +
-        'the key is ready, so editing one window keeps the others. A "guessed" window\'s real time is ' +
-        'not known past byte 24 of the command: the flap may reject it, or apply a different time than ' +
-        'the one typed in.');
+        'Beginn, Ende und Aktiv sind die Einträge der Klappe selbst (Typ 0x12). Sie werden gelesen, sobald ' +
+        'der Schlüssel bereit ist, damit beim Ändern eines Fensters die anderen erhalten bleiben. Bei einem ' +
+        'Fenster mit «geraten» reicht der Schlüssel nicht weit genug: Die Klappe kann es ablehnen oder eine ' +
+        'andere Zeit anwenden als die eingegebene.');
     document.getElementById('curfew-memory-note').hidden = false;
     const used = windows.filter(w => w?.on !== null && w?.on !== undefined).length;
-    setText('curfew-summary', `· ${used} window${used === 1 ? '' : 's'} read`);
+    setText('curfew-summary', `· ${used} Fenster gelesen`);
     // fetched once, not a form submission: the table then fills in on its own at the next
     // status refresh, instead of starting blank and risking a write before it is read
     if (ready && !s.curfew_memory && !curfewMemoryReadOnce) {
@@ -209,10 +323,10 @@ function curfewOverlapError(form) {
     const ranges = i => end[i] > start[i] ? [[start[i], end[i]]] : [[start[i], 1440], [0, end[i]]];
     for (let i = 0; i < 4; i++) {
         if (!on[i]) continue;
-        if (start[i] === end[i]) return `window ${i} cannot start and end at the same time`;
+        if (start[i] === end[i]) return `Fenster ${i} darf nicht zur gleichen Zeit beginnen und enden`;
         for (let j = i + 1; j < 4; j++) {
             if (on[j] && ranges(i).some(([as, ae]) => ranges(j).some(([bs, be]) => as < be && bs < ae))) {
-                return `windows ${i} and ${j} overlap or coincide`;
+                return `die Fenster ${i} und ${j} überschneiden sich oder sind gleich`;
             }
         }
     }
@@ -223,16 +337,16 @@ document.getElementById('curfew-memory-controls').addEventListener('submit', eve
     if (event.submitter?.value !== 'write') return;
     const overlap = curfewOverlapError(event.target);
     if (overlap) {
-        alert(`Cannot write: ${overlap}.`);
+        alert(`Schreiben nicht möglich: ${overlap}.`);
         event.preventDefault();
         return;
     }
     if (!curfewMemoryUnknown.length) return;
     const list = curfewMemoryUnknown.join(', ');
-    if (!confirm(`Window${curfewMemoryUnknown.length > 1 ? 's' : ''} ${list} ${
-            curfewMemoryUnknown.length > 1 ? 'were' : 'was'} never fully read: writing now sends ${
-            curfewMemoryUnknown.length > 1 ? 'them' : 'it'} as the form currently shows (blank = off), ` +
-            'which may not be the flap\'s real curfew. Continue anyway?')) {
+    if (!confirm(`Fenster ${list} ${
+            curfewMemoryUnknown.length > 1 ? 'wurden' : 'wurde'} nie vollständig gelesen: Schreiben sendet ${
+            curfewMemoryUnknown.length > 1 ? 'sie' : 'es'} so, wie es das Formular jetzt zeigt (leer = aus). ` +
+            'Das entspricht vielleicht nicht der echten Ausgangssperre der Klappe. Trotzdem fortfahren?')) {
         event.preventDefault();
     }
 });
@@ -247,7 +361,8 @@ let shownLock;    // the mode of the flap last put in the lock list
 // The lock mode, and the list changing it.
 function showLock(s, ready) {
     // during the curfew of the hub, the mode the flap is in too
-    setText('lock-mode', s.lock_mode === s.flap_mode ? s.lock_mode : `${s.lock_mode} (${s.flap_mode})`);
+    setText('lock-mode', s.lock_mode === s.flap_mode ? lockDe(s.lock_mode)
+        : `${lockDe(s.lock_mode)} (${lockDe(s.flap_mode)})`);
     const form = document.getElementById('lock-controls');
     const list = form.elements.lock;
     // only on a change, so that a choice not yet sent is kept
@@ -261,9 +376,9 @@ function showLock(s, ready) {
 
 // The session of the flap, and the state of its register key where one is expected.
 function sessionText(session, records) {
-    if (!session) return 'waiting for the flap';
-    const state = session.verified ? 'key verified' : records ? '' : 'key not verified yet';
-    return [`${session.id}${state ? ' - ' + state : ''}`, `key ${session.key}`].join(', ');
+    if (!session) return 'wartet auf die Klappe';
+    const state = session.verified ? 'Schlüssel geprüft' : records ? '' : 'Schlüssel noch nicht geprüft';
+    return [`${session.id}${state ? ' - ' + state : ''}`, `Schlüssel ${session.key}`].join(', ');
 }
 
 // A flap using records only takes commands while the key of its session is known.
@@ -275,25 +390,27 @@ function showControls(s) {
     document.getElementById('chip-controls').hidden = !s.command_key;
     const reading = s.chip_reading === 'reading';
     document.getElementById('chips-button').disabled = !s.command_key?.ready || reading;
-    setText('chips-state', reading ? 'reading, a few minutes' : s.chip_reading ?? 'read when the flap connects');
+    setText('chips-state', reading ? 'liest, dauert einige Minuten'
+        : de(s.chip_reading) ?? 'werden gelesen, wenn sich die Klappe verbindet');
     document.getElementById('time-controls').hidden = !s.command_key;
     document.getElementById('clock-title').hidden = !s.command_key;
     document.getElementById('time-button').disabled = !s.command_key?.ready;
     document.getElementById('time-offset').disabled = !s.command_key?.ready;
-    setText('time-state', s.time_set ?? 'sends what the other hub sends: UTC, no time zone');
+    setText('time-state', de(s.time_set) ?? 'sendet, was auch der andere Hub sendet: UTC, ohne Zeitzone');
     showCurfewMemory(s);
     // collapsed by default (no "open" attribute, see restoreViewState), not hidden: whether
     // there is still something to solve is not a reason to take the option away
     document.getElementById('curfew-resolve-card').hidden = !s.command_key;
     document.getElementById('curfew-resolve-button').disabled = !s.command_key?.ready;
-    setText('curfew-resolve-state', s.curfew_resolve_status ?? 'type in the flap\'s real curfew, known some other way, to solve more of the key');
+    setText('curfew-resolve-state', de(s.curfew_resolve_status)
+        ?? 'die echte Ausgangssperre der Klappe eintippen, um mehr vom Schlüssel zu ermitteln');
     const clock = s.record_clock;
     document.getElementById('clock-state').hidden = !clock;
     if (clock) {
         // a report reaches the hub a few seconds after the flap writes it: the flap then seems behind
         const late = -clock.offset_s;
-        setText('clock-state', `Clock of the flap, in its latest report: ${clock.utc} UTC, `
-            + (late >= 0 ? `${late} s before the hub heard it` : `${-late} s after the hub heard it`));
+        setText('clock-state', `Uhr der Klappe in ihrer letzten Meldung: ${clock.utc} UTC, `
+            + (late >= 0 ? `${late} s bevor der Hub sie hörte` : `${-late} s nachdem der Hub sie hörte`));
     }
 }
 
@@ -309,8 +426,8 @@ function chipRow(chip, label) {
     return element('form', {method: 'POST', action: '/pets', className: 'new-chip'},
         element('span', {}, `${label} ${chip}`),
         element('input', {type: 'hidden', name: 'chip', value: chip}),
-        element('input', {name: 'name', placeholder: 'Pet name', required: true, maxLength: 31}),
-        element('button', {type: 'submit', className: 'btn btn-light btn-small'}, 'Add this pet'));
+        element('input', {name: 'name', placeholder: 'Name des Tiers', required: true, maxLength: 31}),
+        element('button', {type: 'submit', className: 'btn btn-light btn-small'}, 'Dieses Tier hinzufügen'));
 }
 
 const shownChips = {};
@@ -326,26 +443,25 @@ function showChips(id, chips, label) {
 
 // A passage of the flap, with a list telling its direction where the hub cannot read it.
 function passageRow(passage) {
-    const who = passage.pet ?? 'Unknown chip';
-    const record = passage.record > 1 ? `, record ${passage.record}` : '';
-    const direction = {in: 'came in', out: 'went out'}[passage.direction]
-        ?? passage.direction ?? 'direction unknown';
+    const who = passage.pet ?? 'Unbekannter Chip';
+    const record = passage.record > 1 ? `, Record ${passage.record}` : '';
+    const direction = DIRECTION_DE[passage.direction] ?? passage.direction ?? 'Richtung unbekannt';
     const row = element('div', {className: 'passage'},
         element('p', {},
             element('strong', {}, `${passage.time ?? '--:--:--'} ${who}`),
             ` - ${direction} `,
             element('span', {className: 'muted'},
-                `(chip ${passage.chip_number ?? passage.chip}, code ${passage.code}${record})`)));
+                `(Chip ${passage.chip_number ?? passage.chip}, Code ${passage.code}${record})`)));
     // the direction bytes of other records mean nothing: only those of a pet calibrate them
     if (passage.slot && !passage.direction) {
         const option = (value, label) => element('option', {value}, label);
         row.append(element('form', {method: 'POST', action: '/passage'},
             element('input', {type: 'hidden', name: 'id', value: passage.id}),
-            element('select', {name: 'action', required: true, ariaLabel: 'What the pet did'},
-                element('option', {value: '', selected: true, disabled: true}, 'What did it do?'),
-                option('out', 'It went out'), option('in', 'It came in'),
-                option('not-out', 'It did not go out'), option('not-in', 'It did not come in')),
-            element('button', {type: 'submit', className: 'btn btn-light btn-small'}, 'Set')));
+            element('select', {name: 'action', required: true, ariaLabel: 'Was das Tier getan hat'},
+                element('option', {value: '', selected: true, disabled: true}, 'Was hat es getan?'),
+                option('out', 'Es ging hinaus'), option('in', 'Es kam herein'),
+                option('not-out', 'Es ging nicht hinaus'), option('not-in', 'Es kam nicht herein')),
+            element('button', {type: 'submit', className: 'btn btn-light btn-small'}, 'Setzen')));
     }
     return row;
 }
@@ -360,7 +476,7 @@ function showPassages(s) {
     if (content === shownPassages || chosen || list.contains(document.activeElement)) return;
     shownPassages = content;
     if (s.passages.length) list.replaceChildren(...s.passages.map(passageRow));
-    else list.textContent = 'Nothing since the hub started';
+    else list.textContent = 'Nichts seit dem Start des Hubs';
 }
 
 let listening = false;
@@ -378,21 +494,21 @@ let shownHeard = '';
 // The radio address of this hub, and the addresses heard while listening.
 function showHeard(s) {
     setText('hub-address', s.hub_address);
-    setText('hub-address-note', s.hub_address_default ? '(built from the MAC of this chip)' : '(taken from another hub)');
+    setText('hub-address-note', s.hub_address_default ? '(aus der MAC dieses Chips gebildet)' : '(von einem anderen Hub übernommen)');
     const reset = document.getElementById('hub-address-reset');
-    reset.replaceChildren(...(s.hub_address_default ? [] : [listenButton('use', 'default', 'Build it again',
-        'Back to the address built from the MAC of this chip')]));
+    reset.replaceChildren(...(s.hub_address_default ? [] : [listenButton('use', 'default', 'Neu bilden',
+        'Zurück zur Adresse aus der MAC dieses Chips')]));
     const content = JSON.stringify([s.heard, s.listen_filter, s.hub_address]);
     const list = document.getElementById('heard');
     if (content === shownHeard || list.contains(document.activeElement)) return;
     shownHeard = content;
     document.getElementById('listen-filter').hidden = !s.heard.some(p => p.role === 'hub');
     const filter = document.getElementById('listen-filter-list');
-    filter.replaceChildren(element('option', {value: 'all', selected: !s.listen_filter}, 'all the hubs'),
+    filter.replaceChildren(element('option', {value: 'all', selected: !s.listen_filter}, 'allen Hubs'),
         ...s.heard.filter(p => p.role === 'hub').map(p =>
             element('option', {value: p.address, selected: p.address === s.listen_filter}, p.address)));
     if (!s.heard.length) {
-        list.textContent = s.listening ? 'Nothing heard yet' : 'Start listening to see the addresses heard';
+        list.textContent = s.listening ? 'Noch nichts gehört' : 'Mithören starten, um die gehörten Adressen zu sehen';
         return;
     }
     const title = text => element('th', {}, text);
@@ -400,17 +516,17 @@ function showHeard(s) {
         const mine = p.address === s.hub_address;
         const actions = element('td', {});
         if (p.role === 'hub') {
-            actions.append(listenButton('filter', p.address, 'Filter', 'Show only the frames of this hub'));
-            if (!mine) actions.append(listenButton('use', p.address, 'Use this address',
-                'Take this address, to take its flap over without pairing it'));
+            actions.append(listenButton('filter', p.address, 'Filtern', 'Nur die Pakete dieses Hubs zeigen'));
+            if (!mine) actions.append(listenButton('use', p.address, 'Diese Adresse verwenden',
+                'Diese Adresse übernehmen, um seine Klappe ohne neues Koppeln zu übernehmen'));
         }
         const row = element('tr', {}, element('td', {}, element('code', {}, p.address)),
-            element('td', {}, mine ? `${p.role} (this hub)` : p.role), element('td', {}, String(p.frames)),
+            element('td', {}, (ROLE_DE[p.role] ?? p.role) + (mine ? ' (dieser Hub)' : '')), element('td', {}, String(p.frames)),
             element('td', {}, new Date(p.last * 1000).toLocaleTimeString()), actions);
         return row;
     });
     list.replaceChildren(element('table', {className: 'pets', id: 'heard-table'},
-        element('thead', {}, element('tr', {}, title('Address'), title('Seen as'), title('Frames'), title('Last'), title(''))),
+        element('thead', {}, element('tr', {}, title('Adresse'), title('Erkannt als'), title('Pakete'), title('Zuletzt'), title(''))),
         element('tbody', {}, ...rows)));
 }
 
@@ -419,16 +535,16 @@ function showHeard(s) {
 function showCapture(s) {
     const solved = document.getElementById('capture-solved');
     solved.hidden = !s.capture.solved;
-    solved.textContent = s.capture.solved ?? '';
+    solved.textContent = de(s.capture.solved) ?? '';
 }
 
 function showListening(s) {
     const on = s.listening;
     const button = document.getElementById('listen-button');
-    setText('listen-state', on ? 'listening, nothing is sent to the flap' : 'off, this hub answers the flap');
-    setText('debug-summary', on ? '· listening' : '');
+    setText('listen-state', on ? 'hört mit, der Klappe wird nichts gesendet' : 'aus, dieser Hub antwortet der Klappe');
+    setText('debug-summary', on ? '· hört mit' : '');
     button.value = on ? 'off' : 'on';
-    button.textContent = on ? 'Stop listening' : 'Start listening';
+    button.textContent = on ? 'Mithören beenden' : 'Mithören starten';
     button.disabled = false;
     // the log is the point of this mode: open it once, when the mode is first seen
     if (on && !listening) document.getElementById('debug').open = true;
@@ -441,20 +557,20 @@ function showStatus(s) {
     setConnection(s.mqtt === 'connected', MQTT_TEXT[s.mqtt]);
     showListening(s);
     setText('firmware', s.firmware);
-    setText('time', s.time ?? 'waiting for NTP');
+    setText('time', s.time ?? 'wartet auf NTP');
     setText('session', sessionText(s.session, s.command_key));
     setText('flap-clock', flapClockText(s.flap_clock, s.command_key));
     setText('command-key', commandKeyText(s.command_key, s.session, s.capture, s.listening));
-    setText('key-search', s.key_search || '-');
-    setText('command-status', s.command_status);
-    setText('battery', s.battery ? `${s.battery.volts.toFixed(2)} V (${s.battery.pct} %)` : 'waiting');
-    setText('last-event', s.last_event);
+    setText('key-search', de(s.key_search) || '-');
+    setText('command-status', de(s.command_status));
+    setText('battery', s.battery ? `${s.battery.volts.toFixed(2)} V (${s.battery.pct} %)` : 'wartet');
+    setText('last-event', eventDe(s.last_event));
     showPets(s);
     showControls(s);
     // a command is confirmed within seconds
     clearTimeout(soon);
     if (s.command_status.startsWith('sending')) soon = setTimeout(refreshStatus, 3000);
-    showChips('new-chips', s.new_chips, 'New chip');
+    showChips('new-chips', s.new_chips, 'Neuer Chip');
     showPassages(s);
 }
 
@@ -464,15 +580,15 @@ async function refreshStatus() {
         if (!response.ok) throw new Error(response.status);
         showStatus(await response.json());
     } catch (e) {
-        setConnection(false, 'Hub unreachable');
+        setConnection(false, 'Hub nicht erreichbar');
     }
 }
 
 function radioText(r) {
-    if (!r.started) return 'Radio not started yet (about 10 s after the Wi-Fi connection)';
-    const signal = r.frames ? `, last signal ${r.last_rssi} dBm` : '';
-    return `Channel ${r.channel} - received ${r.frames} (dropped ${r.dropped})${signal} - `
-        + `sent ${r.tx_done} (failed ${r.tx_failed})`;
+    if (!r.started) return 'Funk noch nicht gestartet (etwa 10 s nach der WLAN-Verbindung)';
+    const signal = r.frames ? `, letztes Signal ${r.last_rssi} dBm` : '';
+    return `Kanal ${r.channel} - empfangen ${r.frames} (verworfen ${r.dropped})${signal} - `
+        + `gesendet ${r.tx_done} (fehlgeschlagen ${r.tx_failed})`;
 }
 
 function logLine(line) {
@@ -488,10 +604,10 @@ let lastBoot = null, nextLine = 0;
 function keepLines(log) {
     const note = text => kept.set(`note:${log.boot}:${log.first}`, {text: `---- ${text} ----`, count: 1});
     if (log.boot !== lastBoot) {
-        if (lastBoot !== null) note('hub restarted');
+        if (lastBoot !== null) note('Hub neu gestartet');
         lastBoot = log.boot;
     } else if (log.first > nextLine) {
-        note(`${log.first - nextLine} lines missed`);
+        note(`${log.first - nextLine} Zeilen verpasst`);
     }
     // a line already received is updated in place: its count may have grown
     log.lines.forEach((line, i) => kept.set(`${log.boot}:${log.first + i}`, line));
@@ -518,7 +634,7 @@ let clearings = 0;    // a log requested before the latest clearing is out of da
 let dumpClearings = 0;    // the same for the dump, whose request takes a while: it is streamed
 
 function showLog() {
-    setPane('log', keptLines().join('\n') || 'Nothing yet');
+    setPane('log', keptLines().join('\n') || 'Noch nichts');
 }
 
 // Only fetched while actually shown (both the Debug panel and the Log section itself open):
@@ -534,13 +650,13 @@ async function refreshLog() {
         const log = await response.json();
         if (asked !== clearings) return;
         // the time shows that the log is alive even when nothing new arrives
-        setText('radio', `${radioText(log.radio)} - updated ${new Date().toLocaleTimeString()}`);
+        setText('radio', `${radioText(log.radio)} - aktualisiert ${new Date().toLocaleTimeString()}`);
         keepLines(log);
         showLog();
         // not while it is being typed in: the log is polled every few seconds
         if (document.activeElement !== logRoutineField) logRoutineField.value = log.routine ?? '';
     } catch (e) {
-        setText('radio', 'Hub unreachable');
+        setText('radio', 'Hub nicht erreichbar');
     }
 }
 
@@ -553,7 +669,7 @@ async function filterLog() {
             body: 'routine=' + encodeURIComponent(logRoutineField.value)});
         if (!response.ok) throw new Error(response.status);
     } catch (e) {
-        alert('The tags could not be saved.');
+        alert('Die Tags liessen sich nicht speichern.');
         return;
     }
     logRoutineField.blur();    // else the read-back leaves what was typed in
@@ -591,11 +707,11 @@ async function refreshRawdump() {
         const dump = await response.json();
         if (asked !== dumpClearings) return;    // cleared while this one was on its way
         lastRawdump = dump.frames.slice();
-        setPane('rawdump', lastRawdump.map(rawdumpLine).join('\n') || 'Nothing yet');
+        setPane('rawdump', lastRawdump.map(rawdumpLine).join('\n') || 'Noch nichts');
         // not while it is being typed in: the dump is polled every few seconds
         if (document.activeElement !== routineField) routineField.value = dump.routine ?? '';
     } catch (e) {
-        setText('rawdump', 'Hub unreachable');
+        setText('rawdump', 'Hub nicht erreichbar');
     }
 }
 
@@ -608,7 +724,7 @@ async function filterRawdump() {
             body: 'routine=' + encodeURIComponent(routineField.value)});
         if (!response.ok) throw new Error(response.status);
     } catch (e) {
-        alert('The tags could not be saved.');
+        alert('Die Tags liessen sich nicht speichern.');
         return;
     }
     routineField.blur();    // else the read-back leaves what was typed in
@@ -617,28 +733,28 @@ async function filterRawdump() {
 
 // Empties the ring of the hub, then what is shown: unlike the log, nothing else is kept here.
 async function clearRawdump() {
-    if (!confirm('Clear the raw dump? Save it first to keep it.')) return;
+    if (!confirm('Rohdaten leeren? Vorher speichern, um sie zu behalten.')) return;
     try {
         const response = await fetch('/rawdump/clear', {method: 'POST'});
         if (!response.ok) throw new Error(response.status);
     } catch (e) {
-        alert('The raw dump could not be cleared.');
+        alert('Die Rohdaten liessen sich nicht leeren.');
         return;
     }
     dumpClearings++;
     lastRawdump = [];
-    setText('rawdump', 'Nothing yet');
+    setText('rawdump', 'Noch nichts');
     refreshRawdump();
 }
 
 // Empties the log of the hub, then the lines kept here: else the next request brings them back.
 async function clearLog() {
-    if (!confirm('Clear the log? Save it first to keep it.')) return;
+    if (!confirm('Log leeren? Vorher speichern, um es zu behalten.')) return;
     try {
         const response = await fetch('/log/clear', {method: 'POST'});
         if (!response.ok) throw new Error(response.status);
     } catch (e) {
-        alert('The log could not be cleared.');
+        alert('Das Log liess sich nicht leeren.');
         return;
     }
     clearings++;
@@ -662,26 +778,26 @@ routineField.addEventListener('keydown', event => {
 document.getElementById('pets').addEventListener('submit', event => {
     const name = event.target.elements.namedItem('name');
     if (name && !name.value.trim()
-        && !confirm(`Forget ${event.submitter.dataset.pet}: its name, chip and position? Reading the flap adds `
-            + 'it again as a new pet if its chip is still there.')) {
+        && !confirm(`${event.submitter.dataset.pet} vergessen, mit Name, Chip und Aufenthaltsort? Steht der Chip noch `
+            + 'in der Klappe, kommt das Tier beim nächsten Lesen als neues Tier zurück.')) {
         event.preventDefault();
     }
     if (event.submitter?.name === 'remove'
-        && !confirm(`Remove ${event.submitter.dataset.pet} from the flap? Its chip is deleted from the memory of `
-            + 'the flap, so the pet cannot use it until it is added again with its button. The pet stays here.')) {
+        && !confirm(`${event.submitter.dataset.pet} aus der Klappe entfernen? Der Chip wird aus ihrem Speicher gelöscht: Das Tier `
+            + 'kann sie erst wieder benutzen, wenn es über ihre Taste neu angelernt ist. Hier bleibt es erhalten.')) {
         event.preventDefault();
         return;
     }
     const select = event.target.elements.access;
     if ((select?.value === 'Keep Out' || select?.value === 'Locked')
-        && !confirm(`${select.value} for ${event.submitter.dataset.pet}: it may be shut outside. Continue?`)) {
+        && !confirm(`${accessDe(select.value)} für ${event.submitter.dataset.pet}: Das Tier könnte ausgesperrt werden. Fortfahren?`)) {
         event.preventDefault();
     }
 });
 document.getElementById('lock-controls').addEventListener('submit', event => {
     const mode = event.target.elements.lock.value;
     if ((mode === 'Locked' || mode === 'Keep Out')
-        && !confirm(`${mode}: pets outside will not be able to come in. Continue?`)) {
+        && !confirm(`${lockDe(mode)}: Tiere, die draussen sind, kommen nicht mehr herein. Fortfahren?`)) {
         event.preventDefault();
     }
 });
@@ -692,12 +808,12 @@ logRoutineField.addEventListener('keydown', event => {
 });
 // Taking the address of a hub, or going back to the own one: that hub must stay unplugged
 document.addEventListener('submit', event => {
-    if (event.target.elements.use && !confirm('The flap will answer to this address: is the other hub unplugged?')) {
+    if (event.target.elements.use && !confirm('Die Klappe wird dieser Adresse antworten: Ist der andere Hub ausgesteckt?')) {
         event.preventDefault();
     }
 });
 document.getElementById('listen').addEventListener('submit', event => {
-    if (listening && !confirm('Is the other hub unplugged? This one will answer the flap again.')) {
+    if (listening && !confirm('Ist der andere Hub ausgesteckt? Dieser Hub antwortet der Klappe dann wieder.')) {
         event.preventDefault();
     }
 });
