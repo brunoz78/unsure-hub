@@ -1,76 +1,142 @@
-# Unsure Hub — local ESP32-C5 hub for SureFlap Cat Flap Connect
+# Unsure Hub – lokaler ESP32-C5-Hub für die SureFlap-Katzenklappe
 
-**English** | [Deutsch](README.de.md)
+**Deutsch** | [English](README.en.md)
 
-A **$7, 100% local replacement for the SureFlap / Sure Petcare Connect Hub** built on an **ESP32-C5** (dual-band 5 GHz Wi-Fi + IEEE 802.15.4) that talks directly to **Home Assistant** over MQTT.
+> [!NOTE]
+> Dies ist ein Fork von [kayl669/unsure-hub](https://github.com/kayl669/unsure-hub), das auf [simondo/unsure-hub](https://github.com/simondo/unsure-hub) aufbaut. Die Schlüsselsuche und die Batterieanzeige in Prozent stammen aus [sargeantpepper/unsure-hub](https://github.com/sargeantpepper/unsure-hub). Was an eigener Hardware geprüft ist, steht unter [Stand der Tests](#stand-der-tests). Beobachtungen mit einem Datum vor dem 30.12.2026 stammen aus diesen Projekten.
 
-No cloud account, no official SureFlap Hub, no companion server, no TLS hacks, and no subscriptions — just direct 802.15.4 / MiWi communication between your ESP32-C5 and your SureFlap Microchip Cat Flap Connect (Pet Door Connect untested).
+Ein **vollständig lokaler Ersatz für den SureFlap / Sure Petcare Connect Hub** auf Basis eines **ESP32-C5** (rund 10 Franken, WLAN mit 5 GHz und IEEE 802.15.4), der über MQTT direkt mit **Home Assistant** spricht.
+
+Kein Cloud-Konto, kein offizieller SureFlap-Hub, kein Begleitserver, keine TLS-Tricks und keine Abos: nur direkte Kommunikation per 802.15.4 / MiWi zwischen dem ESP32-C5 und der SureFlap Microchip Cat Flap Connect (Pet Door Connect ungetestet).
 
 ```
-┌──────────────────────┐   802.15.4 Ch 15 (PAN 0x3421)   ┌────────────────────┐   MQTT Discovery (5 GHz Wi-Fi)   ┌────────────────┐
-│ SureFlap Pet Door /  │ ◄─────────────────────────────► │   ESP32-C5 Board   │ ◄──────────────────────────────► │ Home Assistant │
-│ Cat Flap Connect     │   check-ins + 0x09 cmd window   │  (ESP-IDF v5.5+)   │        (your MQTT broker)        │  Dashboard     │
-└──────────────────────┘                                 └────────────────────┘                                  └────────────────┘
+┌──────────────────────┐  802.15.4 Kanal 15 (PAN 0x3421)  ┌────────────────────┐   MQTT Discovery (WLAN 5 GHz)   ┌────────────────┐
+│ SureFlap Pet Door /  │ ◄──────────────────────────────► │   ESP32-C5-Board   │ ◄─────────────────────────────► │ Home Assistant │
+│ Cat Flap Connect     │  Meldungen + 0x09-Befehlsfenster │  (ESP-IDF v5.5+)   │       (eigener MQTT-Broker)     │  Dashboard     │
+└──────────────────────┘                                  └────────────────────┘                                 └────────────────┘
 ```
 
-## Contents
+> [!IMPORTANT]
+> Diese Seite beschreibt die Firmware im Zweig [`feature/keysearch`](https://github.com/brunoz78/unsure-hub/tree/feature/keysearch). Der Code in `main` ist noch älter: Die gezeigte Weboberfläche, die Schlüsselsuche und die Signalstärke kommen erst nach dem Durchgangstest dazu. Zum Bauen bis dahin `feature/keysearch` verwenden.
 
-- [Features](#features)
-- [Hardware](#hardware-required--compatibility)
-- [Quick start](#quick-start)
-- [Home Assistant and MQTT](#home-assistant-and-mqtt)
-- [Wireless updates](#wireless-updates-ota)
-- [Flap clock](#flap-clock)
-- [Curfew](#curfew)
-- [Troubleshooting](#troubleshooting)
-- [Returning to the official hub](#returning-to-the-official-sureflap-hub)
-- [Protocol documentation](#protocol-documentation)
-- [Development](#development)
-- [Project layout](#project-layout)
+## Inhalt
 
-## Features
+- [Weboberfläche](#weboberflaeche)
+- [Funktionen](#funktionen)
+- [Hardware](#hardware)
+- [Stand der Tests](#stand-der-tests)
+- [Schnellstart](#schnellstart)
+- [Home Assistant und MQTT](#home-assistant-und-mqtt)
+- [Updates über WLAN](#updates-ueber-wlan)
+- [Uhr der Klappe](#uhr-der-klappe)
+- [Curfew (Ausgangssperre)](#curfew)
+- [Fehlersuche](#fehlersuche)
+- [Zurück zum offiziellen Hub](#zurueck-zum-offiziellen-hub)
+- [Protokoll](#protokoll)
+- [Entwicklung](#entwicklung)
+- [Projektaufbau](#projektaufbau)
 
-* **Full two-way local control:** Set lock mode (**Unlocked**, **Keep In**, **Keep Out**, **Locked**, **Curfew**) directly from Home Assistant.
-* **Native Home Assistant MQTT Auto-Discovery:** a **SureFlap Cat Flap** device with the battery, the curfew and the lock-mode `select`, and a device per pet with its location and the list correcting it — no HA token or YAML needed.
-* **Automatic clock sync + onboard curfew (register-based flaps):** the hub keeps the flap clock on NTP time, and the status page writes the curfew times into the flap's registers (`519–523`), so that the flap applies them even if Wi-Fi or Home Assistant goes down.
-* **Real-time pet tracking & telemetry:** per-pet inside/outside state (with an optional toggle mode for Pet Door Connect units that send `0x61` for both entries and normal-speed exits), `0x40` peek (`looked in`) decoding, last event, battery voltage/percentage, flap clock, and curfew state.
-* **Pet passages from long reports:** [pets recognised by their chip number](#passages), with the direction read with the [command key](#command-key), or told once on the status page.
-* **Auto-learning session keystream:** the hub recovers the flap's per-session XOR keystream on pair/re-pair and verifies it against NTP time before writing any register.
-* **Wi-Fi and 802.15.4 on one chip:** the ESP32-C5 has a single radio, shared through the ESP-IDF coexistence arbitration with Wi-Fi modem sleep. The hub connects over 5 GHz only.
-* **Takes over from a previous hub:** with the radio address of that hub, the flap keeps talking to "its" hub, without a new pairing. With any other address (the one the ESP32 builds from its own MAC by default), the flap pairs again with its button, or when its batteries are put back.
-* **Status LED:** on the on-board RGB LED, green while the flap is connected, blinking orange while the hub waits for it, blue in [listening mode](#listening), blinking red without Wi-Fi.
-* **Listening mode:** from the status page, the hub stays silent and [logs the exchanges of the flap with another hub](#listening).
-* **Flaps using records:** with a key [learnt in listening mode](#command-key), set the lock modes, a curfew applied by the hub and what each pet may do, from Home Assistant or the web pages, and follow the pets going in and out, with the battery of the flap. The hub [reads the chips of the flap](#flap-chips) when it connects.
-* **Web interface and wireless updates:** status page with a radio debug log, configuration page and ArduinoOTA-compatible updates.
+<a id="weboberflaeche"></a>
+
+## Weboberfläche
+
+Der Hub bringt seine eigene Webseite mit, auf Deutsch und Englisch. Namen, Chipnummern, Zeiten und Netzwerkangaben in den Bildern sind erfunden.
+
+<p align="center">
+  <img src="docs/images/status-de.png" width="620" alt="Statusseite mit Verriegelung, Batterie, Signalstärke, Tieren und Durchgängen">
+</p>
+
+Unter **Tiere** steht zu jedem Tier, ob es drinnen oder draussen ist, ob die Klappe seinen Chip kennt und was es darf. **Durchgänge** listet, wer wann durch die Klappe ging.
+
+<p align="center">
+  <img src="docs/images/phone-de.png" width="260" alt="Statusseite auf dem Handy, helle Darstellung">
+  &nbsp;
+  <img src="docs/images/phone-dark-de.png" width="260" alt="Statusseite auf dem Handy, dunkle Darstellung">
+</p>
+
+Die Seite passt sich dem Handy und der hellen oder dunklen Darstellung des Geräts an.
+
+Auf der Karte **Ausgangssperre** lassen sich bis zu vier Zeitfenster setzen, in denen der Hub die Klappe auf «Nur hinein» stellt ([experimentell](#curfew)):
+
+<p align="center">
+  <img src="docs/images/curfew-de.png" width="620" alt="Karte Ausgangssperre mit vier Zeitfenstern">
+</p>
+
+Einstellungen für WLAN, MQTT, Klappe und Uhr (hier der obere Teil der Seite):
+
+<p align="center">
+  <img src="docs/images/config-de.png" width="520" alt="Einstellungen für WLAN und MQTT">
+</p>
+
+## Funktionen
+
+* **Lokale Steuerung in beide Richtungen:** Der Verriegelungsmodus (**Unlocked**, **Keep In**, **Keep Out**, **Locked**, **Curfew**) lässt sich direkt in Home Assistant setzen.
+* **MQTT Discovery für Home Assistant:** ein Gerät **SureFlap Katzenklappe** mit Batterie, Curfew und Auswahlliste für den Verriegelungsmodus, dazu ein Gerät pro Tier mit Aufenthaltsort und einer Liste, um ihn zu korrigieren. Weder HA-Token noch YAML nötig.
+* **Automatische Uhr und Curfew in der Klappe (registerbasierte Klappen):** Der Hub hält die Uhr der Klappe auf NTP-Zeit. Die Statusseite schreibt die Curfew-Zeiten in die Register der Klappe (`519–523`), sodass sie auch bei Ausfall von WLAN oder Home Assistant gelten.
+* **Tiere und Messwerte in Echtzeit:** drinnen/draussen pro Tier (mit wählbarem Umschaltmodus für Pet Door Connect-Geräte, die `0x61` für Eintritte und für Austritte in normalem Tempo senden), Erkennung von `0x40` (Tier hat nur hineingeschaut, `looked in`), letztes Ereignis, Signalstärke der Klappe, Batteriespannung und -prozent (gerechnet für die auf der Konfigurationsseite gewählten Zellen: Alkaline oder 4 bzw. 5 NiMH-Akkus), Uhr der Klappe und Curfew-Zustand.
+* **Durchgänge aus langen Meldungen:** [Tiere werden an ihrer Chipnummer erkannt](#durchgaenge). Die Richtung wird mit dem [Command Key](#command-key) gelesen oder einmal auf der Statusseite angegeben.
+* **Selbstlernender Sitzungsschlüssel:** Der Hub ermittelt den XOR-Schlüsselstrom jeder Sitzung beim Koppeln und prüft ihn gegen die NTP-Zeit, bevor er ein Register schreibt.
+* **WLAN und 802.15.4 auf einem Chip:** Der ESP32-C5 hat nur ein Funkteil. Es wird über die Koexistenzsteuerung von ESP-IDF und den Schlafmodus des WLAN-Modems geteilt. Der Hub verbindet sich nur über 5 GHz.
+* **Übernahme von einem bisherigen Hub:** Mit dessen Funkadresse spricht die Klappe weiter mit «ihrem» Hub, ohne neu zu koppeln. Mit jeder anderen Adresse (standardmässig der aus der MAC des ESP32 gebildeten) koppelt sie neu, sobald ihre Taste gedrückt oder die Batterien wieder eingesetzt werden.
+* **Status-LED:** die RGB-LED auf dem Board. Grün: Klappe verbunden. Violett: verbunden, und ein Tier ist draussen. Orange blinkend: Hub wartet auf sie. Blau: [Mithörmodus](#mithoeren). Rot blinkend: kein WLAN.
+* **Mithörmodus:** Auf der Statusseite einschaltbar. Der Hub bleibt stumm und [protokolliert den Austausch der Klappe mit einem anderen Hub](#mithoeren).
+* **Klappen mit «Records»:** Mit einem Schlüssel, den der Hub [selbst ermittelt oder im Mithörmodus lernt](#command-key), lassen sich Verriegelungsmodus, ein vom Hub angewendeter Curfew und die Rechte jedes Tiers in Home Assistant oder auf der Weboberfläche setzen, Durchgänge verfolgen und die Batterie der Klappe ablesen. Beim Verbinden [liest der Hub die Chips der Klappe](#chips-der-klappe).
+* **Weboberfläche und Updates über WLAN:** Statusseite mit Funkprotokoll, Konfigurationsseite und Updates nach dem ArduinoOTA-Protokoll. Die Oberfläche gibt es auf Deutsch und Englisch, umschaltbar oben auf der Seite (**DE** / **EN**, jeder Browser merkt sich seine Wahl). Die Texte in Home Assistant sind deutsch. In den MQTT-Topics, in der API und im Log bleiben die englischen Namen: **Unlocked** heisst auf der Statusseite und in Home Assistant «Entriegelt» (als Recht eines Tiers «Frei»), **Keep In** «Nur hinein», **Keep Out** «Nur hinaus», **Locked** «Verriegelt» (als Recht «Gesperrt»), **Indoor only** «Nur drinnen» und **Curfew** «Ausgangssperre».
 
 ---
 
-## Hardware Required & Compatibility
+<a id="hardware"></a>
 
-* Any **ESP32-C5** dev board with 4 MB+ flash (e.g., ESP32-C5-DevKitC-1, ~$7) — chosen because it combines **5 GHz Wi-Fi** and **IEEE 802.15.4** on a single chip. **Tested on:** DFRobot **FireBeetle 2 ESP32-C5** (DFR1222). The status LED drives the WS2812 LED on GPIO27 of the Waveshare ESP32-C5-MINI-KIT and of the ESP32-C5-DevKitC-1; on another board, change `HUB_LED_GPIO` in `src/status_led.h` (`-1` disables it).
-* **Flap tested:** **SureFlap Microchip Cat Flap Connect**, both with register-based firmware and with a firmware [using records](#command-key). Leave the physical rotary dial in **Position 1 / Unlocked** so the motorized lock pins respond to wireless commands.
-* **Untested (may require register/direction adjustments):** SureFlap Microchip Pet Door Connect (DualScan), Microchip Pet Feeder Connect, and Felaqua Connect.
-* An MQTT broker (e.g. the Mosquitto add-on of Home Assistant) and NTP access from your network.
+## Hardware und Kompatibilität
+
+* **ESP32-C5-Board:** Dieser Fork läuft auf dem **DFRobot FireBeetle 2 ESP32-C5** (DFR1222, 4 MB Flash, USB-C), gekauft bei [Bastelgarage](https://www.bastelgarage.ch/firebeetle-2-esp32-c5-iot-development-board). Löten ist nicht nötig, Strom und Firmware kommen über USB-C. Andere ESP32-C5-Boards mit mindestens 4 MB Flash sollten auch gehen (z. B. ESP32-C5-DevKitC-1). Der C5 vereint **5-GHz-WLAN** und **IEEE 802.15.4** auf einem Chip.
+* **Status-LED:** voreingestellt ist die WS2812 an GPIO27 des Waveshare ESP32-C5-MINI-KIT und des ESP32-C5-DevKitC-1. Für ein anderes Board `HUB_LED_GPIO` in `src/status_led.h` anpassen (`-1` schaltet sie ab).
+* **Getestete Klappe:** **SureFlap Microchip Cat Flap Connect** (auf dem Typenschild der hier verwendeten Klappe steht `IDSCF`, die App von Sure Petcare zeigt Firmware `335.422`), mit einer Firmware, die [Records verwendet](#command-key) (in diesem Fork und bei kayl669), und mit registerbasierter Firmware (nur in den Ursprungsprojekten). Das Drehrad an der Klappe muss auf **Position 1 (Unlocked)** stehen, damit die Motorsperre auf Funkbefehle reagiert.
+* **Ungetestet (evtl. sind Register oder Richtungen anzupassen):** SureFlap Microchip Pet Door Connect (DualScan), Microchip Pet Feeder Connect und Felaqua Connect.
+* Ein MQTT-Broker (z. B. das Mosquitto-Add-on von Home Assistant) und NTP-Zugang aus dem eigenen Netz.
+
+<a id="stand-der-tests"></a>
+
+### Stand der Tests
+
+Geprüft am 30.12.2026 mit dem FireBeetle 2 ESP32-C5 und einer Klappe mit Records, ohne offiziellen Hub:
+
+| Funktion | Ergebnis |
+| --- | --- |
+| Klappe mit der eigenen Adresse des Hubs koppeln | funktioniert |
+| [Command Key](#command-key) ohne offiziellen Hub ermitteln | funktioniert |
+| Schlüssel nach einem Batteriewechsel | Nach vier Wechseln meldete sich die Klappe immer mit derselben Sitzung. Der gespeicherte Schlüssel galt weiter, auch nach einem gleichzeitigen Stromausfall von Hub und Klappe. |
+| Zurücksetzen der Klappe (Zahnrad rund 10 Sekunden drücken) | löscht die Tiere und die Zeiten der Ausgangssperre in der Klappe, Sitzung und Schlüssel blieben erhalten |
+| Tiere danach neu anlernen | funktioniert, der Hub erkennt sie wieder und zeigt sie als angelernt |
+| Uhr der Klappe nach einem Batteriewechsel | wird automatisch neu gestellt |
+| **Entriegelt** und **Verriegelt** | mit einem Tier an der Klappe bestätigt |
+| Chips lesen, Tiere erkennen | funktioniert, auch wenn das Tier nicht hindurchgeht |
+| Home Assistant über MQTT | Anzeige sowie Umschalten auf **Verriegelt** und **Entriegelt** bestätigt |
+| Signalstärke der Klappe, auf der Statusseite und in Home Assistant | funktioniert |
+| Durchgang hinein und hinaus | noch nicht geprüft |
+| **Nur hinein**, **Nur hinaus**, Rechte einzelner Tiere | noch nicht geprüft |
+| Ausgangssperre, vom Hub gesteuert | **experimentell**: schaltete zur eingestellten Zeit um, mit einem Tier noch nicht geprüft |
+| Ausgangssperre, in der Klappe gespeichert | **experimentell**: Lesen funktioniert, Geschriebenes übernahm die Klappe nicht |
 
 > [!WARNING]
-> **Pet Safety & Disclaimer:** This is an independent, reverse-engineered open-source project and is **not affiliated with, endorsed by, or connected to Sure Petcare / SureFlap** (all product names and trademarks belong to their respective owners). Software bugs, RF interference, or power loss could cause a flap to lock a pet inside or outside unexpectedly. Always verify lock behavior thoroughly before relying on it, keep the flap's onboard curfew configured as a fallback where the flap supports it (see [Curfew](#curfew)), and never rely on this project as the sole safeguard for your pet's welfare.
+> **Sicherheit der Tiere und Haftungsausschluss:** Dies ist ein unabhängiges, per Reverse Engineering entstandenes Open-Source-Projekt. Es steht **in keiner Verbindung zu Sure Petcare / SureFlap** und wird von dort weder unterstützt noch empfohlen (alle Produktnamen und Marken gehören ihren Inhabern). Softwarefehler, Funkstörungen oder Stromausfall können dazu führen, dass die Klappe ein Tier unerwartet ein- oder aussperrt. Prüfe das Verhalten der Verriegelung gründlich, bevor du dich darauf verlässt, lass den Curfew in der Klappe als Rückfallebene eingerichtet, sofern sie das unterstützt (siehe [Curfew](#curfew)), und verlass dich für das Wohl deines Tiers nie allein auf dieses Projekt.
 
 ---
 
-## Quick Start
+## Schnellstart
 
-### 1. Flash the ESP32-C5 over USB
+### 1. ESP32-C5 über USB flashen
 
-With [PlatformIO](https://platformio.org/), from the project folder (on Windows use PowerShell or CMD, not Git Bash):
+Mit [PlatformIO](https://platformio.org/) im Projektordner (unter Windows PowerShell oder CMD verwenden, nicht Git Bash):
 
 ```bash
-pio run -t upload                # firmware
-pio run -t uploadfs -t monitor   # web pages (data/), then the serial log
+pio run -t upload                # Firmware
+pio run -t uploadfs -t monitor   # Webseiten (data/), danach das serielle Log
 ```
 
-Both are needed: without its web pages, the hub answers `Asset missing` and cannot be configured.
+Es braucht beides: Ohne die Webseiten antwortet der Hub mit `Asset missing` und lässt sich nicht konfigurieren.
 
-Or with ESP-IDF 5.5, where the web pages are written separately too:
+Oder mit ESP-IDF 5.5, wo die Webseiten ebenfalls separat geschrieben werden:
 
 ```bash
 idf.py set-target esp32c5 && idf.py build flash
@@ -78,247 +144,262 @@ python $IDF_PATH/components/spiffs/spiffsgen.py 0x20000 data build/storage.bin
 esptool.py --chip esp32c5 write_flash 0x3A0000 build/storage.bin
 ```
 
-### 2. Configure the Hub
+### 2. Hub konfigurieren
 
-1. Join the open Wi-Fi network **`SureFlap-hub`** (2.4 GHz). A captive portal should open the configuration page; otherwise open **`http://192.168.4.1/`**.
-2. Fill in Wi-Fi (a 5 GHz network), country code, MQTT server and credentials, time zone and an **OTA password**, then save. The pets are named on the status page, once the flap has told about them.
+1. Mit dem offenen WLAN **`SureFlap-hub`** (2,4 GHz) verbinden. Die Konfigurationsseite sollte sich von selbst öffnen, sonst **`http://192.168.4.1/`** aufrufen.
+2. WLAN (ein 5-GHz-Netz), Ländercode, MQTT-Server und Zugangsdaten, Zeitzone und ein **OTA-Passwort** eintragen und speichern. Die Tiere werden auf der Statusseite benannt, sobald die Klappe sie gemeldet hat.
 
-Afterwards the hub's page is at **`http://unsure-hub.local/`** (or its IP address): live status, **Configuration** (`/config`) and restart. Configuration and restart are protected by HTTP Basic authentication (user `admin`, password = OTA password). Settings are stored in NVS flash and survive updates.
+Danach ist die Seite des Hubs unter **`http://unsure-hub.local/`** (oder seiner IP-Adresse) erreichbar: Status, **Einstellungen** (`/config`) und Neustart. Konfiguration und Neustart sind per HTTP Basic geschützt (Benutzer `admin`, Passwort = OTA-Passwort). Die Einstellungen liegen im NVS-Flash und bleiben bei Updates erhalten.
 
-* **Time zone:** a POSIX TZ string (default `CET-1CEST,M3.5.0,M10.5.0/3`, central Europe; UK: `GMT0BST,M3.5.0/1,M10.5.0`). It must match the flap clock. A flap previously connected to an official hub keeps its clock in UTC: use `UTC0` (times and curfew are then in UTC).
+* **Zeitzone:** eine POSIX-TZ-Angabe (Standard `CET-1CEST,M3.5.0,M10.5.0/3`, Mitteleuropa; Grossbritannien: `GMT0BST,M3.5.0/1,M10.5.0`). Sie muss zur Uhr der Klappe passen. Eine Klappe, die vorher an einem offiziellen Hub hing, führt ihre Uhr in UTC: dann `UTC0` verwenden (Zeiten und Curfew sind dann ebenfalls in UTC).
 
-### 3. Connect the Cat Flap
+### 3. Katzenklappe verbinden
 
-Open **Debug log** on the hub's status page to follow the connection. The radio starts about 10 seconds after the Wi-Fi connection (`started 802.15.4 on ch 15 PAN 0x3421`), then:
+Auf der Statusseite **Log** (unter **Diagnose**) öffnen, um die Verbindung zu verfolgen. Der Funk startet etwa 10 Sekunden nach der WLAN-Verbindung (`started 802.15.4 on ch 15 PAN 0x3421`), dann:
 
-| Line | Meaning |
+| Zeile | Bedeutung |
 |---|---|
-| `beaconreq` | the flap is looking for a hub |
-| `assoc`, then `start` | it is joining |
-| `online`, every few seconds | it is connected |
-| `data` | it sends reports; **Flap session** appears on the status page |
+| `beaconreq` | die Klappe sucht einen Hub |
+| `assoc`, dann `start` | sie meldet sich an |
+| `online`, alle paar Sekunden | sie ist verbunden |
+| `data` | sie sendet Meldungen; auf der Statusseite erscheint **Sitzung der Klappe** |
 
-Lock commands stay refused until the hub has verified the session key against the flap clock across an even and an odd hour. [Automatic clock synchronisation](#flap-clock) starts a few hours later. A flap [using records](#command-key) needs its command key instead.
+Verriegelungsbefehle werden abgelehnt, bis der Hub den Sitzungsschlüssel über eine gerade und eine ungerade Stunde gegen die Uhr der Klappe geprüft hat. Der [automatische Uhrabgleich](#uhr-der-klappe) beginnt einige Stunden später. Eine Klappe [mit Records](#command-key) braucht stattdessen ihren Command Key.
 
-<a id="take-over"></a>
+<a id="uebernahme"></a>
 
-#### Take over from a previous hub
+#### Einen bisherigen Hub übernehmen
 
-This is the method tested with a flap previously connected to an official hub. The ESP32 uses the radio address of that hub, so once the address is set, **the two must never be powered at the same time**, unless the ESP32 is [listening](#listening).
+Diese Methode wurde mit einer Klappe getestet, die vorher an einem offiziellen Hub hing. Der ESP32 benutzt dabei die Funkadresse dieses Hubs. Ist sie einmal gesetzt, **dürfen die beiden nie gleichzeitig eingeschaltet sein**, ausser der ESP32 [hört nur mit](#mithoeren).
 
-1. On the status page, press **Start listening**: the ESP32 logs the frames and answers none.
-2. Plug in the previous hub and wait until the flap is connected to it (press the flap's settings button if needed).
-3. In the **Debug** card, the table of the addresses heard shows the flap and that hub.
-4. **Unplug the previous hub.**
-5. Press **Use this address** on the line of that hub: the address of this hub is now the one of the previous hub, kept across restarts (**Build it again** goes back to the one built from the MAC of the chip). There is no field for it on the configuration page.
-6. Press **Stop listening**.
-7. The flap looks for its hub by itself, in bursts about a minute apart.
+1. Auf der Statusseite **Mithören starten** drücken: Der ESP32 protokolliert die Funkpakete und beantwortet keine.
+2. Den bisherigen Hub einstecken und warten, bis die Klappe mit ihm verbunden ist (nötigenfalls die Einstelltaste der Klappe drücken).
+3. In der Karte **Diagnose** zeigt die Tabelle der gehörten Adressen die Klappe und diesen Hub.
+4. **Den bisherigen Hub ausstecken.**
+5. In der Zeile dieses Hubs **Diese Adresse verwenden** drücken: Dieser Hub hat nun die Adresse des bisherigen und behält sie über Neustarts (**Neu bilden** kehrt zur Adresse aus der MAC des Chips zurück). Auf der Konfigurationsseite gibt es dafür kein Feld.
+6. **Mithören beenden** drücken.
+7. Die Klappe sucht ihren Hub von selbst, in Schüben im Abstand von etwa einer Minute.
 
-#### Pair with the ESP32's own address
+#### Mit der eigenen Adresse des ESP32 koppeln
 
-Unplug any other hub, then press the settings/cog button of the flap (or power-cycle its batteries if it isn't paired to another hub). This path has not been confirmed with the current replies: if it stops at `beaconreq`, use the take-over method.
+Alle anderen Hubs ausstecken, dann die Einstelltaste (Zahnrad) der Klappe drücken (oder die Batterien kurz entfernen, falls sie mit keinem anderen Hub gekoppelt ist). Dieser Weg ist an einer Klappe mit Records [bestätigt](#stand-der-tests). Bleibt es bei `beaconreq`, die Übernahme verwenden.
 
-Seen on a flap using records that was following the address of an official hub (2026-12-09), after **Build it again** gave the hub the address built from its own MAC, with the official hub unplugged and never plugged back:
+Beobachtet an einer Klappe mit Records, die der Adresse eines offiziellen Hubs folgte (2026-12-09). **Neu bilden** hatte dem Hub die Adresse aus seiner eigenen MAC gegeben, der offizielle Hub war ausgesteckt und blieb es:
 
-* The flap did not follow by itself: its frames, sent to the old address, were dropped by the radio, and it sent nothing else for the 9 minutes watched.
-* After the button of the flap was pressed, it sent `beaconreq`, `assoc` and `start` and went on checking in every 5 s.
-* Its **session and the command key learnt earlier were kept**: the hub does not send the `0e` message with which the official hub opens a session. The memory of the flap was read with that key (the four chips, with their access), after the flap had repeated for a while a record of its lock mode instead of answering, which the log shows as `answer not understood`; the first reading ended 30 minutes after, a second one at once.
-* The button of the flap also starts its adding of a pet, which the hub reads as `a pet was added at the flap`.
+* Die Klappe folgte nicht von selbst: Ihre Pakete an die alte Adresse verwarf das Funkteil, und in den 9 beobachteten Minuten sendete sie sonst nichts.
+* Nach dem Druck auf ihre Taste sendete sie `beaconreq`, `assoc` und `start` und meldete sich danach wieder alle 5 s.
+* **Sitzung und früher gelernter Command Key blieben erhalten:** Der Hub sendet die Nachricht `0e` nicht, mit der der offizielle Hub eine Sitzung eröffnet. Der Speicher der Klappe liess sich mit diesem Schlüssel lesen (die vier Chips mit ihren Rechten). Zuvor hatte die Klappe eine Weile einen Record ihres Verriegelungsmodus wiederholt, statt zu antworten; das Log zeigt das als `answer not understood`. Das erste Auslesen endete nach 30 Minuten, ein zweites sofort.
+* Die Taste der Klappe startet auch das Hinzufügen eines Tiers. Der Hub liest das als `a pet was added at the flap`.
 
-So the key is tied to the session of the flap, not seen to depend on the radio address; but a new session (batteries, another hub opening one) still needs the key to be captured again in [listening mode](#listening). Going back to the address of the other hub, before the flap re-associates, makes it follow again with the same session.
+Der Schlüssel hängt also an der Sitzung der Klappe und nach bisheriger Beobachtung nicht an der Funkadresse. Eine neue Sitzung (etwa durch einen anderen Hub, der eine eröffnet) verlangt aber einen neuen Schlüssel, den der Hub [selbst ermittelt](#command-key) oder im [Mithörmodus](#mithoeren) lernt. Kehrt man zur Adresse des anderen Hubs zurück, bevor sich die Klappe neu angemeldet hat, folgt sie wieder mit derselben Sitzung.
 
-<a id="listening"></a>
+<a id="mithoeren"></a>
 
-#### Listening mode
+#### Mithörmodus
 
-**Start listening**, on the status page, turns the ESP32 into an observer of the flap and another hub, for instance to study what this firmware does not send yet.
+**Mithören starten** auf der Statusseite macht den ESP32 zum Beobachter der Klappe und eines anderen Hubs, etwa um zu untersuchen, was diese Firmware noch nicht sendet.
 
-* Nothing is sent, not even radio acknowledgements, so the other hub may use the same radio address.
-* Every hub of the network is heard, whatever its radio address: the **Debug** card lists the addresses (up to 8, the flap included) with what each is, how many frames it sent and when the last one came. **Filter**, or the list **Log of**, limits the log to the frames of one hub and those of the flap addressed to it; listening again, or stopping it, shows them all.
-* The debug log shows the frames of both as if they were the ESP32's own: those of the flap as received (`beaconreq`, `assoc`, `start`, `online`, `data`, `ack`, `txcmd-ack`, `resync`), those of the other hub as sent (`txbeacon`, `txassoc`, `txstart`, `txsleep`, `txwake`, `txack`, `txcmd`). `unknown` and `txunknown` are messages the firmware does not name; a frame whose sender cannot be told yet is logged whole, as `raw`.
-* Check-ins and the replies sending the flap back to sleep are merged, with a count: only the latest of each is shown.
-* The reports of the flap are decoded as usual, so [passages](#passages) are listed and Home Assistant keeps following the pets. Commands to the flap are refused.
-* The ESP32 only holds the latest 60 lines. Keep the status page open: it keeps all those it receives, says when some were missed (a browser may slow down a hidden tab), and **Save the log** downloads them. **Clear the log** empties it, on the page and on the ESP32, with the password of the configuration page.
-* The mode is kept across restarts and updates. The LED is blue.
+* Es wird nichts gesendet, nicht einmal Empfangsbestätigungen. Der andere Hub darf darum dieselbe Funkadresse haben.
+* Jeder Hub des Netzes wird gehört, egal mit welcher Funkadresse: Die Karte **Diagnose** listet die Adressen (bis zu 8, die Klappe inbegriffen) mit ihrer Rolle, der Zahl der Pakete und dem Zeitpunkt des letzten. **Filtern** oder die Liste **Log von** beschränkt das Log auf die Pakete eines Hubs und die an ihn gerichteten der Klappe. Erneutes Starten oder Beenden des Mithörens zeigt wieder alle.
+* Das Log zeigt die Pakete beider so, als wären es die eigenen des ESP32: die der Klappe als empfangen (`beaconreq`, `assoc`, `start`, `online`, `data`, `ack`, `txcmd-ack`, `resync`), die des anderen Hubs als gesendet (`txbeacon`, `txassoc`, `txstart`, `txsleep`, `txwake`, `txack`, `txcmd`). `unknown` und `txunknown` sind Nachrichten, die die Firmware nicht benennen kann. Ein Paket, dessen Absender noch unklar ist, steht vollständig als `raw` im Log.
+* Regelmässige Meldungen und die Antworten, die die Klappe wieder schlafen schicken, werden mit einem Zähler zusammengefasst; nur die jeweils letzte erscheint.
+* Die Meldungen der Klappe werden wie üblich ausgewertet: [Durchgänge](#durchgaenge) erscheinen in der Liste, und Home Assistant folgt den Tieren weiter. Befehle an die Klappe werden abgelehnt.
+* Der ESP32 hält nur die letzten 60 Zeilen. Die Statusseite offen lassen: Sie behält alle empfangenen, meldet verpasste (ein Browser kann verdeckte Tabs verlangsamen), und **Log speichern** lädt sie herunter. **Log leeren** leert das Log auf der Seite und auf dem ESP32, mit dem Passwort der Konfigurationsseite.
+* Der Modus bleibt über Neustarts und Updates erhalten. Die LED ist blau.
 
-Place the ESP32 where it hears both. It shares its radio with Wi-Fi, so a frame can be missed: repeat what you want to capture.
+Den ESP32 so aufstellen, dass er beide hört. Er teilt sein Funkteil mit dem WLAN, darum kann ein Paket verloren gehen: Was aufgezeichnet werden soll, wiederholen.
 
 > [!IMPORTANT]
-> Start listening **before** plugging in the other hub. If both use the same radio address, unplug the other hub before pressing **Stop listening**, erasing the settings or installing an older firmware, which ignores this mode.
+> Das Mithören **vor** dem Einstecken des anderen Hubs starten. Haben beide dieselbe Funkadresse, den anderen Hub ausstecken, bevor **Mithören beenden** gedrückt, die Einstellungen gelöscht oder eine ältere Firmware installiert wird, die diesen Modus nicht kennt.
 
 <a id="command-key"></a>
 
-#### Commands of a flap using records
+#### Befehle für eine Klappe mit Records
 
-Some flaps take their settings as [records](docs/PROTOCOL.md#records) which the keystream learnt from their reports does not cover. The hub learns the key of such a flap from changes made through another hub:
+Manche Klappen nehmen ihre Einstellungen als [Records](docs/PROTOCOL.md#records) entgegen, für die der aus ihren Meldungen gelernte Schlüsselstrom nicht reicht. Den Schlüssel dafür (Command Key) bekommt der Hub auf zwei Wegen.
 
-1. **Start listening**, then plug in the other hub and wait until the flap is connected to it.
-2. In its app, change the lock mode, once or twice, ending with the one you want. The log reads `Command key learnt for session …`; wait for it after the **last** change, as another session may start at any time.
-3. Unplug the other hub, then **Stop listening**.
+**Ohne anderen Hub.** Der Hub ermittelt den Schlüssel in jeder neuen Sitzung selbst aus den Meldungen der Klappe. Den Fortschritt zeigen die Zeilen `KEYSEARCH …` im Log und **Schlüsselsuche** auf der Statusseite:
 
-**Command key** on the status page then reads `ready`. The status page and Home Assistant can then:
+1. Er hört zu: Eine Statusmeldung und ein Durchgang (ein Tier, oder die Klappe öffnet sich ohne Chip) ergeben den grössten Teil des Schlüssels.
+2. Dann fragt er bei jeder zweiten Anmeldung der Klappe ihren Speicher ab und probiert dabei die 256 möglichen Prüfsummen durch (höchstens rund 45 Minuten; geht eine Anfrage verloren, beginnt eine neue Runde).
+3. Er liest den Speicher der Klappe, was die letzten Bytes ergibt. Im Log erscheint `Command key learnt for session …`.
+4. Er stellt die Uhr der Klappe und prüft sie. Die Uhrzeit stimmt danach, das Datum in der Klappe eventuell nicht.
 
-* set the lock modes **Unlocked**, **Keep In**, **Keep Out** and **Locked**. Locked keeps the pets outside from coming in; its value comes from [PetHubLocal](https://github.com/plambrechtsen/pethublocal);
-* turn on the **curfew of the hub**, with the `Curfew` lock mode in Home Assistant: the hub sends **Keep In** and **Unlocked** at the times of its [curfew windows](#curfew), so it only changes while the hub is powered and hears the flap. A failed change is sent again every minute. Choosing another lock mode ends the curfew. Writing a curfew into the flap itself is [experimental](#curfew);
-* set what each pet may do: **Unlocked**, **Indoor only**, **Keep Out** or **Locked**, from a list next to its current access on the status page, or from its list in Home Assistant. They are greyed out until the flap has told where it keeps the chip. **Keep Out** lets the pet go out and keeps it from coming back in; **Locked** keeps it from going through either way. Mind where the pet is when choosing one of them, as it may be shut outside.
+Die Abfragen ändern keine Einstellung der Klappe, nur ihre Uhr wird gestellt. Der Hub behält die Schlüssel der letzten 32 Sitzungen und verwendet sie wieder, wenn die Klappe zu einer davon zurückkehrt. In den [eigenen Tests](#stand-der-tests) war das nach jedem Batteriewechsel so, eine neue Suche war nicht nötig. Im Mithörmodus sendet diese Suche nichts.
 
-The same key reads, in the reports of the flap, the direction of the [passages](#passages) and the battery voltage. The flap seldom gives the latter (once in one night observed), so it may stay empty for a day.
+**Von einem anderen Hub.** Der Hub lernt den Schlüssel auch aus Änderungen, die über einen anderen Hub gemacht werden:
 
-<a id="flap-chips"></a>
+1. **Mithören starten** drücken, dann den anderen Hub einstecken und warten, bis die Klappe mit ihm verbunden ist.
+2. In dessen App den Verriegelungsmodus ein- oder zweimal ändern, zuletzt auf den gewünschten. Im Log erscheint `Command key learnt for session …`. Nach der **letzten** Änderung darauf warten, denn jederzeit kann eine neue Sitzung beginnen.
+3. Den anderen Hub ausstecken, dann **Mithören beenden** drücken.
 
-**Chips of the flap.** The hub reads the memory of the flap by itself shortly after the flap connects: after a restart, after listening mode, or when the flap comes back after two minutes of silence. It also reads it as soon as the flap reports that a pet was added with its button. **Read the chips of the flap**, on the status page, reads it again at any time. **Remove**, next to the access of a pet, deletes its chip from the memory of the flap as the official hub does (the pet stays configured here, and is added to the flap again with its button); the value it writes was deduced from captures and confirmed on the flap: it reports the removal, and the pet is read again when it is added back with the button of the flap. **Set the time of the flap** sends the command the official hub sends after a change of time zone or curfew: UTC, no time zone. An **offset** field next to the button sends the time moved by that many minutes (to see whether the clock of the flap follows it; send 0 to put it right again). The status page also shows the time the flap writes in its latest report (UTC), read with the command key, to see whether it is right: the command was checked to set it, forwards and backwards.
+Auf der Statusseite steht unter **Hub** bei **Befehlsschlüssel** nun `bereit`. Statusseite und Home Assistant können dann:
 
-* The flap sends its places one at a time: a reading takes a few minutes. A lock or access command goes first, and the reading starts again afterwards.
-* The pets get the access the flap has for them, and their access lists can be used.
-* A chip of no configured pet is **added as a new pet** (`Pet 5`, …) in a free slot, with its Home Assistant entities: name it on the status page. Saving an empty name there forgets the pet; it is added again at the next reading if its chip is still in the flap.
-* A pet whose chip has left the flap is kept, with its access list greyed out.
+* den Verriegelungsmodus **Unlocked**, **Keep In**, **Keep Out** und **Locked** setzen. Locked verhindert, dass Tiere von draussen hereinkommen; der Wert stammt von [PetHubLocal](https://github.com/plambrechtsen/pethublocal);
+* den **Curfew des Hubs** einschalten, mit dem Modus `Ausgangssperre` in Home Assistant: Der Hub sendet zu den Zeiten seiner [Curfew-Fenster](#curfew) **Keep In** und **Unlocked**. Umgeschaltet wird darum nur, solange der Hub Strom hat und die Klappe hört. Eine misslungene Änderung wird erneut gesendet, wenn die Klappe nach 90 Sekunden nicht geantwortet hat. Ein anderer Verriegelungsmodus beendet den Curfew. Einen Curfew in die Klappe selbst zu schreiben, ist [experimentell](#curfew);
+* die Rechte jedes Tiers setzen: **Unlocked**, **Indoor only**, **Keep Out** oder **Locked**, in der Liste **Recht** des Tiers auf der Statusseite oder in Home Assistant. Die Listen sind ausgegraut, bis die Klappe gemeldet hat, wo sie den Chip speichert. **Keep Out** lässt das Tier hinaus, aber nicht wieder herein; **Locked** sperrt beide Richtungen. Achte darauf, wo das Tier gerade ist, sonst wird es womöglich ausgesperrt.
 
-Keep in mind:
+Mit demselben Schlüssel liest der Hub aus den Meldungen die Richtung der [Durchgänge](#durchgaenge) und die Batteriespannung. Letztere sendet die Klappe selten (beobachtet: einmal in einer Nacht). Bis dahin, und auch ohne Schlüssel, stammt der Wert aus den regelmässigen Anmeldungen der Klappe, die ihn unverschlüsselt enthalten. Dieser Rohwert ist nicht bei jeder Klappe richtig umgerechnet (beobachtet: 6,02 V statt 5,55 V). Sobald eine Meldung die Spannung genannt hat, zeigt er darum nur noch, wie sie sich seither verändert.
 
-* The key holds as long as the session of the flap: after its batteries are removed, a new pairing or another hub, capture it again.
-* This was worked out with one flap over one afternoon: check at the flap that a command did what you expect.
+<a id="chips-der-klappe"></a>
 
-<a id="curfew-capture"></a>
+**Chips der Klappe.** Kurz nachdem sich die Klappe verbunden hat, liest der Hub ihren Speicher von selbst: nach einem Neustart, nach dem Mithören oder wenn sie nach zwei Minuten Stille zurückkehrt. Ebenso, sobald sie meldet, dass über ihre Taste ein Tier hinzugefügt wurde. **Chips der Klappe lesen** auf der Statusseite liest ihn jederzeit neu.
 
-#### The deeper key of a curfew
+**Aus der Klappe entfernen** (bei jedem Tier unter **Name und Chip**) löscht dessen Chip aus dem Speicher der Klappe, wie es der offizielle Hub tut. Das Tier bleibt hier konfiguriert und wird über die Taste der Klappe wieder hinzugefügt. Der geschriebene Wert wurde aus Aufzeichnungen abgeleitet und an der Klappe bestätigt: Sie meldet das Entfernen, und das Tier wird wieder gelesen, wenn es über ihre Taste neu hinzugefügt wird.
 
-The [command key](#command-key) only covers a setting command up to its 25th byte: enough for the
-lock mode, a pet's access or the time, but not for a curfew written into the flap itself (its
-record reaches byte 60). The hub learns the rest, for the session under way only, in two ways:
+**Uhr der Klappe stellen** sendet den Befehl, den der offizielle Hub nach einer Änderung von Zeitzone oder Curfew sendet: UTC, ohne Zeitzone. Ein Feld **Versatz** daneben verschiebt die Zeit um so viele Minuten (um zu sehen, ob die Uhr der Klappe folgt; mit 0 wieder richtigstellen). Die Statusseite zeigt auch die Zeit, die die Klappe in ihre letzte Meldung schreibt (UTC, mit dem Command Key gelesen). Dass der Befehl die Uhr stellt, wurde vorwärts und rückwärts geprüft.
 
-* **By itself:** once the command key is ready, the hub keeps the commands reaching further, with
-  the report of the flap answering them and its acknowledgement, and tries to solve the key from
-  them. In [listening mode](#listening), send **one** curfew from the other hub's app; the
-  **Command key** line of the status page shows the progress (`capturing the curfew key: … kept`).
-* **From known times:** in **Debug**, open **Resolve curfew key**, type the curfew the flap really
-  has (start, end and on for each window) and press **Resolve curfew key**. The hub reads the
-  memory of the flap and deduces the key from it.
+* Die Klappe sendet ihre Speicherplätze einzeln: Das Auslesen dauert einige Minuten. Ein Verriegelungs- oder Rechtebefehl hat Vorrang, danach beginnt das Auslesen von vorn.
+* Die Tiere erhalten die Rechte, die in der Klappe gespeichert sind, und ihre Listen werden bedienbar.
+* Ein Chip, der zu keinem konfigurierten Tier gehört, wird in einem freien Platz **als neues Tier angelegt** (`Pet 5`, …), samt Entitäten in Home Assistant. Benannt wird es auf der Statusseite. Ein leerer Name vergisst das Tier dort; ist sein Chip noch in der Klappe, wird es beim nächsten Auslesen wieder angelegt.
+* Ein Tier, dessen Chip nicht mehr in der Klappe ist, bleibt im Hub erhalten. Auf jeder Karte der Statusseite steht, ob das Tier **in der Klappe angelernt** ist. Bei **nicht angelernt** hat das letzte Auslesen seinen Chip nicht gefunden.
 
-The result is not saved: it is lost, like any session key, at the next session.
+Zu beachten:
 
-<a id="passages"></a>
+* Der Schlüssel gilt so lange wie die Sitzung der Klappe. Beginnt nach dem Entfernen der Batterien, einer neuen Kopplung oder an einem anderen Hub eine neue Sitzung, ermittelt der Hub ihn neu. Kehrt die Klappe zu einer früheren Sitzung zurück, nimmt er den behaltenen.
+* Das alles wurde an wenigen Klappen erarbeitet: Prüfe an der Klappe, ob ein Befehl das Erwartete bewirkt.
 
-#### Pets of a flap sending long reports
+<a id="befehl-aufzeichnen"></a>
 
-Some flaps report their passages in [long reports](docs/PROTOCOL.md#long-reports). The **Passages** section of the status page lists them, newest first; the actions on it are protected by the same password as the configuration.
+#### Der tiefere Schlüssel für einen Curfew
 
-1. Let the pets go through the flap. The hub finds how to read their chip numbers, and **Pets** on the status page offers each unknown chip with its number: type the name and press **Add this pet**. With the [command key](#command-key), a record without a chip, which follows most passages, tells it at once. Otherwise, to tell which key is right, the hub waits for the passages of two pets whose microchips start with the code of your country (the Wi-Fi country code) or of a manufacturer, or for several passages of one. The records without a chip, once recognised, are left out of the list.
-2. With the [command key](#command-key) of the session, the hub reads the direction by itself. A pet which did not go through, such as one only looking through the flap, stays where it was, and the last event reads **did not go out** if the flap read it inside, **did not come in** if outside. Otherwise, on a line matching a passage you saw, choose what the pet did and press **Set**: **It went out**, **It came in**, or for a pet read without going through, **It did not go out** (read inside) or **It did not come in** (read outside). The other values are deduced, and the list is no longer offered.
-3. The following passages update the pet's location and the last event, in the web page and in Home Assistant.
+Der [Command Key](#command-key) deckt einen Einstellbefehl nur bis zum 25. Byte ab. Das reicht für Verriegelungsmodus, Rechte eines Tiers oder Uhrzeit, aber nicht für einen Curfew in der Klappe selbst (dessen Record reicht bis Byte 60). Den Rest lernt der Hub auf zwei Wegen, jeweils nur für die laufende Sitzung:
 
-A line headed **record 2** (second event of one report) has so far always been a record without a chip. With the command key, the hub leaves them out once the same one has followed two different pets going through; until then they read **Unknown chip**. Should one name a pet, it has its own direction values, which the command key does not reach: tell its direction once too. After a new pairing the pets are recognised again by themselves; only the directions must be told again, or the command key captured again.
+* **Von selbst:** Ist der Command Key bereit, behält der Hub weiter reichende Befehle samt der Antwort der Klappe und deren Bestätigung und versucht, daraus den Schlüssel zu berechnen. Dazu im [Mithörmodus](#mithoeren) in der App des anderen Hubs **einen** Curfew senden. Die Zeile **Befehlsschlüssel** der Statusseite zeigt den Fortschritt (`zeichnet den Schlüssel der Ausgangssperre auf: … behalten`).
+* **Aus bekannten Zeiten:** Unter **Diagnose** den Abschnitt **Schlüssel der Ausgangssperre ermitteln** öffnen, den tatsächlichen Curfew der Klappe eintippen (Beginn, Ende und «Aktiv» für jedes Fenster) und **Schlüssel ermitteln** drücken. Der Hub liest den Speicher der Klappe und leitet daraus den Schlüssel ab.
 
-* Every line of the list is also [published over MQTT](MQTT_HOME_ASSISTANT.md#events-and-debug), whether its chip is that of a pet or not.
-* Where the direction was told by hand, a pet that only looks through the flap can be reported as going out. [Setting its position](MQTT_HOME_ASSISTANT.md#positions) corrects it.
-* The time of a passage is the time the hub received it, so passages kept by the flap while the hub was unreachable get the time of the reconnection.
+Das Ergebnis wird nicht gespeichert: Es geht wie jeder Sitzungsschlüssel mit der nächsten Sitzung verloren.
 
-## Home Assistant and MQTT
+<a id="durchgaenge"></a>
 
-With MQTT configured, the hub appears in Home Assistant through MQTT Discovery, as a **SureFlap Cat Flap** device (the lock mode, the curfew, the battery and the last event) and one device per pet, named after it: its location, its name, a location setting and, for a [flap using records](#command-key), its access. Pets are numbered 1 to 8 (the chip slot of a register-based flap), so renaming one keeps its device, entities and history.
+#### Tiere bei einer Klappe mit langen Meldungen
 
-On the status page, each pet is named in its row of **Pets**; saving an empty name forgets the pet, with its chip and position. When a pet used another door, set its position there with **Inside** / **Outside**, or from Home Assistant.
+Manche Klappen melden Durchgänge in [langen Meldungen](docs/PROTOCOL.md#long-reports). Der Abschnitt **Durchgänge** der Statusseite listet sie, neueste zuerst. Die Aktionen dort sind mit demselben Passwort geschützt wie die Konfiguration.
 
-The topics, the payloads, the entities and the commands are described in [`MQTT_HOME_ASSISTANT.md`](MQTT_HOME_ASSISTANT.md). An example dashboard section and optional automations are in [`homeassistant/`](homeassistant/README.md).
+1. Die Tiere durch die Klappe gehen lassen. Der Hub findet heraus, wie ihre Chipnummern zu lesen sind, und bietet unter **Tiere** jeden unbekannten Chip mit seiner Nummer an: Namen eintippen und **Dieses Tier hinzufügen** drücken. Mit dem [Command Key](#command-key) genügt dafür ein Record ohne Chip, wie er auf die meisten Durchgänge folgt. Ohne ihn wartet der Hub, um den richtigen Schlüssel zu erkennen, auf Durchgänge zweier Tiere, deren Chips mit dem Code des eigenen Landes (Ländercode des WLANs) oder eines Herstellers beginnen, oder auf mehrere Durchgänge eines Tiers. Bei einem einzigen Tier genügt je ein Durchgang in jede Richtung: Den Record ohne Chip verraten dann seine Richtungsbytes, die immer gleich bleiben. Sie ergeben zugleich die Richtung aller Durchgänge. Records ohne Chip verschwinden aus der Liste, sobald sie erkannt sind.
+2. Mit dem [Command Key](#command-key) der Sitzung, oder sobald der Record ohne Chip an seinen Richtungsbytes erkannt ist (Schritt 1), liest der Hub die Richtung selbst. Ein Tier, das nicht hindurchging, etwa weil es nur schaute, bleibt, wo es war. Als letztes Ereignis steht dann **ging nicht hinaus**, wenn die Klappe es innen gelesen hat, und **kam nicht herein**, wenn aussen. Ohne den Schlüssel in einer Zeile, die zu einem beobachteten Durchgang gehört, wählen, was das Tier getan hat, und **Setzen** drücken: **Es ging hinaus**, **Es kam herein** oder, wenn es nicht hindurchging, **Es ging nicht hinaus** (innen gelesen) bzw. **Es kam nicht herein** (aussen gelesen). Die übrigen Werte werden abgeleitet, und die Liste erscheint nicht mehr.
+3. Die folgenden Durchgänge aktualisieren Aufenthaltsort und letztes Ereignis auf der Weboberfläche und in Home Assistant.
+
+Eine Zeile mit **Record 2** (zweites Ereignis einer Meldung) war bisher immer ein Record ohne Chip. Mit dem Command Key blendet der Hub sie aus, sobald derselbe auf Durchgänge zweier verschiedener Tiere gefolgt ist; bis dahin steht dort **Unbekannter Chip**. Sollte einer doch ein Tier nennen, hat er eigene Richtungswerte, an die der Command Key nicht heranreicht: Auch dafür die Richtung einmal angeben. Nach einer neuen Kopplung werden die Tiere von selbst wiedererkannt; nur die Richtungen müssen erneut angegeben oder der Command Key neu aufgezeichnet werden.
+
+* Jede Zeile der Liste wird auch [über MQTT veröffentlicht](MQTT_HOME_ASSISTANT.md#events-and-debug), ob ihr Chip nun zu einem Tier gehört oder nicht.
+* Wurde die Richtung von Hand angegeben, kann ein Tier, das nur durch die Klappe schaut, als hinausgegangen gemeldet werden. [Den Aufenthaltsort setzen](MQTT_HOME_ASSISTANT.md#positions) korrigiert das.
+* Als Zeit eines Durchgangs gilt der Empfang durch den Hub. Durchgänge, die die Klappe während eines Ausfalls des Hubs gespeichert hat, erhalten also die Zeit der Wiederverbindung.
+
+## Home Assistant und MQTT
+
+Ist MQTT konfiguriert, erscheint der Hub über MQTT Discovery in Home Assistant: als Gerät **SureFlap Katzenklappe** (Verriegelungsmodus, Curfew, Batterie, Signalstärke und letztes Ereignis) und mit einem Gerät pro Tier, das dessen Namen trägt: Aufenthaltsort, Name, Einstellung des Aufenthaltsorts und bei einer [Klappe mit Records](#command-key) das Recht. Die Tiere sind von 1 bis 8 nummeriert (der Chipplatz einer registerbasierten Klappe). Beim Umbenennen bleiben Gerät, Entitäten und Verlauf darum erhalten.
+
+Auf der Statusseite wird jedes Tier in seiner Karte unter **Tiere**, **Name und Chip**, benannt. Ein leerer Name vergisst das Tier samt Chip und Aufenthaltsort. Hat ein Tier eine andere Tür benutzt, dort mit **Drinnen** / **Draussen** oder in Home Assistant den Aufenthaltsort setzen.
+
+Topics, Nutzdaten, Entitäten und Befehle beschreibt [`MQTT_HOME_ASSISTANT.md`](MQTT_HOME_ASSISTANT.md) (englisch). Ein Beispiel für einen Dashboard-Abschnitt und optionale Automationen liegen in [`homeassistant/`](homeassistant/README.md).
 
 ---
 
-## Wireless Updates (OTA)
+<a id="updates-ueber-wlan"></a>
 
-The firmware speaks the ArduinoOTA protocol (UDP 3232, announced over mDNS). After the first USB installation, from the project folder:
+## Updates über WLAN (OTA)
+
+Die Firmware spricht das ArduinoOTA-Protokoll (UDP 3232, per mDNS angekündigt). Nach der ersten Installation über USB im Projektordner:
 
 ```powershell
-$env:OTA_PASSWORD = "the password set on the hub"
-pio run -e esp32c5_ota -t upload                              # to unsure-hub.local
-pio run -e esp32c5_ota -t upload --upload-port 192.168.1.42   # or by IP address
-pio run -e esp32c5_ota -t uploadfs                            # web pages, when data/ changed
+$env:OTA_PASSWORD = "das auf dem Hub gesetzte Passwort"
+pio run -e esp32c5_ota -t upload                              # an unsure-hub.local
+pio run -e esp32c5_ota -t upload --upload-port 192.168.1.42   # oder per IP-Adresse
+pio run -e esp32c5_ota -t uploadfs                            # Webseiten, wenn sich data/ geändert hat
 ```
 
-* The firmware and the web pages are two separate updates: after a change of both, send both, so that they match.
-* Uploads are refused until an OTA password is configured.
-* The hub connects back to your computer over TCP: allow Python through the firewall.
-* `espota` may report success although the hub rejected the image; an `Unexpected response from device: 'ERROR: ...'` line means the update failed and the previous firmware keeps running.
-* A new firmware is rolled back automatically if it restarts before running for 20 seconds with Wi-Fi connected.
+* Firmware und Webseiten sind zwei getrennte Updates: Haben sich beide geändert, beide übertragen, damit sie zueinander passen.
+* Solange kein OTA-Passwort gesetzt ist, werden Updates abgelehnt.
+* Die Firmware (nicht die Webseiten) lässt sich auch im Browser einspielen: **Firmware aktualisieren** auf der Konfigurationsseite, mit dem Image der Anwendung (`firmware.bin`, wie an `0x20000` geflasht), nicht mit dem zusammengefügten Image.
+* Der Hub baut eine TCP-Verbindung zurück zum Computer auf: Python in der Firewall zulassen.
+* `espota` kann Erfolg melden, obwohl der Hub das Image abgelehnt hat. Eine Zeile `Unexpected response from device: 'ERROR: ...'` bedeutet, dass das Update misslungen ist und die bisherige Firmware weiterläuft.
+* Eine neue Firmware wird automatisch zurückgenommen, wenn sie neu startet, bevor sie 20 Sekunden mit WLAN-Verbindung gelaufen ist.
 
 ---
 
-## Flap Clock
+## Uhr der Klappe
 
-A flap [using records](#command-key), as seen so far, never sends the reports the key of its clock is learnt from: the hub does not set its clock.
+Eine Klappe [mit Records](#command-key) sendet nach bisheriger Beobachtung nie die Meldungen, aus denen der Schlüssel ihrer Uhr gelernt wird. Der Hub stellt ihre Uhr darum nicht laufend, sondern mit dem Command Key: nachdem er ihn ermittelt hat und wenn die Uhr nach einem Batteriewechsel neu startet. Von Hand geht es mit **Uhr der Klappe stellen** unter **Diagnose**.
 
-For the others, the hub sets the flap clock from NTP time by itself (registers `34` and `35`, local time of the configured time zone):
+Bei den übrigen stellt der Hub die Uhr selbst nach NTP (Register `34` und `35`, Ortszeit der konfigurierten Zeitzone):
 
-* after each hub restart,
-* once a day, to correct drift,
-* at daylight saving time changes,
-* when a flap report shows a wrong hour (at most once an hour).
+* nach jedem Neustart des Hubs,
+* einmal täglich, um Abweichungen zu korrigieren,
+* bei der Umstellung auf Sommer- oder Winterzeit,
+* wenn eine Meldung der Klappe eine falsche Stunde zeigt (höchstens einmal pro Stunde).
 
-An unattended write with a wrong key would corrupt the clock, and therefore the curfew. The hub only writes once the hourly reports have ruled out every possible hour offset, which takes **up to 9 hours** after pairing. The even/odd check that enables lock commands is weaker: it does not detect even offsets (e.g. a time zone wrong by 2 hours). A later mismatch revokes such a key. The status page shows the synchronisation state.
+Unbeaufsichtigtes Schreiben mit falschem Schlüssel würde die Uhr und damit den Curfew verfälschen. Der Hub schreibt darum erst, wenn die stündlichen Meldungen jede mögliche Stundenabweichung ausgeschlossen haben. Das dauert nach dem Koppeln **bis zu 9 Stunden**. Die Prüfung über gerade und ungerade Stunden, die Verriegelungsbefehle freigibt, ist schwächer: Gerade Abweichungen (z. B. eine um 2 Stunden falsche Zeitzone) erkennt sie nicht. Passt der Schlüssel später nicht mehr, wird er verworfen. Die Statusseite zeigt den Stand des Abgleichs.
 
 > [!NOTE]
-> The session key is learned by comparing the flap clock with the hub time, so a flap that is **already off by an hour or more** when it pairs (e.g. after a battery change) cannot be synchronised until the two agree.
+> Der Sitzungsschlüssel wird aus dem Vergleich der Uhr der Klappe mit der Zeit des Hubs gelernt. Eine Klappe, die beim Koppeln **schon um eine Stunde oder mehr falsch geht** (z. B. nach einem Batteriewechsel), lässt sich darum erst abgleichen, wenn beide wieder übereinstimmen.
 
 ---
 
-## Curfew
+<a id="curfew"></a>
 
-### Flaps using records
+## Curfew (Ausgangssperre)
 
-There are two separate curfews. **Neither is a proven fallback yet: check at the flap what it does.**
+### Klappen mit Records
 
-* **Curfew of the hub, from Home Assistant.** With the `Curfew` lock mode, the hub sends **Keep In** and **Unlocked** itself, in up to four windows: `text.catflap_curfew_window_1` to `text.catflap_curfew_window_4`, written `HH:MM-HH:MM` (the first cannot be empty; empty the others to not use them; a window may cross midnight). It only works while the hub is powered and hears the flap: if the hub stops, the flap stays in its last mode.
-* **Curfew in the memory of the flap, from the status page (experimental).** The **Curfew** card reads the four windows of the flap (**Read from the flap**) and writes them (**Write to the flap**). It needs the command key and, for a window marked `verified`, the [deeper key](#curfew-capture); a `guessed` window may be refused by the flap, or applied at another time. When last tested (2026-12-16, see [`docs/PROTOCOL.md`](docs/PROTOCOL.md)), the flap acknowledged such a write in listening mode, with the official hub plugged in, but **never one built by this hub in normal mode**. Trust it only if the card confirms the write after reading it back.
+Hier gibt es zwei getrennte Curfews. **Keiner davon ist bisher eine bewährte Rückfallebene: Prüfe an der Klappe, was sie tatsächlich tut.**
 
-### Register-based flaps
+* **Curfew des Hubs (experimentell).** Eingeschaltet wird er auf der Karte **Ausgangssperre** der Statusseite oder in Home Assistant mit dem Modus `Ausgangssperre`. Dann sendet der Hub selbst **Keep In** und **Unlocked**, in bis zu vier Zeitfenstern, auf derselben Karte oder in Home Assistant als `text.catflap_curfew_window_1` bis `text.catflap_curfew_window_4`, im Format `HH:MM-HH:MM` (in Home Assistant darf das erste nicht leer sein, die anderen schon; ein Fenster darf über Mitternacht gehen). Das funktioniert nur, solange der Hub Strom hat und die Klappe hört: Fällt er aus, bleibt die Klappe im letzten Modus.
+* **Curfew im Speicher der Klappe, über die Statusseite (experimentell).** Der Abschnitt **Ausgangssperre in der Klappe** unter **Diagnose** liest die vier Fenster der Klappe (**Aus der Klappe lesen**) und schreibt sie (**In die Klappe schreiben**). Nötig sind der Command Key und, damit ein Fenster als `geprüft` gilt, der [tiefere Schlüssel](#befehl-aufzeichnen). Ein Fenster mit `geraten` kann die Klappe ablehnen oder zu einer anderen Zeit anwenden. Beim letzten dokumentierten Test (2026-12-16, siehe [`docs/PROTOCOL.md`](docs/PROTOCOL.md)) bestätigte die Klappe einen solchen Schreibbefehl im Mithörmodus bei eingestecktem offiziellem Hub, im Normalbetrieb aber **nie einen von diesem Hub erzeugten**. Auch zwei weitere Versuche am 2026-12-30 blieben ohne Bestätigung, die Zeiten in der Klappe änderten sich nicht. Verlass dich nur darauf, wenn die Seite das Geschriebene nach dem Zurücklesen bestätigt.
 
-These flaps keep their own curfew, in their registers `519–523`. Next to **Curfew** on the status page, **Save times** writes the times into the flap (registers `520–523`), once the session key is verified: one at each check-in, so it takes about half a minute. **Enable curfew** writes them too, turns the curfew of the flap on (register `519`) and chooses the `Curfew` lock mode. The curfew sensor shows these times: the auto-learned key does not cover the whole curfew register, so the hub does not read those of the flap back. Whether the flap is locked in comes from its hourly curfew report, once received.
+### Registerbasierte Klappen
 
-### Recommended Setup (register-based flaps): Onboard Fallback + HA Control
+Diese Klappen führen ihren eigenen Curfew in den Registern `519–523`. **Zeiten speichern** neben **Ausgangssperre** schreibt die Zeiten in die Klappe (Register `520–523`), sobald der Sitzungsschlüssel geprüft ist: eines pro Meldung, also in rund einer halben Minute. **Ausgangssperre einschalten** schreibt sie ebenfalls, schaltet den Curfew der Klappe ein (Register `519`) und wählt den Modus `Curfew`. Der Curfew-Sensor zeigt diese Zeiten. Der selbst gelernte Schlüssel deckt nicht das ganze Curfew-Register ab, darum liest der Hub die Zeiten der Klappe nicht zurück. Ob die Klappe gerade sperrt, stammt aus ihrer stündlichen Curfew-Meldung, sobald eine empfangen wurde.
 
-1. Set your daily times on the status page and press **Enable curfew** (above).
-2. Leave the flap in **Curfew** mode — it will lock and unlock autonomously even if your network or Home Assistant is offline.
-3. Use `select.catflap_lock_mode` in Home Assistant whenever you want an ad-hoc override (`Keep In` before a vet trip, `Unlocked` to let a pet out briefly).
-4. Enable the safety-net automation in [`homeassistant/packages/sureflap_local.yaml`](homeassistant/packages/sureflap_local.yaml) so an accidental manual `Unlocked` automatically reverts to `Curfew` at curfew start.
+### Empfohlene Einrichtung (registerbasierte Klappen): Curfew in der Klappe, Steuerung über HA
 
----
-
-## Troubleshooting
-
-The hub publishes the messages of its protocol decoding on the `sureflap/debug` MQTT topic and prints them on the USB serial console. The **Debug log** of the status page shows them too, with the radio frames.
-
-* **Mistyped Wi-Fi password or can't reach the hub:** after 3 attempts of 90 seconds without Wi-Fi (about 5 minutes), it automatically re-opens the `SureFlap-hub` access point for 5 minutes so you can fix credentials from a phone.
-* **Flap won't connect:** make sure the previous hub is unplugged, then read the **Debug log** of the status page:
-  * no frame received: bring the ESP32 closer to the flap and press its settings button once (the green light shows the connection mode);
-  * only `beaconreq`, or `start` repeated while failed transmissions increase: the flap probably does not hear the replies; bring the ESP32 closer to it.
-* **Forgotten OTA password:** erase the flash over USB (`pio run -t erase`, then `pio run -t upload` and `pio run -t uploadfs`) and configure the hub again. All settings and the flap state are lost.
-* **Factory reset over Wi-Fi:** write `factory reset` in a text file and send it as a file system image with the OTA password: `python espota.py -i <hub address> -a <OTA password> -s -f reset.txt` (`espota.py` is in `.pio/packages/framework-arduinoespressif32/tools`). The hub erases all its settings and the flap state, command key included, then starts as on first use: the `SureFlap-hub` access point.
-* **Commands fail asking to capture the key in listening mode:** a flap using records has no command key yet, or has started a new session (batteries, pairing, another hub): [capture its key](#command-key).
-* **Lock commands fail with `waiting for key verification`, or the log says `Holding key`:** by design, the hub waits to confirm the flap's clock across an even and an odd hour before enabling writes, so a wrong time zone or drifted clock can never flip a lock mode. Check the time zone setting, that the hub shows the right time, and that the flap clock matched it when pairing.
-* **Lock commands confirm in HA, but the physical pins don't move:** make sure the flap's physical rotary dial is in **Position 1 (Unlocked)** — other dial positions override wireless lock commands. Also check battery voltage (below `4.9 V` the motor can stall).
-* **Entries work, but exits are never detected:** some Connect units emit `0x61` for both entries and normal-speed exits (`0x40` for peeks, `reg 621` only for fast unchipped exits). Tick **Toggle inside / outside** on the configuration page so `0x61` toggles `inside ↔ outside` while unlocked and forces `in` during Curfew / Keep In / Locked. Use `select.catflap_pet_<slot>_location` for manual corrections.
-* **Duplicate `_2` sensors in Home Assistant:** make sure no other bridge publishes to the same broker, remove the stale entities (**Settings → Devices & services → Entities**), and restart the hub.
-* **Curfew or clock stopped working after changing batteries:** removing the 4× C-cell batteries resets the flap's internal clock and onboard curfew schedule. [Write the curfew times again](#curfew); see the note under [Flap Clock](#flap-clock) about the clock. A flap using records needs its [command key](#command-key) again.
+1. Auf der Statusseite die täglichen Zeiten setzen und **Ausgangssperre einschalten** drücken (siehe oben).
+2. Die Klappe im Modus **Curfew** lassen: Sie sperrt und entsperrt selbstständig, auch wenn Netzwerk oder Home Assistant ausfallen.
+3. `select.catflap_lock_mode` in Home Assistant für Ausnahmen verwenden (`Nur hinein` vor dem Tierarztbesuch, `Entriegelt`, um ein Tier kurz hinauszulassen).
+4. Die Sicherheitsautomation in [`homeassistant/packages/sureflap_local.yaml`](homeassistant/packages/sureflap_local.yaml) einschalten. Ein versehentliches `Entriegelt` springt damit zu Beginn des Curfews wieder auf `Ausgangssperre`.
 
 ---
 
-## Returning to the Official SureFlap Hub
+## Fehlersuche
 
-Your flap's learned pet microchips are stored inside the flap itself, so switching back takes under a minute:
+Der Hub veröffentlicht die Meldungen seiner Protokollauswertung im MQTT-Topic `sureflap/debug` und gibt sie auf der seriellen USB-Konsole aus. Das **Log** (unter **Diagnose**) der Statusseite zeigt sie ebenfalls, zusammen mit den Funkpaketen.
 
-1. Unplug or power off the ESP32-C5 (mandatory if it uses the address of the official hub).
-2. Plug in your official SureFlap Hub and wait for its ears to turn solid green.
-3. Press the pairing/cog button on the flap (or pull and re-insert its batteries) so it re-associates with the official hub.
+* **WLAN-Passwort vertippt oder Hub nicht erreichbar:** Nach 3 Versuchen zu 90 Sekunden ohne WLAN (rund 5 Minuten) öffnet er den Zugangspunkt `SureFlap-hub` wieder für 5 Minuten, damit sich die Zugangsdaten am Handy korrigieren lassen.
+* **Klappe verbindet sich nicht:** prüfen, ob der bisherige Hub ausgesteckt ist, dann das **Log** (unter **Diagnose**) der Statusseite lesen:
+  * kein Paket empfangen: den ESP32 näher an die Klappe bringen und einmal ihre Einstelltaste drücken (das grüne Licht zeigt den Verbindungsmodus);
+  * nur `beaconreq` oder wiederholtes `start`, während die misslungenen Sendungen zunehmen: Die Klappe hört die Antworten vermutlich nicht; den ESP32 näher heranbringen.
+* **OTA-Passwort vergessen:** den Flash über USB löschen (`pio run -t erase`, danach `pio run -t upload` und `pio run -t uploadfs`) und den Hub neu konfigurieren. Alle Einstellungen und der Zustand der Klappe gehen verloren.
+* **Auf Werkseinstellungen zurücksetzen über WLAN:** `factory reset` in eine Textdatei schreiben und sie als Dateisystem-Image mit dem OTA-Passwort senden: `python espota.py -i <Adresse des Hubs> -a <OTA-Passwort> -s -f reset.txt` (`espota.py` liegt in `.pio/packages/framework-arduinoespressif32/tools`). Der Hub löscht alle Einstellungen und den Zustand der Klappe samt Command Key und startet wie beim ersten Mal mit dem Zugangspunkt `SureFlap-hub`.
+* **Befehle scheitern mit der Aufforderung, den Schlüssel im Mithörmodus aufzuzeichnen:** Eine Klappe mit Records hat noch keinen Command Key oder eine neue Sitzung begonnen (Kopplung, anderer Hub). **Schlüsselsuche** auf der Statusseite zeigt, wie weit der Hub mit dem [Ermitteln](#command-key) ist; im Mithörmodus lässt er sich auch aufzeichnen.
+* **Verriegelungsbefehle scheitern mit `waiting for key verification`, oder im Log steht `Holding key`:** Das ist Absicht. Der Hub bestätigt erst die Uhr der Klappe über eine gerade und eine ungerade Stunde, bevor er schreibt, damit eine falsche Zeitzone oder abweichende Uhr nie die Verriegelung umstellt. Zeitzone und Uhrzeit des Hubs prüfen und ob die Uhr der Klappe beim Koppeln damit übereinstimmte.
+* **HA bestätigt die Verriegelung, aber die Stifte bewegen sich nicht:** Das Drehrad der Klappe muss auf **Position 1 (Unlocked)** stehen; andere Stellungen haben Vorrang vor Funkbefehlen. Auch die Batteriespannung prüfen (unter `4.9 V` kann der Motor stehen bleiben).
+* **Eintritte werden erkannt, Austritte nie:** Manche Connect-Geräte senden `0x61` für Eintritte und für Austritte in normalem Tempo (`0x40` für Hineinschauen, `reg 621` nur für schnelle Austritte ohne Chip). Auf der Konfigurationsseite **Bei jeder Eintrittsmeldung zwischen drinnen und draussen wechseln** ankreuzen: `0x61` wechselt dann im entriegelten Zustand zwischen drinnen und draussen und gilt bei Curfew / Keep In / Locked immer als drinnen. Von Hand korrigieren mit `select.catflap_pet_<slot>_location`.
+* **Doppelte Sensoren mit `_2` in Home Assistant:** prüfen, dass keine andere Bridge auf demselben Broker veröffentlicht, die veralteten Entitäten entfernen (**Einstellungen → Geräte & Dienste → Entitäten**) und den Hub neu starten.
+* **Curfew oder Uhr funktionieren nach einem Batteriewechsel nicht mehr:** Das Entfernen der Batterien setzt die Uhr der Klappe zurück, bei registerbasierten Klappen auch den Curfew. [Die Curfew-Zeiten neu schreiben](#curfew); zur Uhr siehe den Hinweis unter [Uhr der Klappe](#uhr-der-klappe). Bei einer Klappe mit Records stellt der Hub die Uhr selbst, sobald er den [Command Key](#command-key) der Sitzung hat.
 
 ---
 
-## Protocol Documentation
+<a id="zurueck-zum-offiziellen-hub"></a>
 
-See [`docs/PROTOCOL.md`](docs/PROTOCOL.md) for the full IEEE 802.15.4 / MiWi handshake, XOR keystream auto-learning math, universal checksum invariant (`XOR(plain[4..L-1]) == 0x2C`), and register map.
+## Zurück zum offiziellen SureFlap-Hub
 
-## Development
+Die gelernten Mikrochips der Tiere sind in der Klappe selbst gespeichert, der Wechsel zurück dauert darum weniger als eine Minute:
 
-The web pages are in `data/` (HTML, CSS and JavaScript). They are not part of the firmware: they live on their own SPIFFS partition (`storage` in `partitions.csv`), written with `pio run -t uploadfs`, so changing one needs no new firmware. `{{NAME}}` markers are replaced by `src/web_ui.c`; the status page reads `/api/status`, and `/api/log` while its debug log is open. That log keeps the latest lines in memory (`src/debug_log.c`); reading it needs no password, so no line may carry a key. A new web file needs a route in `src/web_ui.c`.
+1. Den ESP32-C5 ausstecken oder ausschalten (zwingend, wenn er die Adresse des offiziellen Hubs benutzt).
+2. Den offiziellen SureFlap-Hub einstecken und warten, bis seine Ohren dauerhaft grün leuchten.
+3. Die Kopplungstaste (Zahnrad) der Klappe drücken oder die Batterien kurz entfernen, damit sie sich wieder am offiziellen Hub anmeldet.
 
-The protocol logic (`src/flap.c`), the records (`src/record.c`), the reading of the frames in listening mode (`src/listen.c`), the capture of a command (`src/capture.c`) and the raw dump (`src/rawdump.c`) are tested on the host:
+---
+
+## Protokoll
+
+[`docs/PROTOCOL.md`](docs/PROTOCOL.md) (englisch) beschreibt den Verbindungsaufbau über IEEE 802.15.4 / MiWi, das Lernen des XOR-Schlüsselstroms, die allgemeine Prüfsummenregel (`XOR(plain[4..L-1]) == 0x2C`) und die Register.
+
+## Entwicklung
+
+Die Webseiten liegen in `data/` (HTML, CSS und JavaScript). Sie sind nicht Teil der Firmware, sondern liegen auf einer eigenen SPIFFS-Partition (`storage` in `partitions.csv`) und werden mit `pio run -t uploadfs` geschrieben. Eine Änderung daran braucht darum keine neue Firmware. Platzhalter der Form `{{NAME}}` ersetzt `src/web_ui.c`; die Statusseite liest `/api/status` und, solange ihr Log offen ist, `/api/log`. Dieses Log hält die letzten Zeilen im Speicher (`src/debug_log.c`). Es ist ohne Passwort lesbar, darum darf keine Zeile einen Schlüssel enthalten. Die englischen Texte zu den deutschen Seiten und Meldungen stehen in `data/lang.js`, die der Statusseite nebeneinander in `data/app.js`. Eine neue Webdatei braucht eine Route in `src/web_ui.c`.
+
+Die Protokolllogik (`src/flap.c`), die Records (`src/record.c`), das Lesen der Pakete im Mithörmodus (`src/listen.c`), das Aufzeichnen eines Befehls (`src/capture.c`), der Rohmitschnitt (`src/rawdump.c`), die Signalstärke (`src/rssi.c`), die Schlüsselsuche (in `src/flap.c`) und die deutschen Texte für Home Assistant (`src/ha_text.c`) werden auf dem Computer getestet:
 
 ```bash
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/flap.c src/record.c test/test_flap.c -lm -o test_flap && ./test_flap
@@ -326,30 +407,36 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I src src/record.c test/test_record.c -o t
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/listen.c test/test_listen.c -o test_listen && ./test_listen
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/capture.c test/test_capture.c -o test_capture && ./test_capture
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/rawdump.c test/test_rawdump.c -o test_rawdump && ./test_rawdump
+gcc -std=gnu11 -Wall -Wextra -Werror -I src src/rssi.c test/test_rssi.c -o test_rssi && ./test_rssi
+gcc -std=gnu11 -Wall -Wextra -Werror -I src src/flap.c src/record.c test/test_keysearch.c -lm -o test_keysearch && ./test_keysearch
+gcc -std=gnu11 -Wall -Wextra -Werror -I src src/ha_text.c src/flap.c src/record.c test/test_ha_text.c -lm -o test_ha_text && ./test_ha_text
 ```
 
-## Project layout
+## Projektaufbau
 
-| Path | Content |
+| Pfad | Inhalt |
 | --- | --- |
-| `src/main.c` | entry point: 802.15.4 radio and Wi-Fi |
-| `src/flap.c`, `src/flap.h` | protocol decoding and pet state machine, in plain C |
-| `src/listen.c`, `src/listen.h` | listening mode: frames of the flap and of another hub told apart, in plain C |
-| `src/record.c`, `src/record.h` | records of some flaps: setting commands and the key to send them, in plain C |
-| `src/capture.c`, `src/capture.h` | capture of a whole command of another hub, in plain C |
-| `src/rawdump.c`, `src/rawdump.h` | raw dump of the last frames heard from another hub, in plain C |
-| `src/bridge.c` | MQTT, Home Assistant discovery, time and saved flap state |
-| `src/web_ui.c`, `src/captive_dns.c` | web interface, captive portal of the setup network |
-| `src/hub_config.c` | configuration stored in flash |
-| `src/ota.c` | ArduinoOTA-compatible updates |
-| `src/debug_log.c`, `src/status_led.c` | debug log of the status page, status LED |
-| `data/` | web interface, on its own SPIFFS partition |
-| `test/` | tests of the plain C modules, run on the computer |
-| `homeassistant/` | dashboard section and automations, with their installation notes |
-| `MQTT_HOME_ASSISTANT.md` | MQTT topics, Home Assistant entities and commands |
-| `docs/PROTOCOL.md` | protocol reference |
-| `platformio.ini`, `CMakeLists.txt`, `sdkconfig.defaults`, `partitions.csv` | build and flash layout, for PlatformIO and ESP-IDF |
+| `src/main.c` | Einstiegspunkt: Funk 802.15.4 und WLAN |
+| `src/flap.c`, `src/flap.h` | Protokollauswertung und Zustand der Tiere, in reinem C |
+| `src/listen.c`, `src/listen.h` | Mithörmodus: Pakete der Klappe und eines anderen Hubs unterscheiden, in reinem C |
+| `src/record.c`, `src/record.h` | Records mancher Klappen: Einstellbefehle und der Schlüssel dafür, in reinem C |
+| `src/capture.c`, `src/capture.h` | Aufzeichnung eines vollständigen Befehls eines anderen Hubs, in reinem C |
+| `src/rawdump.c`, `src/rawdump.h` | Rohmitschnitt der letzten Pakete eines anderen Hubs, in reinem C |
+| `src/rssi.c`, `src/rssi.h` | Signalstärke der Klappe, in reinem C |
+| `src/ha_text.c`, `src/ha_text.h` | deutsche Texte für Home Assistant |
+| `src/bridge.c` | MQTT, Discovery für Home Assistant, Zeit und gespeicherter Zustand der Klappe |
+| `src/web_ui.c`, `src/captive_dns.c` | Weboberfläche, Anmeldeseite des Einrichtungs-WLANs |
+| `src/hub_config.c` | im Flash gespeicherte Konfiguration |
+| `src/ota.c` | Updates nach dem ArduinoOTA-Protokoll |
+| `src/debug_log.c`, `src/status_led.c` | Log der Statusseite, Status-LED |
+| `data/` | Weboberfläche, auf eigener SPIFFS-Partition |
+| `test/` | Tests der reinen C-Module, laufen auf dem Computer |
+| `homeassistant/` | Dashboard-Abschnitt und Automationen mit Installationshinweisen |
+| `MQTT_HOME_ASSISTANT.md` | MQTT-Topics, Entitäten und Befehle für Home Assistant |
+| `docs/PROTOCOL.md` | Protokollreferenz |
+| `docs/images/` | Bilder der Weboberfläche, mit erfundenen Angaben |
+| `platformio.ini`, `CMakeLists.txt`, `sdkconfig.defaults`, `partitions.csv` | Build und Flash-Aufteilung, für PlatformIO und ESP-IDF |
 
-## Credits & License
+## Dank und Lizenz
 
-Protocol register definitions build upon the reverse-engineering work of the [PetHubLocal](https://github.com/plambrechtsen/pethublocal) community. Released under the [MIT License](LICENSE).
+Die Registerdefinitionen bauen auf dem Reverse Engineering der [PetHubLocal](https://github.com/plambrechtsen/pethublocal)-Community auf. Veröffentlicht unter der [MIT-Lizenz](LICENSE).
