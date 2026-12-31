@@ -23,6 +23,8 @@
 // the same for a flap using records: it confirms a setting with a report, sent after those it
 // still has waiting (about 60 s seen while its memory was being read)
 #define FLAP_REC_TIMEOUT_MS  90000
+#define FLAP_REC_SENDS       3          // check-ins at which a command of record.h is sent
+#define FLAP_ACK_WAIT_MS     10000      // for its acknowledgement after the last of them
 #define FLAP_WAIT_MS         120000     // longest wait of a request for the command in flight
 #define FLAP_CURFEW_RETRY_MS 60000     // after a lock change of the curfew which failed
 #define FLAP_PENDING_FRAMES  8          // commands and reports kept for a key learnt later
@@ -310,6 +312,11 @@ typedef struct {
         uint8_t access[FLAP_MAX_PETS];      // FLAP_ACCESS_* + 1, 0 = none
         int64_t access_until_ms[FLAP_MAX_PETS];
     } waiting;
+    struct {                    // the command of record.h in flight
+        int count;              // times it was sent
+        bool acked;             // the flap acknowledged it: its confirmation may take longer
+        int64_t give_up_ms;     // 0 until it was sent for the last time
+    } sent;
     int refused_pet;        // set while publishing a pet whose access could not be changed
     int curfew_sent, curfew_applied;    // lock mode of the hub curfew, -1 = none yet
     int64_t curfew_retry_ms;

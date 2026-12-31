@@ -126,7 +126,7 @@ With a flap [using records](README.en.md#command-key), commands need the command
 
 ## Pet access
 
-With such a flap, each pet gets a list with `Unlocked`, `Indoor only`, `Keep Out` and `Locked`, unavailable until the flap has told where it keeps its chip, which the hub [reads when the flap connects](README.en.md#flap-chips). Publish one of these to `<prefix>/pet/<slot>/access/set`, or use `select.catflap_pet_<slot>_access`. The state changes when the flap confirms, and a failure is reported on `<prefix>/command_failed`, with the pet and the access as target, such as `<name> Indoor only`. One command is sent at a time: another one, for a pet or the lock mode, waits for up to two minutes until the flap has answered, and only the latest wish for each is kept.
+With such a flap, each pet gets a list with `Unlocked`, `Indoor only`, `Keep Out` and `Locked`, unavailable until the flap has told where it keeps its chip, which the hub [reads when the flap connects](README.en.md#flap-chips). Publish one of these to `<prefix>/pet/<slot>/access/set`, or use `select.catflap_pet_<slot>_access`. The state changes when the flap confirms, and a failure is reported on `<prefix>/command_failed`, with the pet and the access as target, such as `<name> Indoor only`. One command is sent at a time: another one, for a pet or the lock mode, waits for up to two minutes until the flap has answered, the lock mode first, and only the latest wish for each is kept. A command the flap does not acknowledge is reported about ten seconds after its last sending.
 
 > [!WARNING]
 > `Keep Out` lets the pet go out and keeps it from coming back in, and `Locked` keeps it from going through either way: mind where the pet is, as it may be shut outside.

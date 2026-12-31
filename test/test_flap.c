@@ -1805,15 +1805,16 @@ static void test_requests_wait_for_the_command_in_flight(void)
 
     confirm_access(&f, chip_1, REC_LOCKED, 5, 15000);
     flap_tick(&f, utc_at(UTC + 15), 15100);
+    // the lock mode goes before the other pet
+    CHECK(spy.records == 2 && f.pending_target == FLAP_LOCK_LOCKED && sent_value(&f) == REC_LOCKED);
+    confirm(&f, REC_LOCKED, UTC + 18, 18000);
+    flap_tick(&f, utc_at(UTC + 18), 18100);
     rec_setting_t s;
-    CHECK(spy.records == 2 && f.pending_pet == 2 && rec_read_command(&f.st.records.key, spy.record, 25, &s));
+    CHECK(spy.records == 3 && f.pending_pet == 2 && rec_read_command(&f.st.records.key, spy.record, 25, &s));
     CHECK(s.value == REC_INDOOR && s.place == 6 && !memcmp(s.target, CHIP_2, REC_TARGET_LEN));
     confirm_access(&f, CHIP_2, REC_INDOOR, 6, 20000);
     CHECK(flap_pet_access(&f, 1) == FLAP_ACCESS_LOCKED && flap_pet_access(&f, 2) == FLAP_ACCESS_INDOOR);
 
-    flap_tick(&f, utc_at(UTC + 20), 20100);
-    CHECK(spy.records == 3 && f.pending_target == FLAP_LOCK_LOCKED && sent_value(&f) == REC_LOCKED);
-    confirm(&f, REC_LOCKED, UTC + 25, 25000);
     flap_tick(&f, utc_at(UTC + 25), 25100);
     CHECK(spy.records == 3 && spy.failures == 0 && f.st.lock_mode == FLAP_LOCK_LOCKED);
 }
@@ -1843,6 +1844,46 @@ static void test_latest_waiting_request_wins(void)
     confirm_access(&f, CHIP_2, REC_OUTDOOR, 6, 40000);
     flap_tick(&f, utc_at(UTC + 40), 40100);
     CHECK(spy.records == 4 && !f.pending_pet && flap_pet_access(&f, 2) == FLAP_ACCESS_OUTDOOR);
+}
+
+// A command the flap never acknowledges is given up soon after its last sending, not after the
+// long wait for a confirmation, and lets the next one go.
+static void test_unacknowledged_command_fails_soon(void)
+{
+    uint8_t chip_1[REC_TARGET_LEN];
+    flap_t f = make_two_pets(chip_1);
+    flap_request_access(&f, 1, FLAP_ACCESS_LOCKED, 10000);
+    flap_request_lock(&f, FLAP_LOCK_UNLOCKED, 11000);
+    for (int i = 0; i < FLAP_REC_SENDS; i++) {
+        CHECK(f.pending_pet == 1);
+        flap_command_progress(&f, false);
+        flap_tick(&f, utc_at(UTC + 15), 15000 + i * 5000);
+    }
+    flap_tick(&f, utc_at(UTC + 30), 25000 + FLAP_ACK_WAIT_MS - 1);
+    CHECK(f.pending_pet == 1 && spy.failures == 0);
+    flap_tick(&f, utc_at(UTC + 35), 25000 + FLAP_ACK_WAIT_MS);
+    CHECK(!f.pending_pet && spy.failures == 1 && !strcmp(spy.reason, "no answer from the flap"));
+    CHECK(f.pending_target == FLAP_LOCK_UNLOCKED && spy.records == 2);      // the one that waited
+
+    // acknowledged at the last sending: its confirmation may come late
+    for (int i = 0; i < FLAP_REC_SENDS; i++) flap_command_progress(&f, false);
+    flap_command_progress(&f, true);
+    flap_tick(&f, utc_at(UTC + 50), 50000);
+    flap_tick(&f, utc_at(UTC + 80), 80000);
+    CHECK(f.pending_target == FLAP_LOCK_UNLOCKED && spy.failures == 1);
+}
+
+// The hub setting the clock of the flap by itself is no command of the user: its status stays.
+static void test_time_command_leaves_the_status(void)
+{
+    flap_t f = make_records(true);
+    flap_set_time(&f, 0, 0);
+    flap_command_progress(&f, false);
+    CHECK(!strcmp(f.cmd_status, "idle"));
+    for (int i = 1; i < FLAP_REC_SENDS; i++) flap_command_progress(&f, false);
+    flap_tick(&f, utc_at(UTC + 15), 15000);
+    flap_tick(&f, utc_at(UTC + 30), 15000 + FLAP_ACK_WAIT_MS);
+    CHECK(!f.time_set.pending && strstr(f.time_set.status, "no answer") && !strcmp(f.cmd_status, "idle"));
 }
 
 // A request that waited too long is reported and never sent: it must not surprise anyone later.
@@ -3021,6 +3062,8 @@ int main(void)
     test_requests_wait_for_the_command_in_flight();
     test_latest_waiting_request_wins();
     test_waiting_request_expires();
+    test_unacknowledged_command_fails_soon();
+    test_time_command_leaves_the_status();
     test_records_keep_out_and_locked_for_one_pet();
     test_records_other_flaps_are_unchanged();
     test_chips_read_after_the_flap_connects();

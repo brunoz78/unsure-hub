@@ -1143,6 +1143,7 @@ static const char *send_setting(flap_t *f, rec_setting_t *s, int64_t now_ms)
     uint8_t frame[REC_SETTING_LEN];
     rec_build(key, s, f->utc, frame);
     if (!f->ops.send_record || !f->ops.send_record(f->ops.ctx, frame, sizeof frame, false, false)) return BUSY;
+    memset(&f->sent, 0, sizeof f->sent);
     list_interrupt(f, now_ms);
     key->number = s->number;
     f->dirty = true;
@@ -1357,6 +1358,7 @@ void flap_set_time(flap_t *f, int64_t now_ms, int offset_min)
         flap_refuse_time(f, why);
         return;
     }
+    memset(&f->sent, 0, sizeof f->sent);
     list_interrupt(f, now_ms);
     key->number++;
     f->dirty = true;
@@ -2258,6 +2260,9 @@ void flap_command_progress(flap_t *f, bool acked)
         if (acked) f->schedule.acked = true;
         return;
     }
+    if (acked) f->sent.acked = true;
+    else f->sent.count++;
+    if (f->st.records.key.valid && f->pending_target < 0 && !f->pending_pet) return;     // e.g. the clock set by the hub itself
     snprintf(f->cmd_status, sizeof f->cmd_status, "%s", acked ? "acked" : "transmitted");
     publish(f, FLAP_PUB_LOCK, 0);
 }
@@ -2316,17 +2321,20 @@ void flap_refuse_lock(flap_t *f, int mode, const char *reason)
     if (mode >= 0 && mode < FLAP_LOCK_COUNT) fail_cmd(f, reason, mode);
 }
 
-// Sends one of the requests that waited, once nothing else is in flight. The pets come first:
-// a lock mode is not held up long, and either order ends the same.
-static void waiting_tick(flap_t *f, int64_t now_ms)
+// Gives up a command which the flap has not acknowledged any time it was sent.
+static void unacknowledged_tick(flap_t *f, int64_t now_ms)
 {
-    for (int slot = 1; slot <= FLAP_MAX_PETS; slot++) {
-        if (!f->waiting.access[slot - 1]) continue;
-        int mode = f->waiting.access[slot - 1] - 1;
-        bool late = now_ms >= f->waiting.access_until_ms[slot - 1];
-        if (late) flap_refuse_access(f, slot, mode, BUSY);
-        if (late || !request_chip(f, slot, ACCESS_VALUES[mode], true, now_ms)) f->waiting.access[slot - 1] = 0;
-    }
+    if (!f->st.records.key.valid || f->sent.acked || f->sent.count < FLAP_REC_SENDS) return;
+    if (f->pending_target < 0 && !f->pending_pet && !f->time_set.pending) return;
+    if (!f->sent.give_up_ms) f->sent.give_up_ms = now_ms + FLAP_ACK_WAIT_MS;
+    if (now_ms < f->sent.give_up_ms) return;
+    if (f->pending_pet) fail_pet(f, "no answer from the flap");
+    if (f->pending_target >= 0) fail_cmd(f, "no answer from the flap", -1);
+    if (f->time_set.pending) f->time_set.deadline_ms = now_ms;      // reported below
+}
+
+static void waiting_lock(flap_t *f, int64_t now_ms)
+{
     if (!f->waiting.lock) return;
     if (now_ms >= f->waiting.lock_until_ms) {
         f->waiting.lock = false;
@@ -2340,9 +2348,24 @@ static void waiting_tick(flap_t *f, int64_t now_ms)
     else set_hub_curfew(f, false);      // as when it is sent at once
 }
 
+// Sends one of the requests that waited, once nothing else is in flight. The lock mode goes
+// first: it holds for all the pets.
+static void waiting_tick(flap_t *f, int64_t now_ms)
+{
+    waiting_lock(f, now_ms);
+    for (int slot = 1; slot <= FLAP_MAX_PETS; slot++) {
+        if (!f->waiting.access[slot - 1]) continue;
+        int mode = f->waiting.access[slot - 1] - 1;
+        bool late = now_ms >= f->waiting.access_until_ms[slot - 1];
+        if (late) flap_refuse_access(f, slot, mode, BUSY);
+        if (late || !request_chip(f, slot, ACCESS_VALUES[mode], true, now_ms)) f->waiting.access[slot - 1] = 0;
+    }
+}
+
 void flap_tick(flap_t *f, flap_time_t t, int64_t now_ms)
 {
     f->utc = t.valid ? t.utc : 0;
+    unacknowledged_tick(f, now_ms);
     if (f->pending_pet && now_ms >= f->pet_deadline_ms) fail_pet(f, "timeout waiting for flap");
     if (f->pending_target >= 0 && now_ms >= f->pending_deadline_ms) {
         char reason[64];
