@@ -85,6 +85,16 @@ Whenever a flap pairs or rotates `H0 H1`, the keystream bytes `k[4..11]` needed 
 2. Any 24-byte movement frame (`reg 1024 = 0x0400`, `rlen = 13`) gives `k[6] = raw[6] ^ 0x04`, `k[7] = raw[7] ^ 0x00`, `k[9] = raw[9] ^ 13`, and `k[11], k[12]` from the local `HH:MM` timestamp.
 3. Any 12-byte register frame gives `chk12 = XOR(raw[4..11])`, which then solves `k[10] = chk12 ^ 0x2C ^ XOR(k[4..9], k[11])`.
 
+### Assigning the Command Key
+
+Instead of recovering the keystream from the flap's own frames, the hub can **dictate** the key, as an official hub does on pairing and on every renewal. This avoids the auto-learning above entirely: once the key is known the hub computes the keystream itself.
+
+* **Key frame.** A frame whose payload begins `0e NN` (type `0x0e`, `NN` a sequence byte), followed by 16 bytes, carries the key. The 16 bytes are the chosen key **XOR a fixed 16-byte mask**, `49 72 56 69 4e 65 43 65 4e 74 52 65 44 72 59 64` (the ASCII of `IrViNeCeNtReDrYd`). It is sent to the flap as an ordinary `type 1` data frame in reply to a check-in, and the flap MAC-acknowledges it. Nothing else in the key frame is enciphered.
+
+* **The stream cipher the key drives.** Frame type `0x01` is a byte-wise XOR keystream. The keystream is produced four bytes at a time by a 16-bit-word variant of XTEA (32 rounds, delta `0x9e37`, keyed by the first 8 bytes of the 16-byte key taken as four little-endian 16-bit words). Each block's input is the block counter in its top byte and the low three bytes of the previous block's output: `block_c = XTEA16((prev & 0x00ffffff) | (c << 24))`, `prev = 0` for `c = 0`. Position `p` of the keystream is byte `p & 3` of `block_{p>>2}`. Encryption starts at payload byte 2 (so keystream position 0 enciphers frame byte 2), which is why `k[i]` in the per-session model equals keystream position `i - 2`.
+
+* **Using an assigned key.** The hub picks a key (a fresh random one, or a fixed default some flaps ship with), sends the key frame, and from the flap's next report takes the session header `H0 H1` (bytes 2-3) and the constant byte 5. It builds the session command key by laying the computed keystream over `k[4..24]`, and installs it only once a report actually decodes with it — byte 4 (the decrypted total length) equals the frame length and byte 7 is a known record type — so a key the flap did not take is never installed. If no report confirms the key within the window, the hub falls back to [auto-learning](#auto-learning-a-new-session-keystream) the keystream as before; a flap re-keyed this way is therefore recovered either way. (Implemented in `src/surenet_key.c` and `flap_assign_key` in `src/flap.c`; tested in `test/test_surenet_key.c` and `test/test_assign.c`.)
+
 ---
 
 ## 3. Verified Register Map (Cat Flap Connect)

@@ -400,17 +400,19 @@ esptool.py --chip esp32c5 write_flash 0x3A0000 build/storage.bin
 
 Die Webseiten liegen in `data/` (HTML, CSS und JavaScript). Sie sind nicht Teil der Firmware, sondern liegen auf einer eigenen SPIFFS-Partition (`storage` in `partitions.csv`) und werden mit `pio run -t uploadfs` geschrieben. Eine Änderung daran braucht darum keine neue Firmware. Platzhalter der Form `{{NAME}}` ersetzt `src/web_ui.c`; die Statusseite liest `/api/status` und, solange ihr Log unter **Diagnose** offen ist, `/api/log`. Dieses Log hält die letzten Zeilen im Speicher (`src/debug_log.c`). Es ist ohne Passwort lesbar, darum darf keine Zeile einen Schlüssel enthalten. Menü, Darstellung und Symbole stehen in `data/menu.js`. Die englischen Texte zu den deutschen Seiten und Meldungen stehen in `data/lang.js`, die der Statusseite nebeneinander in `data/app.js`. Eine neue Webdatei braucht eine Route in `src/web_ui.c`. `tools/pack_web.py` komprimiert die Dateien ohne Platzhalter; der Hub liefert sie auch unkomprimiert aus, wie PlatformIO sie schreibt.
 
-Die Protokolllogik (`src/flap.c`), die Records (`src/record.c`), das Lesen der Pakete im Mithörmodus (`src/listen.c`), das Aufzeichnen eines Befehls (`src/capture.c`), der Rohmitschnitt (`src/rawdump.c`), die Signalstärke (`src/rssi.c`), die Schlüsselsuche (in `src/flap.c`) und die deutschen Texte für Home Assistant (`src/ha_text.c`) werden auf dem Computer getestet:
+Die Protokolllogik (`src/flap.c`), die Records (`src/record.c`), der Schlüssel, den der Hub der Klappe vergibt (`src/surenet_key.c`), das Lesen der Pakete im Mithörmodus (`src/listen.c`), das Aufzeichnen eines Befehls (`src/capture.c`), der Rohmitschnitt (`src/rawdump.c`), die Signalstärke (`src/rssi.c`), die Schlüsselsuche und ‑vergabe (in `src/flap.c`) und die deutschen Texte für Home Assistant (`src/ha_text.c`) werden auf dem Computer getestet:
 
 ```bash
-gcc -std=gnu11 -Wall -Wextra -Werror -I src src/flap.c src/record.c test/test_flap.c -lm -o test_flap && ./test_flap
-gcc -std=gnu11 -Wall -Wextra -Werror -I src src/record.c test/test_record.c -o test_record && ./test_record
+gcc -std=gnu11 -Wall -Wextra -Werror -I src src/flap.c src/record.c src/surenet_key.c test/test_flap.c -lm -o test_flap && ./test_flap
+gcc -std=gnu11 -Wall -Wextra -Werror -I src src/record.c src/surenet_key.c test/test_record.c -o test_record && ./test_record
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/listen.c test/test_listen.c -o test_listen && ./test_listen
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/capture.c test/test_capture.c -o test_capture && ./test_capture
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/rawdump.c test/test_rawdump.c -o test_rawdump && ./test_rawdump
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/rssi.c test/test_rssi.c -o test_rssi && ./test_rssi
-gcc -std=gnu11 -Wall -Wextra -Werror -I src src/flap.c src/record.c test/test_keysearch.c -lm -o test_keysearch && ./test_keysearch
-gcc -std=gnu11 -Wall -Wextra -Werror -I src src/ha_text.c src/flap.c src/record.c test/test_ha_text.c -lm -o test_ha_text && ./test_ha_text
+gcc -std=gnu11 -Wall -Wextra -Werror -I src src/surenet_key.c test/test_surenet_key.c -o test_surenet_key && ./test_surenet_key
+gcc -std=gnu11 -Wall -Wextra -Werror -I src src/flap.c src/record.c src/surenet_key.c test/test_keysearch.c -lm -o test_keysearch && ./test_keysearch
+gcc -std=gnu11 -Wall -Wextra -Werror -I src src/flap.c src/record.c src/surenet_key.c test/test_assign.c -lm -o test_assign && ./test_assign
+gcc -std=gnu11 -Wall -Wextra -Werror -I src src/ha_text.c src/flap.c src/record.c src/surenet_key.c test/test_ha_text.c -lm -o test_ha_text && ./test_ha_text
 ```
 
 ## Projektaufbau

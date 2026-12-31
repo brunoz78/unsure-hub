@@ -1,5 +1,7 @@
 #include "record.h"
 
+#include "surenet_key.h"
+
 #include <stdio.h>
 #include <string.h>
 
@@ -857,4 +859,37 @@ void rec_curfew_shift(rec_curfew_entry_t *e, int offset_min)
     e->start_min = (uint8_t)(s % 60);
     e->end_hour = (uint8_t)(t / 60);
     e->end_min = (uint8_t)(t % 60);
+}
+
+void rec_key_from_master(rec_key_t *key, const uint8_t master[16], const uint8_t hdr[2], uint8_t raw5)
+{
+    memset(key, 0, sizeof *key);
+    key->valid = 1;
+    key->hdr[0] = hdr[0];
+    key->hdr[1] = hdr[1];
+    key->raw5 = raw5;
+    key->number = 0x0400;
+    // the keystream the master key drives: frame byte 2 is the cipher's first byte, so byte i is
+    // enciphered with keystream[i - 2]. Only bytes 4..REC_KEY_LEN-1 are ever used (0..3 and 5
+    // left zero here, byte 5 carried as raw5).
+    uint8_t ks[REC_KEY_LEN];
+    sn_keystream(ks, REC_KEY_LEN, master);
+    for (int i = 4; i < REC_KEY_LEN; i++) key->k[i] = ks[i - 2];
+}
+
+bool rec_key_fits(const rec_key_t *key, const uint8_t *b, size_t n)
+{
+    if (!key->valid || n <= REC_SETTING_LEN || n > 127 || b[0] != 0x01) return false;
+    if (b[2] != key->hdr[0] || b[3] != key->hdr[1]) return false;
+    uint8_t len = b[4] ^ key->k[4];
+    if (len != (uint8_t)(n - 2)) return false;         // the decrypted total length must match
+    uint8_t first = b[6] ^ key->k[6];                  // the first record's own length
+    if (first < 2 || first > n) return false;
+    switch (b[7] ^ key->k[7]) {                        // its type: one the flap actually sends
+    case TYPE_ACK: case TYPE_BATTERY: case TYPE_STATUS: case TYPE_SETTING:
+    case REC_PASSAGE: case REC_TIME: case REC_REGISTER: case REC_CURFEW: case REC_LEARNT:
+        return true;
+    default:
+        return false;
+    }
 }

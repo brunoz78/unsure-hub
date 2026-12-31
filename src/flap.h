@@ -55,6 +55,11 @@
 #define FLAP_REG_CURFEW      519       // the curfew block; writing FLAP_CURFEW_STATE_ON starts it
 #define FLAP_REG_LOCK_HOUR   520       // then its minute, the unlock hour and the unlock minute
 #define FLAP_CURFEW_STATE_ON 2
+// assigning a command key (flap_assign_key)
+#define FLAP_ASSIGN_SEND_MS   15000    // wait for the flap to acknowledge a key frame, then resend
+#define FLAP_ASSIGN_SENDS     3        // key frames sent before giving the reports longer alone
+#define FLAP_ASSIGN_VERIFY_MS 600000   // wait for a report that decodes with the assigned key
+enum { FLAP_ASSIGN_IDLE, FLAP_ASSIGN_SEND, FLAP_ASSIGN_VERIFY };
 
 enum {
     FLAP_LOCK_UNKNOWN = -1,
@@ -428,6 +433,13 @@ typedef struct {
         int64_t published_ms;   // when the check-ins last published it
         uint8_t published_adc;
     } checkin;
+    struct {                    // assigning a command key to the flap instead of searching it
+        uint8_t phase;          // FLAP_ASSIGN_* (0 = idle)
+        uint8_t master[16];     // the key being assigned
+        uint8_t tries;          // key frames sent so far
+        int64_t deadline_ms;    // of the current phase; 0 = set it on the next tick
+        char status[96];        // for the user, "" before the first attempt
+    } assign;
 } flap_t;
 
 // Whether a stored state of this many bytes can be loaded, that of an earlier firmware
@@ -444,6 +456,17 @@ void flap_background_acked(flap_t *f);
 // Forgets the command key of the session of the flap, which it no longer takes: it is searched
 // again from its next reports, as in a new session. False if there is none.
 bool flap_forget_key(flap_t *f);
+// Assigns a command key to the flap, as the official hub does, rather than searching one out of
+// its reports (keysearch). Sends master (16 bytes) to the flap in a key frame, and once a report
+// of the flap decodes with it (rec_key_fits), installs it as the session command key, keeping the
+// keysearch as a fallback should the flap not take it. master is given by the caller (e.g. random
+// bytes). The outcome is flap_assign_status. No effect while a key assignment or another command
+// is already in flight, or in listening mode (the key frame cannot be sent): it says so.
+void flap_assign_key(flap_t *f, const uint8_t master[16], int64_t now_ms);
+// What the key assignment is doing, for the status page. "" before the first attempt.
+void flap_assign_status(const flap_t *f, char *out, size_t size);
+// Whether a key assignment is under way (a key frame sent, or its confirmation awaited).
+bool flap_assign_busy(const flap_t *f);
 // Whether the flap, though heard, has left the latest command unacknowledged.
 bool flap_refuses_commands(const flap_t *f);
 // What the search for the command key is doing, for the status page.

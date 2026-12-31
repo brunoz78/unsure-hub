@@ -175,6 +175,11 @@
                 <button type="submit" class="btn btn-light btn-small" name="key" value="search">Schlüssel neu suchen</button>
                 <span class="muted">Nur wenn die Klappe verbunden ist, aber keine Befehle annimmt</span>
             </form>
+            <form method="POST" action="/command" class="controls" id="assign-key-controls">
+                <button type="submit" class="btn btn-light btn-small" name="assign_key" value="new" id="assign-key-button">Schlüssel neu vergeben</button>
+                <span class="muted">Statt zu suchen: Der Hub gibt der Klappe einen neuen Schlüssel vor. Nur an der Reserveklappe testen.</span>
+            </form>
+            <div id="key-assign-state" class="muted" hidden></div>
     </section>
     <section class="card" id="clock-card">
         <h2><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Uhr der Klappe</h2>

@@ -506,6 +506,10 @@ static void send_status(json_stream_t *js, const bridge_status_t *s)
     cJSON_AddStringToObject(o, "flap_mode", flap_lock_name(f->st.lock_mode));
     cJSON_AddStringToObject(o, "command_status", f->cmd_status);
     cJSON_AddBoolToObject(o, "refuses_commands", flap_refuses_commands(f));
+    char key_assign[96];
+    flap_assign_status(f, key_assign, sizeof key_assign);
+    if (key_assign[0]) cJSON_AddStringToObject(o, "key_assign", key_assign);
+    cJSON_AddBoolToObject(o, "key_assign_busy", flap_assign_busy(f));
     json_flush(js);
     cJSON *curfew = cJSON_AddObjectToObject(o, "curfew");
     cJSON_AddBoolToObject(curfew, "offered", flap_curfew_offered(f, g_cfg.curfew_shown));
@@ -1194,6 +1198,8 @@ static esp_err_t command_post(httpd_req_t *r)
         if ((ok = !strcmp(value, "read"))) bridge_read_chips();
     } else if (form_get(body, "key", value, sizeof value, &too_long)) {
         if ((ok = !strcmp(value, "search"))) bridge_forget_key();
+    } else if (form_get(body, "assign_key", value, sizeof value, &too_long)) {
+        if ((ok = !strcmp(value, "new"))) bridge_assign_key();
     } else if (form_get(body, "curfew_memory", value, sizeof value, &too_long)) {
         if (!strcmp(value, "read")) { ok = true; bridge_request_state(REC_CURFEW); }
         else if (!strcmp(value, "resolve") || !strcmp(value, "write") || !strcmp(value, "chain")) {

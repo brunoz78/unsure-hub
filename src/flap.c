@@ -1,5 +1,7 @@
 #include "flap.h"
 
+#include "surenet_key.h"
+
 #include <ctype.h>
 #include <math.h>
 #include <stdarg.h>
@@ -28,6 +30,8 @@ _Static_assert(offsetof(flap_state_t, learnt) == offsetof(flap_state_t, hub_curf
 static const char *LOCK_NAMES[FLAP_LOCK_COUNT] = { "Unlocked", "Keep In", "Keep Out", "Locked", "Curfew" };
 
 static void flog(flap_t *f, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+static void assign_tick(flap_t *f, int64_t now_ms);
+static void assign_on_report(flap_t *f, const uint8_t *b, size_t n);
 
 static void flog(flap_t *f, const char *fmt, ...)
 {
@@ -2373,6 +2377,7 @@ static void waiting_tick(flap_t *f, int64_t now_ms)
 void flap_tick(flap_t *f, flap_time_t t, int64_t now_ms)
 {
     f->utc = t.valid ? t.utc : 0;
+    assign_tick(f, now_ms);
     unacknowledged_tick(f, now_ms);
     if (f->pending_pet && now_ms >= f->pet_deadline_ms) fail_pet(f, "timeout waiting for flap");
     if (f->pending_target >= 0 && now_ms >= f->pending_deadline_ms) {
@@ -3667,11 +3672,124 @@ bool flap_forget_key(flap_t *f)
 void flap_background_acked(flap_t *f)
 {
     f->refuses = false;
+    // the flap acknowledged the key frame: now wait for a report that decodes with the new key
+    if (f->assign.phase == FLAP_ASSIGN_SEND) {
+        f->assign.phase = FLAP_ASSIGN_VERIFY;
+        f->assign.deadline_ms = 0;      // flap_tick sets the verify deadline
+        snprintf(f->assign.status, sizeof f->assign.status,
+                 "Schlüssel gesendet und quittiert, warte auf Bestätigung durch einen Report");
+        flog(f, "ASSIGN key frame acknowledged: waiting for a report to confirm it");
+        return;
+    }
     f->list.taken = true;
     if (f->ks.state != KS_SEARCH && f->ks.state != KS_REQUEST) return;
     f->ks.taken = true;
     f->ks.wait = KS_ANSWER;
     flog(f, "KEYSEARCH the flap took the last memory request: waiting for its answer");
+}
+
+// ---- assigning a command key (flap_assign_key) ----
+
+// Sends the key frame for the key being assigned. False if the radio could not take it.
+static bool assign_send(flap_t *f)
+{
+    if (!f->ops.send_probe) return false;
+    uint8_t frame[SN_KEY_FRAME_LEN];
+    sn_build_key_frame(f->assign.master, frame);
+    return f->ops.send_probe(f->ops.ctx, frame, sizeof frame);
+}
+
+// Installs a key confirmed against a report as the command key of the session, exactly as the
+// keysearch does on success, and ends the assignment.
+static void assign_install(flap_t *f, const rec_key_t *key)
+{
+    f->st.records.key = *key;
+    ks_remember(f, key);
+    f->ks.state = KS_DONE;              // nothing left to search for this session
+    f->dirty = true;
+    f->assign.phase = FLAP_ASSIGN_IDLE;
+    f->assign.deadline_ms = 0;
+    snprintf(f->assign.status, sizeof f->assign.status,
+             "erfolgreich: Schlüssel für Sitzung %02x%02x vergeben und bestätigt",
+             key->hdr[0], key->hdr[1]);
+    flog(f, "ASSIGN command key installed for session %02x%02x", key->hdr[0], key->hdr[1]);
+    publish(f, FLAP_PUB_ALL, 0);
+}
+
+// A report arrived while an assignment is under way: if it decodes with the assigned key, install
+// it. The candidate key takes its session header and byte 5 from the report itself, so it works
+// whichever session the flap opened after taking the key.
+static void assign_on_report(flap_t *f, const uint8_t *b, size_t n)
+{
+    if (f->assign.phase != FLAP_ASSIGN_SEND && f->assign.phase != FLAP_ASSIGN_VERIFY) return;
+    if (n < 8 || b[0] != 0x01) return;
+    rec_key_t key;
+    rec_key_from_master(&key, f->assign.master, &b[2], b[5]);
+    if (rec_key_fits(&key, b, n)) assign_install(f, &key);
+}
+
+// Drives the assignment's timeouts and resends; called from flap_tick.
+static void assign_tick(flap_t *f, int64_t now_ms)
+{
+    switch (f->assign.phase) {
+    case FLAP_ASSIGN_SEND:
+        if (f->assign.deadline_ms && now_ms >= f->assign.deadline_ms) {
+            if (f->assign.tries < FLAP_ASSIGN_SENDS) {
+                if (assign_send(f)) f->assign.tries++;
+                f->assign.deadline_ms = now_ms + FLAP_ASSIGN_SEND_MS;
+            } else {                    // sent enough: give the reports the rest of the window
+                f->assign.phase = FLAP_ASSIGN_VERIFY;
+                f->assign.deadline_ms = now_ms + FLAP_ASSIGN_VERIFY_MS;
+                snprintf(f->assign.status, sizeof f->assign.status,
+                         "Schlüssel gesendet (keine Quittung), warte auf Bestätigung durch einen Report");
+            }
+        }
+        break;
+    case FLAP_ASSIGN_VERIFY:
+        if (!f->assign.deadline_ms) f->assign.deadline_ms = now_ms + FLAP_ASSIGN_VERIFY_MS;
+        else if (now_ms >= f->assign.deadline_ms) {
+            f->assign.phase = FLAP_ASSIGN_IDLE;
+            f->assign.deadline_ms = 0;
+            snprintf(f->assign.status, sizeof f->assign.status,
+                     "fehlgeschlagen: kein Report mit dem neuen Schlüssel (die Suche läuft weiter)");
+            flog(f, "ASSIGN gave up: no report decoded with the assigned key");
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+void flap_assign_key(flap_t *f, const uint8_t master[16], int64_t now_ms)
+{
+    if (f->assign.phase != FLAP_ASSIGN_IDLE) {
+        snprintf(f->assign.status, sizeof f->assign.status, "eine Schlüsselvergabe läuft bereits");
+        return;
+    }
+    memcpy(f->assign.master, master, 16);
+    f->assign.tries = 1;
+    if (!assign_send(f)) {
+        f->assign.tries = 0;
+        snprintf(f->assign.status, sizeof f->assign.status,
+                 "Schlüsselrahmen konnte nicht gesendet werden (Funk belegt oder Mithören aktiv)");
+        flog(f, "ASSIGN could not send the key frame");
+        return;
+    }
+    f->assign.phase = FLAP_ASSIGN_SEND;
+    f->assign.deadline_ms = now_ms + FLAP_ASSIGN_SEND_MS;
+    snprintf(f->assign.status, sizeof f->assign.status,
+             "Schlüsselrahmen gesendet, warte auf Quittung der Klappe");
+    flog(f, "ASSIGN key frame sent, awaiting acknowledgement");
+}
+
+void flap_assign_status(const flap_t *f, char *out, size_t size)
+{
+    snprintf(out, size, "%s", f->assign.status);
+}
+
+bool flap_assign_busy(const flap_t *f)
+{
+    return f->assign.phase != FLAP_ASSIGN_IDLE;
 }
 
 void flap_key_search(const flap_t *f, char *out, size_t size)
@@ -3854,6 +3972,7 @@ static void ack_report(flap_t *f, const uint8_t *b, size_t n, int64_t now_ms)
 void flap_handle_frame(flap_t *f, const uint8_t *b, size_t n, flap_time_t t, int64_t now_ms)
 {
     if (n < 12 || n > 127 || b[0] != 0x01) return;
+    assign_on_report(f, b, n);      // an assigned key, confirmed here, is installed before decoding
     ks_report(f, b, n, t);
     flap_session_t *s = learn_key(f, b, n, t);
     ack_report(f, b, n, now_ms);

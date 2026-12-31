@@ -299,3 +299,15 @@ void rec_pack_time(int64_t utc, uint8_t out[4]);
 int64_t rec_unpack_time(const uint8_t in[4]);
 // b (n bytes) as lowercase hex into out, 2*n+1 bytes including the NUL.
 void rec_to_hex(const uint8_t *b, size_t n, char *out);
+
+// Builds a command key from a 16 byte master key the hub assigned to the flap (surenet_key.h),
+// with the session header and byte 5 taken from a frame of that session: the keystream is the
+// one that master itself drives (sn_keystream), aligned so key->k[i] enciphers frame byte i.
+// key->number starts at 0x0400, as a freshly searched key does.
+void rec_key_from_master(rec_key_t *key, const uint8_t master[16], const uint8_t hdr[2], uint8_t raw5);
+// Whether key decrypts b (n bytes) to a plausible report of its session: byte 0 is 0x01, the
+// session header matches, the decrypted total length equals the frame length, the first record's
+// length fits inside it, and its type is one the flap is known to send. A wrong key passes this
+// by chance only about once in several thousand reports -- enough, with the keysearch as a
+// fallback, to confirm an assigned key against a live report before installing it.
+bool rec_key_fits(const rec_key_t *key, const uint8_t *b, size_t n);

@@ -386,15 +386,17 @@ esptool.py --chip esp32c5 write_flash 0x3A0000 build/storage.bin
 
 The web pages are in `data/` (HTML, CSS and JavaScript). They are not part of the firmware: they live on their own SPIFFS partition (`storage` in `partitions.csv`), written with `pio run -t uploadfs`, so changing one needs no new firmware. `{{NAME}}` markers are replaced by `src/web_ui.c`; the status page reads `/api/status`, and `/api/log` while its debug log is open. That log keeps the latest lines in memory (`src/debug_log.c`); reading it needs no password, so no line may carry a key. A new web file needs a route in `src/web_ui.c`.
 
-The protocol logic (`src/flap.c`), the records (`src/record.c`), the reading of the frames in listening mode (`src/listen.c`), the capture of a command (`src/capture.c`), the raw dump (`src/rawdump.c`) and the signal strength (`src/rssi.c`) are tested on the host:
+The protocol logic (`src/flap.c`), the records (`src/record.c`), the key the hub assigns to the flap (`src/surenet_key.c`), the reading of the frames in listening mode (`src/listen.c`), the capture of a command (`src/capture.c`), the raw dump (`src/rawdump.c`) and the signal strength (`src/rssi.c`) are tested on the host:
 
 ```bash
-gcc -std=gnu11 -Wall -Wextra -Werror -I src src/flap.c src/record.c test/test_flap.c -lm -o test_flap && ./test_flap
-gcc -std=gnu11 -Wall -Wextra -Werror -I src src/record.c test/test_record.c -o test_record && ./test_record
+gcc -std=gnu11 -Wall -Wextra -Werror -I src src/flap.c src/record.c src/surenet_key.c test/test_flap.c -lm -o test_flap && ./test_flap
+gcc -std=gnu11 -Wall -Wextra -Werror -I src src/record.c src/surenet_key.c test/test_record.c -o test_record && ./test_record
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/listen.c test/test_listen.c -o test_listen && ./test_listen
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/capture.c test/test_capture.c -o test_capture && ./test_capture
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/rawdump.c test/test_rawdump.c -o test_rawdump && ./test_rawdump
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/rssi.c test/test_rssi.c -o test_rssi && ./test_rssi
+gcc -std=gnu11 -Wall -Wextra -Werror -I src src/surenet_key.c test/test_surenet_key.c -o test_surenet_key && ./test_surenet_key
+gcc -std=gnu11 -Wall -Wextra -Werror -I src src/flap.c src/record.c src/surenet_key.c test/test_assign.c -lm -o test_assign && ./test_assign
 ```
 
 ## Project layout

@@ -416,6 +416,10 @@ function showControls(s) {
     setText('chips-state', reading ? L('liest, dauert einige Minuten', 'reading, takes a few minutes')
         : de(s.chip_reading) ?? L('werden gelesen, wenn sich die Klappe verbindet', 'read when the flap connects'));
     document.getElementById('key-card').hidden = !s.command_key;
+    document.getElementById('assign-key-button').disabled = !!s.key_assign_busy;
+    const assign = document.getElementById('key-assign-state');
+    assign.hidden = !s.key_assign;
+    assign.textContent = s.key_assign ? de(s.key_assign) ?? s.key_assign : '';
     document.getElementById('time-controls').hidden = !s.command_key;
     document.getElementById('time-button').disabled = !s.command_key?.ready;
     document.getElementById('time-offset').disabled = !s.command_key?.ready;

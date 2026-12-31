@@ -10,6 +10,7 @@
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_netif_sntp.h"
+#include "esp_random.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -39,7 +40,8 @@ typedef enum { MSG_FRAME, MSG_TX, MSG_TX_ACK, MSG_BACKGROUND_ACK, MSG_REPUBLISH,
                MSG_HUB_FRAME, MSG_SET_ACCESS, MSG_SET_CURFEW, MSG_CURFEW_TIMES, MSG_CONNECTED,
                MSG_READ_CHIPS, MSG_SET_TIME, MSG_REMOVE_CHIP, MSG_CURFEW_EXTRA, MSG_CURFEW_WINDOW, MSG_REQUEST_STATE,
                MSG_SOLVE_FURTHER, MSG_RESOLVE_CURFEW_KEY, MSG_WRITE_CURFEW_MEMORY, MSG_NUMBER_USED,
-               MSG_SESSION_OPEN, MSG_REPLAY_FRAME, MSG_WRITE_CURFEW_CHAIN, MSG_CHECKIN, MSG_FORGET_KEY } msg_type_t;
+               MSG_SESSION_OPEN, MSG_REPLAY_FRAME, MSG_WRITE_CURFEW_CHAIN, MSG_CHECKIN, MSG_FORGET_KEY,
+               MSG_ASSIGN_KEY } msg_type_t;
 
 typedef struct {
     uint8_t type;
@@ -984,6 +986,12 @@ void bridge_forget_key(void)
 {
     post(MSG_FORGET_KEY, NULL, 0);
 }
+void bridge_assign_key(void)
+{
+    uint8_t key[16];
+    esp_fill_random(key, sizeof key);   // a fresh random key, as the official hub picks on renewal
+    post(MSG_ASSIGN_KEY, key, sizeof key);
+}
 
 void bridge_solve_further(void)
 {
@@ -1278,6 +1286,9 @@ static void bridge_task(void *arg)
                 break;
             case MSG_FORGET_KEY:
                 flap_forget_key(&s_flap);
+                break;
+            case MSG_ASSIGN_KEY:
+                if (m.len == 16) flap_assign_key(&s_flap, m.data, now_ms());
                 break;
             case MSG_SOLVE_FURTHER: {
                 capture_frame_t frames[CAPTURE_FRAMES];
