@@ -173,6 +173,11 @@
                 <label class="muted">Log von <select name="filter" id="listen-filter-list"></select></label>
                 <button type="submit" class="btn btn-light btn-small">Anzeigen</button>
             </form>
+            <div class="section-title" id="key-title" hidden><h3>Befehlsschlüssel</h3></div>
+            <form method="POST" action="/command" class="controls" id="key-controls" hidden>
+                <button type="submit" class="btn btn-light btn-small" name="key" value="search">Schlüssel neu suchen</button>
+                <span class="muted">Nur wenn die Klappe verbunden ist, aber keine Befehle annimmt</span>
+            </form>
             <div class="section-title" id="clock-title" hidden><h3>Uhr der Klappe</h3></div>
             <form method="POST" action="/command" class="controls" id="time-controls" hidden>
                 <button type="submit" class="btn btn-light btn-small" name="time" value="set" id="time-button"

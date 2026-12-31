@@ -161,6 +161,11 @@ h3 {
     color: var(--red)
 }
 
+.warn {
+    background: var(--amber-soft);
+    color: var(--amber)
+}
+
 /* what must not be overlooked */
 .notice {
     margin: 12px 0;

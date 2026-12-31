@@ -1863,11 +1863,13 @@ static void test_unacknowledged_command_fails_soon(void)
     CHECK(f.pending_pet == 1 && spy.failures == 0);
     flap_tick(&f, utc_at(UTC + 35), 25000 + FLAP_ACK_WAIT_MS);
     CHECK(!f.pending_pet && spy.failures == 1 && !strcmp(spy.reason, "no answer from the flap"));
+    CHECK(flap_refuses_commands(&f));
     CHECK(f.pending_target == FLAP_LOCK_UNLOCKED && spy.records == 2);      // the one that waited
 
     // acknowledged at the last sending: its confirmation may come late
     for (int i = 0; i < FLAP_REC_SENDS; i++) flap_command_progress(&f, false);
     flap_command_progress(&f, true);
+    CHECK(!flap_refuses_commands(&f));
     flap_tick(&f, utc_at(UTC + 50), 50000);
     flap_tick(&f, utc_at(UTC + 80), 80000);
     CHECK(f.pending_target == FLAP_LOCK_UNLOCKED && spy.failures == 1);

@@ -141,6 +141,25 @@ static int recovered(void)
     return flap_command_key_ready(&f);
 }
 
+// The user has the key searched again while the hub runs: with the flap as it is, and after new
+// batteries. The one kept for the session is not taken back, also after a restart of the hub.
+static int searched_again(unsigned seed, int real_clock, bool restart)
+{
+    if (!one(seed, 1)) return 0;
+    if (!flap_forget_key(&f)) return 0;
+    if (flap_command_key_ready(&f) || flap_forget_key(&f)) return 0;
+    if (restart) {
+        flap_ops_t ops = { .publish = pub, .log = lg, .send_record = sendrec, .send_probe = sendprobe };
+        flap_cfg_t cfg = { 0 };
+        flap_state_t st = f.st;
+        flap_init(&f, &cfg, &ops, &st);
+        if (flap_command_key_ready(&f)) return 0;
+    }
+    ms0 = 86400000;
+    fnum = 0x40;
+    return run(seed, real_clock, 1798043590 + 2 * 86400);
+}
+
 int main(int argc, char **argv)
 {
     if (argc > 1) {
@@ -160,6 +179,13 @@ int main(int argc, char **argv)
     if (!recovered()) {
         printf("FAIL a dropped key is not taken back\n");
         failed++;
+    }
+    for (unsigned seed = 1; seed <= 10; seed++) {
+        for (int way = 0; way < 4; way++) {
+            if (searched_again(seed, way & 1, way & 2)) continue;
+            printf("FAIL searched again, seed %u way %d\n", seed, way);
+            failed++;
+        }
     }
     if (!failed) printf("All keysearch tests passed\n");
     return failed != 0;

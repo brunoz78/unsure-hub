@@ -72,6 +72,8 @@ void bridge_write_curfew_memory(const rec_curfew_entry_t entries[4]);
 void bridge_write_curfew_chain(const rec_curfew_entry_t entries[4]);
 // Reads the chips of the memory of the flap now (flap_read_chips).
 void bridge_read_chips(void);
+// Has the command key searched again (flap_forget_key).
+void bridge_forget_key(void);
 // Tries to solve the key of a command reaching further than a setting, from the frames frozen
 // by a capture armed on the listening page (flap_solve_further).
 void bridge_solve_further(void);

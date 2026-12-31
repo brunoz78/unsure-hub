@@ -970,6 +970,7 @@ static const char *list_start(flap_t *f, int64_t now_ms)
     f->dirty = true;
     f->list.wanted = false;
     f->list.step = 1;
+    f->list.taken = false;
     f->list.request = number;
     f->list.ack_due = f->list.last = false;
     f->list.chips = 0;
@@ -1010,6 +1011,7 @@ static void list_tick(flap_t *f, flap_time_t t, int64_t now_ms)
         f->list.tries = 0;
     } else {
         snprintf(f->list.status, sizeof f->list.status, "failed: no answer from the flap");
+        f->refuses = !f->list.taken;
         if (++f->list.tries < FLAP_LIST_TRIES) {
             f->list.wanted = true;
             f->list.next_ms = now_ms + FLAP_LIST_RETRY_MS;
@@ -2260,6 +2262,7 @@ void flap_command_progress(flap_t *f, bool acked)
         if (acked) f->schedule.acked = true;
         return;
     }
+    if (acked) f->refuses = false;
     if (acked) f->sent.acked = true;
     else f->sent.count++;
     if (f->st.records.key.valid && f->pending_target < 0 && !f->pending_pet) return;     // e.g. the clock set by the hub itself
@@ -2328,6 +2331,7 @@ static void unacknowledged_tick(flap_t *f, int64_t now_ms)
     if (f->pending_target < 0 && !f->pending_pet && !f->time_set.pending) return;
     if (!f->sent.give_up_ms) f->sent.give_up_ms = now_ms + FLAP_ACK_WAIT_MS;
     if (now_ms < f->sent.give_up_ms) return;
+    f->refuses = true;
     if (f->pending_pet) fail_pet(f, "no answer from the flap");
     if (f->pending_target >= 0) fail_cmd(f, "no answer from the flap", -1);
     if (f->time_set.pending) f->time_set.deadline_ms = now_ms;      // reported below
@@ -3628,8 +3632,38 @@ static void ks_checkin(flap_t *f, const uint8_t *b, size_t n, flap_time_t t, int
     }
 }
 
+bool flap_refuses_commands(const flap_t *f)
+{
+    return f->refuses;
+}
+
+bool flap_forget_key(flap_t *f)
+{
+    static const uint8_t none[2] = { 0, 0 };
+    rec_key_t *key = &f->st.records.key;
+    if (!key->valid) return false;
+    // nothing more can be sent or confirmed
+    if (f->pending_pet) fail_pet(f, "the key is searched again");
+    if (f->pending_target >= 0) fail_cmd(f, "the key is searched again", -1);
+    memset(&f->waiting, 0, sizeof f->waiting);
+    f->time_set.pending = false;
+    f->time_set.status[0] = 0;
+    f->list.step = 0;
+    f->list.wanted = f->list.ack_due = false;
+    f->list.status[0] = 0;
+    f->refuses = false;
+    // no report since the start of the hub: the session of the key kept
+    if (!memcmp(f->ks.hdr, none, 2)) memcpy(f->ks.hdr, key->hdr, 2);
+    ks_forget(f, "asked by the user");
+    memset(key, 0, sizeof *key);        // that of another session goes too
+    publish(f, FLAP_PUB_ALL, 0);
+    return true;
+}
+
 void flap_background_acked(flap_t *f)
 {
+    f->refuses = false;
+    f->list.taken = true;
     if (f->ks.state != KS_SEARCH && f->ks.state != KS_REQUEST) return;
     f->ks.taken = true;
     f->ks.wait = KS_ANSWER;
