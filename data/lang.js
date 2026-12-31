@@ -13,7 +13,9 @@ function L(german, english) {
 
 const ENGLISH = {
     // the status page
-    'Status der Katzenklappe': 'Cat flap status',
+    'Übersicht': 'Overview',
+    'Mithörmodus: Der Klappe wird nichts gesendet. Zur Diagnose': 'Listening mode: nothing is sent to the flap. To the diagnostics',
+    'Neuer Chip gelesen: Katze benennen': 'New chip read: name the pet',
     'Lädt…': 'Loading…',
     'Verriegelung': 'Lock',
     'Entriegelt': 'Unlocked', 'Nur hinein': 'Keep In', 'Nur hinaus': 'Keep Out', 'Verriegelt': 'Locked',
@@ -22,14 +24,18 @@ const ENGLISH = {
     'Signal der Klappe': 'Signal of the flap',
     'WLAN des Hubs': 'Wi-Fi of the hub',
     'Letztes Ereignis': 'Last event',
-    'Tiere': 'Pets',
+    'Katzen': 'Pets',
+    'Weitere Katze': 'Another pet',
+    'Die Katze an der Klappe selbst anlernen: deren Taste «Haustier hinzufügen» einmal kurz drücken.': 'Teach the flap the pet: press its «add pet» button once, briefly.',
+    'Die Katze durch die Klappe gehen lassen oder die Chips der Klappe lesen.': 'Let the pet go through the flap, or read the chips of the flap.',
+    'Dem neuen Chip hier einen Namen geben.': 'Give the new chip a name here.',
     'Chips der Klappe lesen': 'Read the chips of the flap',
     'Durchgänge': 'Passages',
     'Nichts seit dem Start des Hubs': 'Nothing since the hub started',
     'Ausgangssperre': 'Curfew',
     'Ausgangssperre:': 'Curfew:',
     'Nur im Hub, nicht in der Klappe gespeichert': 'In the hub only, not stored in the flap',
-    'Der Hub stellt die Klappe in diesen Zeiten auf «Nur hinein» und danach wieder auf «Entriegelt». Fallen der Hub, sein Strom oder die Funkverbindung aus, bleibt die Klappe im letzten Modus: Ein Tier kommt dann vielleicht nicht mehr hinaus oder kann nachts hinaus. Verlass dich nicht darauf, wenn du weg bist.':
+    'Der Hub stellt die Klappe in diesen Zeiten auf «Nur hinein» und danach wieder auf «Entriegelt». Fallen der Hub, sein Strom oder die Funkverbindung aus, bleibt die Klappe im letzten Modus: Eine Katze kommt dann vielleicht nicht mehr hinaus oder kann nachts hinaus. Verlass dich nicht darauf, wenn du weg bist.':
         'During these times the hub sets the flap to “Keep In”, and afterwards back to “Unlocked”. If the hub, its power or the radio link fails, the flap stays in its last mode: a pet may then be unable to go out, or go out at night. Do not rely on it while you are away.',
     'Fenster': 'Window', 'Von': 'From', 'Bis': 'To',
     'Ausgangssperre einschalten': 'Enable curfew',
@@ -40,7 +46,6 @@ const ENGLISH = {
     'Schlüsselsuche': 'Key search',
     'Sitzung der Klappe': 'Flap session',
     'Uhr der Klappe': 'Clock of the flap',
-    'Diagnose': 'Diagnostics',
     'Mithörmodus': 'Listening mode',
     'Zustand:': 'State:',
     'Mithören starten': 'Start listening',
@@ -71,47 +76,40 @@ const ENGLISH = {
     'Von der Klappe gehört: online, beaconreq, ack, txcmd-ack, flapack, resync, data, start, assoc. Von einem Hub gehört: txsleep, txack, txwake, txbeacon, txcmd, txkey, txstart, txassoc. Nicht entschlüsselt: mac-ack, raw, unknown.':
         'Heard from the flap: online, beaconreq, ack, txcmd-ack, flapack, resync, data, start, assoc.\nHeard from a hub: txsleep, txack, txwake, txbeacon, txcmd, txkey, txstart, txassoc.\nUndecoded: mac-ack, raw, unknown.',
     'Einstellungen': 'Settings',
-    'Hub neu starten': 'Restart the hub',
 
     // the settings
     'Unsure Hub einrichten': 'Unsure Hub setup',
-    'WLAN, MQTT und Katzenklappe einrichten. Ein leeres Passwortfeld behält das bisherige Passwort. Das WLAN-Passwort wird aber gelöscht, wenn sich die SSID ändert, und das MQTT-Passwort, wenn kein Benutzer angegeben ist.':
-        'Set up Wi-Fi, MQTT and the cat flap. A password left blank keeps its current value, but the Wi-Fi one is dropped when the SSID changes, and the MQTT one without a user.',
     'WLAN': 'Wi-Fi',
-    'SSID (5-GHz-Netz)': 'SSID (5 GHz network)',
-    'Passwort': 'Password',
-    'Ländercode (2 Buchstaben nach ISO, z. B. CH, DE, AT)': 'Country code (2-letter ISO, e.g. CH, GB, US)',
-    'MQTT-Server (IP oder Hostname)': 'MQTT server (IP or host name)',
-    'MQTT-Port': 'MQTT port', 'MQTT-Benutzer': 'MQTT user', 'MQTT-Passwort': 'MQTT password',
+    'Name des 5-GHz-Netzes': 'Name of the 5 GHz network',
+    'Land': 'Country', 'Zwei Buchstaben nach ISO, z. B. CH, DE, AT': 'Two letters, ISO, e.g. CH, GB, US',
+    'Passwort': 'Password', 'Benutzer': 'User',
+    'Bei einem anderen Netz neu eingeben': 'Enter it again for another network',
+    'Erweitert: Präfixe': 'Advanced: prefixes',
     'Topic-Präfix': 'Topic prefix', 'Discovery-Präfix': 'Discovery prefix',
     'Katzenklappe': 'Cat flap',
-    'Bei jeder Eintrittsmeldung zwischen drinnen und draussen wechseln (für Klappen, die Austritte als Eintritte melden)':
-        'Toggle inside / outside on every entry report (for flaps that report exits as entries)',
-    'Batterien (für die Anzeige in Prozent)': 'Batteries (for the battery percentage)',
-    'Alkaline, 4 Zellen (4,4 V leer, 6,0 V voll)': 'Alkaline, 4 cells (4.4 V empty, 6.0 V full)',
+    'Batterien': 'Batteries',
+    'Alkaline, 4 Zellen': 'Alkaline, 4 cells',
     'NiMH-Akkus, 4 Zellen': 'NiMH rechargeable, 4 cells',
     'NiMH-Akkus, 5 Zellen': 'NiMH rechargeable, 5 cells',
-    'Uhr': 'Clock',
-    'Zeitzone (POSIX-TZ-Angabe, muss zur Uhr der Klappe passen)': 'Time zone (POSIX TZ string, must match the clock of the flap)',
-    'NTP-Server': 'NTP server',
-    'Sicherheit': 'Security',
-    'OTA-Passwort, mindestens 8 Zeichen (gilt auch für diese Weboberfläche, Benutzer: admin)':
-        'OTA password, at least 8 characters (also for this web interface, user: admin)',
-    'unverändert, wenn leer': 'unchanged if blank',
-    'Einstellungen speichern': 'Save settings',
-    'Firmware aktualisieren': 'Firmware update',
+    'Klappe meldet Austritte als Eintritte': 'The flap reports exits as entries',
+    'Bei jeder Eintrittsmeldung zwischen drinnen und draussen wechseln (für Klappen, die Austritte als Eintritte melden)':
+        'Toggle inside / outside on every entry report (for flaps that report exits as entries)',
     'Ausgangssperre des Hubs anzeigen': 'Show the curfew of the hub',
-    'Achtung: Diese Ausgangssperre gibt es nur im Hub. Sie wird nicht in der Klappe gespeichert.':
-        'Mind: this curfew only exists in the hub. It is not stored in the flap.',
-    'Fallen der Hub, sein Strom oder die Funkverbindung aus, bleibt die Klappe im letzten Modus: Ein Tier kommt dann vielleicht nicht mehr hinaus oder kann nachts hinaus. Verlass dich nicht darauf, wenn du weg bist.':
+    'Fallen der Hub, sein Strom oder die Funkverbindung aus, bleibt die Klappe im letzten Modus: Eine Katze kommt dann vielleicht nicht mehr hinaus oder kann nachts hinaus. Verlass dich nicht darauf, wenn du weg bist.':
         'If the hub, its power or the radio link fails, the flap stays in its last mode: a pet may then be unable to go out, or go out at night. Do not rely on it while you are away.',
-    'Das Häkchen blendet die Ausgangssperre auf der Statusseite und in Home Assistant ein. Solange sie eingeschaltet ist, bleibt sie immer sichtbar. Klappen, die ihre Zeiten selbst speichern, zeigen sie auch ohne Häkchen.':
-        'The box shows the curfew on the status page and in Home Assistant. While it is on, it always stays visible. Flaps storing the times themselves show it without the box too.',
-    'Image der Anwendung (.bin, wie an 0x20000 geflasht). Einstellungen und Tiere bleiben erhalten.':
-        'Application image (.bin, as flashed at 0x20000). Settings and pets are kept.',
+    'Uhr': 'Clock',
+    'Zeitzone (POSIX)': 'Time zone (POSIX)', 'Muss zur Uhr der Klappe passen': 'Must match the clock of the flap',
+    'Zeitserver': 'Time server',
+    'Passwort des Hubs': 'Password of the hub', 'OTA-Passwort': 'OTA password',
+    'Mindestens 8 Zeichen. Gilt für diese Seite (Benutzer: admin) und für Updates.': 'At least 8 characters. For this page (user: admin) and for updates.',
+    'unverändert': 'unchanged',
+    'Installiert:': 'Installed:',
+    'Datei sureflap_hub.bin': 'File sureflap_hub.bin',
+    'Einstellungen und Katzen bleiben erhalten.': 'Settings and pets are kept.',
     'Hochladen und neu starten': 'Upload and restart',
     'Zuerst die .bin-Datei auswählen.': 'Choose the .bin file first.',
-    'Zurück zur Statusseite': 'Back to the status page',
+    'Nach dem Speichern startet der Hub neu.': 'The hub restarts after saving.',
+    'Speichern': 'Save',
 
     // the messages of the hub
     'Bitte warten…': 'Please wait…',
@@ -132,10 +130,10 @@ const ENGLISH = {
     'Das OTA-Passwort braucht mindestens 8 Zeichen.': 'The OTA password needs at least 8 characters.',
     'Ungültige Anfrage': 'Invalid request',
     'Unerwartetes Formular.': 'Unexpected form.',
-    'Ungültiges Tier': 'Invalid pet',
+    'Ungültige Katze': 'Invalid pet',
     'Nötig ist ein Name ohne Komma mit höchstens 31 Bytes.': 'A name without a comma is needed, 31 bytes at most.',
     'Eine Richtung wählen.': 'Choose a direction.',
-    'Ein Tier und einen Aufenthaltsort wählen.': 'Choose a pet and a position.',
+    'Eine Katze und einen Aufenthaltsort wählen.': 'Choose a pet and a position.',
     'Die Zeiten der Ausgangssperre müssen die Form HH:MM haben.': 'The curfew times must be of the form HH:MM.',
     'Die Fenster der Ausgangssperre müssen die Form HH:MM bis HH:MM haben.': 'The curfew windows must be of the form HH:MM to HH:MM.',
     'Unbekannter Befehl.': 'Unknown command.',
@@ -164,7 +162,7 @@ function tr(text) {
     return english === key ? text : text.replace(/^(\s*)[^]*?(\s*)$/, (m, before, after) => before + english + after);
 }
 
-// The page itself, and the buttons changing its language: runs once the page is there.
+// The page itself: runs once the page is there. The menu (menu.js) changes the language.
 (() => {
     document.documentElement.lang = LANG;
     if (LANG === 'en') {
@@ -176,23 +174,5 @@ function tr(text) {
         for (const name of ['title', 'placeholder', 'aria-label']) {
             document.querySelectorAll(`[${name}]`).forEach(node => node.setAttribute(name, tr(node.getAttribute(name))));
         }
-    }
-    const buttons = document.getElementById('lang');
-    if (!buttons) return;
-    for (const [lang, name] of [['de', 'Deutsch'], ['en', 'English']]) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.lang = lang;
-        button.textContent = lang.toUpperCase();
-        button.title = name;
-        button.setAttribute('aria-label', name);
-        button.setAttribute('aria-pressed', lang === LANG);
-        button.addEventListener('click', () => {
-            if (lang === LANG) return;
-            try { localStorage.setItem('lang', lang); } catch { return; }
-            if (window.saveViewState) saveViewState();
-            location.reload();
-        });
-        buttons.append(button);
     }
 })();

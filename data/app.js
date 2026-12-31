@@ -94,7 +94,7 @@ function eventDe(text) {
     const match = /^(.+?) (came in|went out|in|out|tried to go out|looked in|did not go out|did not come in|did not go through)( · .+)?$/
         .exec(text ?? '');
     if (!match) return text;
-    return `${match[1] === 'A pet' ? 'Ein Tier' : match[1]} ${DIRECTION_DE[match[2]]}${match[3] ?? ''}`;
+    return `${match[1] === 'A pet' ? 'Eine Katze' : match[1]} ${DIRECTION_DE[match[2]]}${match[3] ?? ''}`;
 }
 
 function setText(id, value) {
@@ -189,8 +189,8 @@ function nameForm(pet) {
     button.dataset.pet = pet.name;
     return element('form', {method: 'POST', action: '/pets'},
         element('input', {type: 'hidden', name: 'slot', value: pet.slot}),
-        element('input', {name: 'name', defaultValue: pet.name, maxLength: 31, ariaLabel: L('Name des Tiers', 'Name of the pet'),
-            title: L('Name des Tiers; leer speichern, um das Tier zu vergessen', 'Name of the pet; save it empty to forget the pet')}),
+        element('input', {name: 'name', defaultValue: pet.name, maxLength: 31, ariaLabel: L('Name der Katze', 'Name of the pet'),
+            title: L('Name der Katze; leer speichern, um die Katze zu vergessen', 'Name of the pet; save it empty to forget the pet')}),
         button);
 }
 
@@ -209,42 +209,62 @@ const LEARNED_TEXTS = {
     unread: L('in der Klappe noch nicht gelesen', 'not read from the flap yet')
 };
 
-// A pet: its position and, for a flap using records, its access, each with the controls changing
-// it; what is seldom needed is folded.
+const label = text => element('div', {className: 'label'}, text);
+
+function petHead(pet) {
+    return element('div', {className: 'pet-head'}, element('span', {}, pet.name),
+        element('span', {className: `place ${pet.location}`}, locationDe(pet.location)));
+}
+
+function learnedBadge(state) {
+    return element('div', {className: `learned ${state}`,
+        title: state === 'no' ? L('Beim letzten Auslesen der Klappe nicht gefunden', 'Not found by the last reading of the flap') : ''}, LEARNED_TEXTS[state]);
+}
+
+// A pet in the overview: its position and, for a flap using records, its access.
 function petCard(pet, s) {
     const key = s.command_key;
-    const label = text => element('div', {className: 'label'}, text);
-    const card = element('div', {className: 'pet'},
-        element('div', {className: 'pet-head'}, element('span', {}, pet.name),
-            element('span', {className: `place ${pet.location}`}, locationDe(pet.location))));
-    const state = key && learned(pet, s);
-    if (key) card.append(element('div', {className: `learned ${state}`,
-        title: state === 'no' ? L('Beim letzten Auslesen der Klappe nicht gefunden', 'Not found by the last reading of the flap') : ''}, LEARNED_TEXTS[state]));
-    card.append(label(L('Aufenthaltsort', 'Position')), positionForm(pet));
-    if (state === 'no') card.append(element('div', {className: 'muted teach'},
-        L('Zum Anlernen die Taste «Haustier hinzufügen» an der Klappe einmal kurz drücken.', 'To teach the flap this pet, press its «add pet» button once, briefly.')));
-    else if (key) card.append(label(L(`Recht${pet.access === null ? ': unbekannt' : ''}`, `Access${pet.access === null ? ': unknown' : ''}`)), accessForm(pet, key.ready));
-    const more = element('details', {}, element('summary', {}, L('Name und Chip', 'Name and chip')), nameForm(pet));
-    if (pet.chip) more.append(element('div', {className: 'muted'}, `Chip ${pet.chip}`));
-    if (key) more.append(removeForm(pet, key.ready));
-    card.append(more);
+    const card = element('div', {className: 'pet'}, petHead(pet));
+    if (!key) return card;
+    if (learned(pet, s) === 'no') card.append(learnedBadge('no'));
+    else card.append(label(L(`Recht${pet.access === null ? ': unbekannt' : ''}`, `Access${pet.access === null ? ': unknown' : ''}`)), accessForm(pet, key.ready));
     return card;
 }
 
-let shownPets = '';
+// A pet where the pets are managed: its name, its position, and taking it out of the flap.
+function petManageCard(pet, s) {
+    const key = s.command_key;
+    const card = element('section', {className: 'card pet-manage'}, petHead(pet));
+    const state = key && learned(pet, s);
+    if (key) card.append(learnedBadge(state));
+    if (state === 'no') card.append(element('div', {className: 'muted teach'},
+        L('Zum Anlernen die Taste «Haustier hinzufügen» an der Klappe einmal kurz drücken.', 'To teach the flap this pet, press its «add pet» button once, briefly.')));
+    card.append(label('Name'), nameForm(pet));
+    if (pet.chip) card.append(element('div', {className: 'muted chip'}, `Chip ${pet.chip}`));
+    card.append(label(L('Aufenthaltsort korrigieren', 'Correct the position')), positionForm(pet));
+    if (key) card.append(removeForm(pet, key.ready));
+    return card;
+}
+
+const shownPets = {};
 
 // Rebuilt only on a change, so that a button is not replaced while being pressed.
+function fillPets(id, content, s, card) {
+    const list = document.getElementById(id);
+    if (content === shownPets[id] || list.contains(document.activeElement)) return;
+    shownPets[id] = content;
+    if (s.pets.length) list.replaceChildren(...s.pets.map(pet => card(pet, s)));
+    else list.replaceChildren(element('div', {className: 'empty'}, L('Noch keine Katze: Sie erscheinen, sobald die Klappe sie meldet', 'No pet yet: they show up once the flap tells about them')));
+}
+
 function showPets(s) {
-    const list = document.getElementById('pets');
     const states = s.command_key ? s.pets.map(pet => learned(pet, s)) : [];
     const count = states.filter(state => state === 'yes').length;
-    setText('pets-summary', !s.pets.length ? '' : L(`· ${s.pets.length} Tier${s.pets.length === 1 ? '' : 'e'}`, `· ${s.pets.length} pet${s.pets.length === 1 ? '' : 's'}`)
+    setText('pets-summary', !s.pets.length ? '' : L(`· ${s.pets.length} Katze${s.pets.length === 1 ? '' : 'n'}`, `· ${s.pets.length} pet${s.pets.length === 1 ? '' : 's'}`)
         + (states.every(state => state === 'yes' || state === 'no') && states.length ? L(`, ${count} angelernt`, `, ${count} learned`) : ''));
     const content = JSON.stringify([s.pets, s.command_key, states]);
-    if (content === shownPets || list.contains(document.activeElement)) return;
-    shownPets = content;
-    if (s.pets.length) list.replaceChildren(...s.pets.map(pet => petCard(pet, s)));
-    else list.replaceChildren(element('div', {className: 'empty'}, L('Noch kein Tier: Sie erscheinen, sobald die Klappe sie meldet', 'No pet yet: they show up once the flap tells about them')));
+    fillPets('pets', content, s, petCard);
+    fillPets('pets-manage', content, s, petManageCard);
 }
 
 let shownTimes;     // the curfew times (register flap) last put in their fields
@@ -322,10 +342,10 @@ document.getElementById('curfew-table').addEventListener('click', event => {
 
 // What each mode does, and the look of its icon.
 const LOCK_LOOK = {
-    Unlocked: ['open', L('Angelernte Tiere kommen hinein und hinaus', 'Known pets come in and go out')],
-    'Keep In': ['part', L('Tiere kommen herein, aber nicht hinaus', 'Pets come in but cannot go out')],
-    'Keep Out': ['part', L('Tiere kommen hinaus, aber nicht herein', 'Pets go out but cannot come in')],
-    Locked: ['shut', L('Kein Tier kommt hindurch', 'No pet can pass')]
+    Unlocked: ['open', L('Angelernte Katzen kommen hinein und hinaus', 'Known pets come in and go out')],
+    'Keep In': ['part', L('Katzen kommen herein, aber nicht hinaus', 'Pets come in but cannot go out')],
+    'Keep Out': ['part', L('Katzen kommen hinaus, aber nicht herein', 'Pets go out but cannot come in')],
+    Locked: ['shut', L('Keine Katze kommt hindurch', 'No pet can pass')]
 };
 
 // The lock mode, and the buttons changing it.
@@ -347,7 +367,8 @@ function showLock(s, ready) {
 }
 
 function showBattery(battery) {
-    setText('battery', battery ? `${battery.pct} % · ${battery.volts.toFixed(2)} V` : L('wartet', 'waiting'));
+    setText('battery', battery ? `${battery.pct} %` : L('wartet', 'waiting'));
+    if (battery) document.getElementById('battery').append(element('small', {}, `${battery.volts.toFixed(2)} V`));
     const meter = document.getElementById('battery-meter');
     meter.hidden = !battery;
     meter.classList.toggle('low', !!battery && battery.pct <= 25);
@@ -358,7 +379,8 @@ function showBattery(battery) {
 function showLevel(id, dbm, [best, good, weak], none, more = '') {
     const known = typeof dbm === 'number';
     const quality = dbm >= best ? L('sehr gut', 'very good') : dbm >= good ? L('gut', 'good') : dbm >= weak ? L('knapp', 'weak') : L('unzuverlässig', 'unreliable');
-    setText(id, known ? `${dbm} dBm · ${quality}${more}` : none);
+    setText(id, known ? `${dbm} dBm` : none);
+    if (known) document.getElementById(id).append(element('small', {}, quality + more));
     const meter = document.getElementById(`${id}-meter`);
     meter.hidden = !known;
     meter.classList.toggle('low', known && dbm < good);
@@ -393,14 +415,14 @@ function showControls(s) {
     document.getElementById('chips-button').disabled = !s.command_key?.ready || reading;
     setText('chips-state', reading ? L('liest, dauert einige Minuten', 'reading, takes a few minutes')
         : de(s.chip_reading) ?? L('werden gelesen, wenn sich die Klappe verbindet', 'read when the flap connects'));
-    document.getElementById('key-title').hidden = document.getElementById('key-controls').hidden = !s.command_key;
+    document.getElementById('key-card').hidden = !s.command_key;
     document.getElementById('time-controls').hidden = !s.command_key;
-    document.getElementById('clock-title').hidden = !s.command_key;
     document.getElementById('time-button').disabled = !s.command_key?.ready;
     document.getElementById('time-offset').disabled = !s.command_key?.ready;
     setText('time-state', de(s.time_set) ?? L('sendet, was auch der andere Hub sendet: UTC, ohne Zeitzone', 'sends what the other hub sends too: UTC, without a time zone'));
     const clock = s.record_clock;
     document.getElementById('clock-state').hidden = !clock;
+    document.getElementById('clock-card').hidden = !clock && !s.command_key;
     if (clock) {
         // a report reaches the hub a few seconds after the flap writes it: the flap then seems behind
         const late = -clock.offset_s;
@@ -421,8 +443,8 @@ function chipRow(chip, label) {
     return element('form', {method: 'POST', action: '/pets', className: 'new-chip'},
         element('span', {}, `${label} ${chip}`),
         element('input', {type: 'hidden', name: 'chip', value: chip}),
-        element('input', {name: 'name', placeholder: L('Name des Tiers', 'Name of the pet'), required: true, maxLength: 31}),
-        element('button', {type: 'submit', className: 'btn btn-light btn-small'}, L('Dieses Tier hinzufügen', 'Add this pet')));
+        element('input', {name: 'name', placeholder: L('Name der Katze', 'Name of the pet'), required: true, maxLength: 31}),
+        element('button', {type: 'submit', className: 'btn btn-light btn-small'}, L('Diese Katze hinzufügen', 'Add this pet')));
 }
 
 const shownChips = {};
@@ -454,10 +476,10 @@ function passageRow(passage) {
         const option = (value, label) => element('option', {value}, label);
         row.append(element('form', {method: 'POST', action: '/passage'},
             element('input', {type: 'hidden', name: 'id', value: passage.id}),
-            element('select', {name: 'action', required: true, ariaLabel: L('Was das Tier getan hat', 'What the pet did')},
-                element('option', {value: '', selected: true, disabled: true}, L('Was hat es getan?', 'What did it do?')),
-                option('out', L('Es ging hinaus', 'It went out')), option('in', L('Es kam herein', 'It came in')),
-                option('not-out', L('Es ging nicht hinaus', 'It did not go out')), option('not-in', L('Es kam nicht herein', 'It did not come in'))),
+            element('select', {name: 'action', required: true, ariaLabel: L('Was die Katze getan hat', 'What the pet did')},
+                element('option', {value: '', selected: true, disabled: true}, L('Was hat sie getan?', 'What did it do?')),
+                option('out', L('Sie ging hinaus', 'It went out')), option('in', L('Sie kam herein', 'It came in')),
+                option('not-out', L('Sie ging nicht hinaus', 'It did not go out')), option('not-in', L('Sie kam nicht herein', 'It did not come in'))),
             element('button', {type: 'submit', className: 'btn btn-light btn-small'}, L('Setzen', 'Set'))));
     }
     return row;
@@ -531,12 +553,10 @@ function showListening(s) {
     const on = s.listening;
     const button = document.getElementById('listen-button');
     setText('listen-state', on ? L('hört mit, der Klappe wird nichts gesendet', 'listening, nothing is sent to the flap') : L('aus, dieser Hub antwortet der Klappe', 'off, this hub answers the flap'));
-    setText('debug-summary', on ? L('· hört mit', '· listening') : '');
+    document.getElementById('listen-hint').hidden = !on;
     button.value = on ? 'off' : 'on';
     button.textContent = on ? L('Mithören beenden', 'Stop listening') : L('Mithören starten', 'Start listening');
     button.disabled = false;
-    // the log is the point of this mode: open it once, when the mode is first seen
-    if (on && !listening) document.getElementById('debug').open = true;
     listening = on;
     showHeard(s);
 }
@@ -564,8 +584,12 @@ function showStatus(s) {
     showBattery(s.battery);
     showSignal(s.signal);
     showWifi(s.wifi);
-    setText('hub-summary', `· ${s.firmware}`);
-    setText('last-event', eventDe(s.last_event));
+    const version = document.getElementById('menu-version');
+    if (version) version.textContent = `(Version ${s.firmware})`;
+    document.getElementById('chips-hint').hidden = !s.new_chips.length;
+    const [event, at] = (eventDe(s.last_event) ?? '-').split(' · ');
+    setText('last-event', event);
+    if (at) document.getElementById('last-event').append(element('small', {}, at));
     showPets(s);
     showControls(s);
     // a command is confirmed within seconds
@@ -631,7 +655,7 @@ function saveLog() {
     setTimeout(() => URL.revokeObjectURL(link.href), 10000);    // after the download started
 }
 
-const debug = document.getElementById('debug');
+const diagnostics = document.getElementById('view-diagnostics');
 const logSection = document.getElementById('log-section');
 const rawdumpSection = document.getElementById('rawdump-section');
 let clearings = 0;    // a log requested before the latest clearing is out of date
@@ -641,12 +665,11 @@ function showLog() {
     setPane('log', keptLines().join('\n') || L('Noch nichts', 'Nothing yet'));
 }
 
-// Only fetched while actually shown (both the Debug panel and the Log section itself open):
-// folding either one stops the traffic.
+// Only fetched while actually shown: another view, or folding the section, stops the traffic.
 const logRoutineField = document.getElementById('log-routine');
 
 async function refreshLog() {
-    if (!debug.open || !logSection.open) return;
+    if (diagnostics.hidden || !logSection.open) return;
     const asked = clearings;
     try {
         const response = await fetch('/api/log', {cache: 'no-store'});
@@ -698,12 +721,11 @@ function saveRawdump() {
 // there ever is, oldest first, as the log and the saved file are.
 let lastRawdump = [];
 
-// Only fetched while actually shown (both the Debug panel and the Raw dump section itself open):
-// folding either one stops the traffic.
+// Only fetched while actually shown, as the log.
 const routineField = document.getElementById('rawdump-routine');
 
 async function refreshRawdump() {
-    if (!debug.open || !rawdumpSection.open) return;
+    if (diagnostics.hidden || !rawdumpSection.open) return;
     const asked = dumpClearings;
     try {
         const response = await fetch('/api/rawdump', {cache: 'no-store'});
@@ -768,8 +790,6 @@ async function clearLog() {
     refreshLog();
 }
 
-debug.addEventListener('toggle', refreshLog);
-debug.addEventListener('toggle', refreshRawdump);
 logSection.addEventListener('toggle', refreshLog);
 rawdumpSection.addEventListener('toggle', refreshRawdump);
 document.getElementById('save-log').addEventListener('click', saveLog);
@@ -779,18 +799,18 @@ document.getElementById('filter-rawdump').addEventListener('click', filterRawdum
 routineField.addEventListener('keydown', event => {
     if (event.key === 'Enter') filterRawdump();
 });
-document.getElementById('pets').addEventListener('submit', event => {
+for (const id of ['pets', 'pets-manage']) document.getElementById(id).addEventListener('submit', event => {
     const name = event.target.elements.namedItem('name');
     if (name && !name.value.trim()
         && !confirm(L(`${event.submitter.dataset.pet} vergessen, mit Name, Chip und Aufenthaltsort? Steht der Chip noch `
-            + 'in der Klappe, kommt das Tier beim nächsten Lesen als neues Tier zurück.',
+            + 'in der Klappe, kommt die Katze beim nächsten Lesen als neue Katze zurück.',
             `Forget ${event.submitter.dataset.pet}: its name, chip and position? If the chip is still in the flap, `
             + 'the next reading adds it back as a new pet.'))) {
         event.preventDefault();
     }
     if (event.submitter?.name === 'remove'
-        && !confirm(L(`${event.submitter.dataset.pet} aus der Klappe entfernen? Der Chip wird aus ihrem Speicher gelöscht: Das Tier `
-            + 'kann sie erst wieder benutzen, wenn es über ihre Taste neu angelernt ist. Hier bleibt es erhalten.',
+        && !confirm(L(`${event.submitter.dataset.pet} aus der Klappe entfernen? Der Chip wird aus ihrem Speicher gelöscht: Die Katze `
+            + 'kann die Klappe erst wieder benutzen, wenn sie über deren Taste neu angelernt ist. Hier bleibt sie erhalten.',
             `Remove ${event.submitter.dataset.pet} from the flap? Its chip is deleted from the memory of the flap: the pet `
             + 'can only use it again once added with the button of the flap. It is kept here.'))) {
         event.preventDefault();
@@ -798,16 +818,18 @@ document.getElementById('pets').addEventListener('submit', event => {
     }
     const select = event.target.elements.access;
     if ((select?.value === 'Keep Out' || select?.value === 'Locked')
-        && !confirm(L(`${accessDe(select.value)} für ${event.submitter.dataset.pet}: Das Tier könnte ausgesperrt werden. Fortfahren?`, `${accessDe(select.value)} for ${event.submitter.dataset.pet}: it may be shut outside. Continue?`))) {
+        && !confirm(L(`${accessDe(select.value)} für ${event.submitter.dataset.pet}: Die Katze könnte ausgesperrt werden. Fortfahren?`, `${accessDe(select.value)} for ${event.submitter.dataset.pet}: it may be shut outside. Continue?`))) {
         event.preventDefault();
     }
 });
 document.getElementById('lock-controls').addEventListener('submit', event => {
     const mode = event.submitter?.value;
-    if ((mode === 'Locked' || mode === 'Keep Out')
-        && !confirm(L(`${lockDe(mode)}: Tiere, die draussen sind, kommen nicht mehr herein. Fortfahren?`, `${lockDe(mode)}: pets outside will not be able to come in. Continue?`))) {
-        event.preventDefault();
-    }
+    const effect = {
+        'Keep In': L('Keine Katze kommt mehr hinaus.', 'No pet will be able to go out.'),
+        'Keep Out': L('Keine Katze kommt mehr herein.', 'No pet will be able to come in.'),
+        Locked: L('Keine Katze kommt mehr hinaus oder herein.', 'No pet will be able to go out or come in.')
+    }[mode];
+    if (effect && !confirm(`${lockDe(mode)}: ${effect} ${L('Fortfahren?', 'Continue?')}`)) event.preventDefault();
 });
 document.getElementById('key-controls').addEventListener('submit', event => {
     if (!confirm(L('Schlüssel neu suchen? Der Hub vergisst den jetzigen und kann der Klappe bis zu 45 Minuten lang nichts senden. '
@@ -833,25 +855,47 @@ document.getElementById('listen').addEventListener('submit', event => {
         event.preventDefault();
     }
 });
-// Every button here is a plain form submit, reloading the page: remembers the scroll position
-// and which <details> sections were open across that reload, so clicking one does not also
-// throw the view back to the top with everything collapsed to its default.
+// The views of the page, by the anchor in its address.
+const VIEWS = {start: L('Übersicht', 'Overview'), cats: L('Katzen verwalten', 'Manage pets'), diagnostics: L('Diagnose', 'Diagnostics')};
+
+function currentView() {
+    const name = location.hash.slice(1);
+    return Object.hasOwn(VIEWS, name) ? name : 'start';
+}
+
+function showView() {
+    const view = currentView();
+    for (const name of Object.keys(VIEWS)) document.getElementById(`view-${name}`).hidden = name !== view;
+    setText('title', VIEWS[view]);
+    window.scrollTo(0, 0);
+    refreshLog();
+    refreshRawdump();
+}
+
+// Every button here is a plain form submit, after which the hub sends the browser back to "/":
+// remembers the view, the scroll position and which <details> sections were open across that.
 function saveViewState() {
-    sessionStorage.setItem('scrollY', String(window.scrollY));
+    sessionStorage.setItem('back', JSON.stringify([currentView(), window.scrollY]));
     const open = [...document.querySelectorAll('details[id]')].filter(d => d.open).map(d => d.id);
     localStorage.setItem('openSections', JSON.stringify(open));
 }
+
 function restoreViewState() {
-    let open;
+    let open, back;
     try { open = JSON.parse(localStorage.getItem('openSections')); } catch { open = null; }
     if (open) document.querySelectorAll('details[id]').forEach(d => { d.open = open.includes(d.id); });
-    const y = sessionStorage.getItem('scrollY');
-    if (y !== null) window.scrollTo(0, Number(y));
+    try { back = JSON.parse(sessionStorage.getItem('back')); } catch { back = null; }
+    sessionStorage.removeItem('back');
+    if (back && !location.hash && back[0] !== 'start') location.replace(`#${back[0]}`);    // marked in the menu too
+    showView();
+    // the pets and passages come with the first status: only then is the page as long as before
+    return () => { if (back && back[0] === currentView()) window.scrollTo(0, back[1]); };
 }
-document.addEventListener('submit', saveViewState);
-restoreViewState();
+document.addEventListener('submit', event => { if (!event.defaultPrevented) saveViewState(); });
+const scrollBack = restoreViewState();
+addEventListener('hashchange', showView);
 
-refreshStatus();
+refreshStatus().then(scrollBack);
 setInterval(refreshStatus, 10000);
 setInterval(refreshLog, 3000);
 setInterval(refreshRawdump, 3000);

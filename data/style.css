@@ -1,6 +1,6 @@
 /* System fonts and inline icons only: the hub serves everything itself, without internet. */
 :root {
-    color-scheme: light dark;
+    color-scheme: light;
     --bg: #eef2f7;
     --card: #fff;
     --soft: #f1f5f9;
@@ -20,26 +20,60 @@
     --shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 6px 20px rgba(15, 23, 42, .06)
 }
 
-@media (prefers-color-scheme: dark) {
-    :root {
-        --bg: #0f172a;
-        --card: #1b2336;
-        --soft: #263149;
-        --text: #f8fafc;
-        --muted: #a3b1c6;
-        --line: #33405a;
-        --field: #71819b;
-        --accent: #7cb7ff;
-        --on-accent: #0f172a;
-        --accent-soft: #223a5e;
-        --green: #5fdc8f;
-        --green-soft: #173a2b;
-        --amber: #fbbf60;
-        --amber-soft: #43301a;
-        --red: #ff9c9c;
-        --red-soft: #46242c;
-        --shadow: none
-    }
+:root[data-look=dark] {
+    color-scheme: dark;
+    --bg: #0f172a;
+    --card: #1b2336;
+    --soft: #263149;
+    --text: #f8fafc;
+    --muted: #a3b1c6;
+    --line: #33405a;
+    --field: #71819b;
+    --accent: #7cb7ff;
+    --on-accent: #0f172a;
+    --accent-soft: #223a5e;
+    --green: #5fdc8f;
+    --green-soft: #173a2b;
+    --amber: #fbbf60;
+    --amber-soft: #43301a;
+    --red: #ff9c9c;
+    --red-soft: #46242c;
+    --shadow: none
+}
+
+:root[data-look=vivid] {
+    color-scheme: dark;
+    --bg: #a21caf;
+    --card: rgba(49, 8, 84, .62);
+    --soft: rgba(255, 255, 255, .14);
+    --text: #fff;
+    --muted: #ecd9fb;
+    --line: rgba(255, 255, 255, .24);
+    --field: rgba(255, 255, 255, .6);
+    --accent: #ffd166;
+    --on-accent: #3b0764;
+    --accent-soft: rgba(255, 255, 255, .2);
+    --green: #8df5b8;
+    --green-soft: rgba(4, 60, 40, .6);
+    --amber: #ffd58a;
+    --amber-soft: rgba(80, 40, 0, .6);
+    --red: #ffc2cc;
+    --red-soft: rgba(100, 0, 30, .6);
+    --shadow: 0 8px 22px rgba(60, 10, 80, .22)
+}
+
+:root[data-look=vivid] body {
+    background: linear-gradient(160deg, #7c3aed, #a21caf 55%, #db2777) fixed
+}
+
+:root[data-look=vivid] .menu,
+:root[data-look=vivid] select,
+:root[data-look=vivid] option {
+    background-color: #3b0764
+}
+
+:root[data-look=vivid] .save {
+    background: #4c0d75
 }
 
 * {
@@ -84,38 +118,289 @@ body {
     stroke-linejoin: round
 }
 
-/* ---- the top of the page ---- */
+/* ---- the menu: always there on a wide window, behind a button on others ---- */
 
-.header {
+.shell {
+    padding: 0
+}
+
+.page {
+    max-width: 1180px;
+    margin: auto;
+    padding: 20px 20px 32px
+}
+
+.topbar {
     display: flex;
     flex-wrap: wrap;
-    justify-content: space-between;
     align-items: center;
     gap: 12px;
-    margin: 0 4px 16px
+    min-height: 44px;
+    margin-bottom: 18px
 }
 
-.brand {
-    display: flex;
-    align-items: center;
-    gap: 12px
+.topbar h1 {
+    flex: 1
 }
 
-.logo {
+.round {
     display: grid;
     place-items: center;
-    width: 48px;
-    height: 48px;
-    border-radius: 14px;
-    background: var(--accent);
-    color: var(--on-accent)
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--card);
+    color: var(--text);
+    cursor: pointer
 }
 
-.logo svg {
-    width: 28px;
-    height: 28px;
-    fill: currentColor
+.menu {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 20;
+    width: 264px;
+    padding: 12px;
+    overflow: auto;
+    background: var(--card);
+    border-right: 1px solid var(--line);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform .2s, visibility .2s
 }
+
+.open .menu {
+    transform: none;
+    visibility: visible
+}
+
+.shade {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    background: rgba(0, 0, 0, .45)
+}
+
+.open .shade {
+    display: block
+}
+
+.menu-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 44px;
+    padding-left: 12px;
+    font-size: 1.1rem;
+    font-weight: 750
+}
+
+.menu-head .round {
+    border: 0;
+    background: none;
+    color: var(--muted)
+}
+
+.menu a,
+.menu summary,
+.item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: 11px;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-weight: 550;
+    text-align: left;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    cursor: pointer
+}
+
+.menu .icon {
+    color: var(--muted)
+}
+
+.menu .sub {
+    padding-left: 44px
+}
+
+.menu a[aria-current],
+.menu a[aria-current] .icon,
+.item[aria-pressed=true] {
+    color: var(--accent)
+}
+
+.menu a[aria-current] {
+    background: var(--accent-soft)
+}
+
+.menu hr {
+    margin: 8px;
+    border: 0;
+    border-top: 1px solid var(--line)
+}
+
+.menu .now {
+    margin-left: auto;
+    color: var(--muted);
+    font-size: .875rem
+}
+
+.menu summary::after {
+    margin-left: 0
+}
+
+.looks {
+    display: flex;
+    gap: 4px;
+    margin: 4px 0;
+    padding: 4px;
+    border-radius: 12px;
+    background: var(--soft)
+}
+
+.looks button {
+    flex: 1;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 9px;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: .875rem;
+    font-weight: 600;
+    cursor: pointer
+}
+
+.looks button[aria-pressed=true] {
+    background: var(--card);
+    color: var(--accent);
+    box-shadow: var(--shadow)
+}
+
+@media (hover: hover) {
+    .menu a:not([aria-current]):hover,
+    .menu summary:hover,
+    .item:hover {
+        background: var(--soft)
+    }
+}
+
+@media (min-width: 1000px) {
+    .shell {
+        padding-left: 264px
+    }
+
+    .menu {
+        transform: none;
+        visibility: visible
+    }
+
+    #menu-open,
+    #menu-close,
+    .open .shade {
+        display: none
+    }
+}
+
+/* ---- cards side by side ---- */
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+    align-items: start;
+    gap: 16px;
+    margin-bottom: 16px
+}
+
+.grid .card {
+    margin: 0
+}
+
+.columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 16px
+}
+
+.card > h2 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 12px;
+    font-size: 1.1rem
+}
+
+h2 .icon {
+    color: var(--accent)
+}
+
+h2 .muted {
+    font-size: .9rem;
+    font-weight: 500
+}
+
+.stack {
+    display: grid;
+    gap: 16px
+}
+
+.card details .field {
+    margin-top: 6px
+}
+
+.card > details > summary.muted {
+    margin-top: 12px;
+    font-size: .9rem;
+    font-weight: 600
+}
+
+/* leads to the view that something waits on */
+.hint {
+    display: block;
+    margin-bottom: 16px;
+    padding: 12px 16px;
+    border-radius: 14px;
+    background: var(--amber-soft);
+    color: var(--amber);
+    font-weight: 600
+}
+
+.steps {
+    margin: 0;
+    padding-left: 1.3em
+}
+
+.save {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 16px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--card);
+    box-shadow: var(--shadow)
+}
+
+.save .muted {
+    flex: 1;
+    font-size: .9rem
+}
+
+/* ---- the top of the page ---- */
 
 h1 {
     font-size: 1.5rem;
@@ -199,52 +484,6 @@ h3 {
     .mark-experimental + .muted {
         display: none
     }
-}
-
-/* the language of the page (lang.js) */
-.header-end {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px
-}
-
-.lang {
-    display: inline-flex;
-    border: 1px solid var(--line);
-    border-radius: 11px;
-    background: var(--soft);
-    overflow: hidden
-}
-
-.lang:empty {
-    display: none
-}
-
-.lang button {
-    min-width: 44px;
-    min-height: 36px;
-    border: 0;
-    background: none;
-    color: var(--muted);
-    font: inherit;
-    font-size: .85rem;
-    font-weight: 650;
-    cursor: pointer
-}
-
-.lang button[aria-pressed=true] {
-    background: var(--accent);
-    color: var(--on-accent)
-}
-
-.lang button:focus-visible {
-    outline-offset: -3px
-}
-
-.form .lang {
-    float: right;
-    margin-left: 12px
 }
 
 /* ---- the lock ---- */
@@ -349,6 +588,13 @@ h3 {
 .tile-value {
     font-size: 1.1rem;
     font-weight: 700
+}
+
+.tile-value small {
+    display: block;
+    color: var(--muted);
+    font-size: .85rem;
+    font-weight: 500
 }
 
 .meter {
@@ -536,11 +782,10 @@ details details {
 
 /* ---- the pets ---- */
 
-#pets {
+.pets-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: 14px;
-    margin-top: 14px
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px
 }
 
 .empty {
@@ -604,34 +849,34 @@ details details {
     color: var(--amber)
 }
 
-.pet .teach {
+:is(.pet, .pet-manage) .teach {
     margin: 12px 0
 }
 
-.pet .label {
+:is(.pet, .pet-manage) .label {
     margin: 12px 0 4px
 }
 
-.pet form {
+:is(.pet, .pet-manage) form {
     display: flex;
     gap: 8px
 }
 
-.pet form > .btn[name=inside],
-.pet form > .btn[name=outside],
-.pet form > select,
-.pet form > input {
+:is(.pet, .pet-manage) form > .btn[name=inside],
+:is(.pet, .pet-manage) form > .btn[name=outside],
+:is(.pet, .pet-manage) form > select,
+:is(.pet, .pet-manage) form > input {
     flex: 1;
     min-width: 0
 }
 
-.pet details form {
-    margin: 8px 0
+.chip {
+    margin-top: 8px;
+    font-size: .9rem
 }
 
-.pet summary {
-    font-size: .9rem;
-    color: var(--muted)
+.pet-manage form:last-child {
+    margin-top: 14px
 }
 
 .new-chip {
@@ -754,52 +999,56 @@ a {
     color: var(--accent)
 }
 
-.form {
-    max-width: 600px;
-    margin: auto
+.pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 12px
 }
 
-.form .section-title {
-    margin-top: 28px;
-    padding-top: 20px;
-    border-top: 1px solid var(--line)
-}
-
-.form .section-title h3 {
-    font-size: 1.1rem
-}
-
-.form .links {
-    margin-top: 18px
+.pair.wide {
+    grid-template-columns: 1fr 6.5em
 }
 
 .field {
-    margin: 14px 0
-}
-
-.field label {
     display: block;
+    margin-top: 10px;
+    font-size: .9rem;
     font-weight: 600
 }
 
-.field input:not([type=checkbox]),
+.field input,
 .field select {
     display: block;
     width: 100%;
     min-height: 44px;
-    margin-top: 6px
-}
-
-.field label.check {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
+    margin-top: 4px;
+    font-size: 1rem;
     font-weight: 400
 }
 
-.field label.check input {
-    flex: none;
-    margin-top: 3px
+.field small {
+    display: block;
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: .8rem;
+    font-weight: 400
+}
+
+.check {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-top: 14px;
+    font-size: .9rem
+}
+
+.check input {
+    flex: none
+}
+
+::placeholder {
+    color: var(--muted);
+    opacity: 1
 }
 
 .center {
@@ -811,8 +1060,16 @@ a {
     font-weight: 750
 }
 
+@media (max-width: 800px) {
+    .columns {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0
+    }
+}
+
 @media (max-width: 650px) {
-    body {
+    body:not(.shell),
+    .page {
         padding: 14px 12px 24px
     }
 
@@ -837,8 +1094,9 @@ a {
         grid-template-columns: 1fr 1fr
     }
 
-    #pets {
-        grid-template-columns: 1fr
+    /* the badges below the title */
+    .topbar h1 {
+        flex-basis: calc(100% - 56px)
     }
 }
 

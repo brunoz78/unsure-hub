@@ -83,5 +83,5 @@ bool ha_event_template(char *out, size_t len)
     return add(out, len, &used, "{%% set p = value.split(' \xc2\xb7 ') %%}{%% set n = namespace(t=p[0]) %%}{%% for e, d in ") &&
            add_map(out, len, &used, DIRECTION, false) &&
            add(out, len, &used, ".items() if p[0].endswith(' ' ~ e) %%}{%% set n.t = p[0][:-(e | length)] ~ d %%}"
-               "{%% endfor %%}{{ ([n.t | replace('A pet ', 'Ein Tier ')] + p[1:]) | join(' \xc2\xb7 ') }}");
+               "{%% endfor %%}{{ ([n.t | replace('A pet ', 'Eine Katze ')] + p[1:]) | join(' \xc2\xb7 ') }}");
 }

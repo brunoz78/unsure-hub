@@ -71,7 +71,8 @@ jobs:
           mkdir -p fw_out
           cp build/sureflap_hub.bin fw_out/sureflap_hub.bin
           # Web pages (data/): size and offset of the "storage" partition in partitions.csv
-          python "$IDF_PATH/components/spiffs/spiffsgen.py" 0x20000 data fw_out/sureflap_hub_web.bin
+          python tools/pack_web.py data build/web
+          python "$IDF_PATH/components/spiffs/spiffsgen.py" 0x20000 build/web fw_out/sureflap_hub_web.bin
           esptool.py --chip esp32c5 merge_bin -o fw_out/sureflap_hub_merged.bin \
             --flash_mode dio --flash_freq 80m --flash_size 4MB \
             0x2000 build/bootloader/bootloader.bin \

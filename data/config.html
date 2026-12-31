@@ -4,61 +4,80 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Unsure Hub einrichten</title>
+    <script>(root => {
+        let look;
+        try { look = localStorage.getItem('look'); } catch { /* no storage */ }
+        root.dataset.look = look || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light');
+    })(document.documentElement)</script>
     <link rel="stylesheet" href="/style.css">
 </head>
-<body>
-<main class="container">
-    <section class="card form">
-        <div id="lang" class="lang" role="group" aria-label="Sprache / Language"></div>
-        <h1>Unsure Hub einrichten</h1>
-        <p class="muted">WLAN, MQTT und Katzenklappe einrichten. Ein leeres Passwortfeld behält das bisherige Passwort. Das WLAN-Passwort wird aber gelöscht, wenn sich die SSID ändert, und das MQTT-Passwort, wenn kein Benutzer angegeben ist.</p>
-        <form method="POST" action="/config">
-            <div class="section-title"><h3>WLAN</h3></div>
-            <div class="field"><label>SSID (5-GHz-Netz)<input name="w5s" maxlength="32" value="{{W5S}}" required></label></div>
-            <div class="field"><label>Passwort<input name="w5p" maxlength="64" autocomplete="new-password" placeholder="{{W5P_HINT}}"></label></div>
-            <div class="field"><label>Ländercode (2 Buchstaben nach ISO, z. B. CH, DE, AT)<input name="cc" maxlength="2" value="{{CC}}"></label></div>
-
-            <div class="section-title"><h3>MQTT / Home Assistant</h3></div>
-            <div class="field"><label>MQTT-Server (IP oder Hostname)<input name="mqh" maxlength="64" value="{{MQH}}" required></label></div>
-            <div class="field"><label>MQTT-Port<input type="number" name="mqp" min="1" max="65535" value="{{MQP}}" required></label></div>
-            <div class="field"><label>MQTT-Benutzer<input name="mqu" maxlength="64" value="{{MQU}}"></label></div>
-            <div class="field"><label>MQTT-Passwort<input type="password" name="mqw" maxlength="64" autocomplete="new-password" placeholder="{{MQW_HINT}}"></label></div>
-            <div class="field"><label>Topic-Präfix<input name="mqpre" maxlength="32" value="{{MQPRE}}"></label></div>
-            <div class="field"><label>Discovery-Präfix<input name="mqdis" maxlength="32" value="{{MQDIS}}"></label></div>
-
-            <div class="section-title"><h3>Katzenklappe</h3></div>
-            <div class="field"><label class="check"><input type="checkbox" name="toggle" value="1" {{TOGGLE_CHECKED}}>Bei jeder Eintrittsmeldung zwischen drinnen und draussen wechseln (für Klappen, die Austritte als Eintritte melden)</label></div>
-            <div class="field"><label class="check"><input type="checkbox" name="cfshow" value="1" {{CURFEW_CHECKED}}>Ausgangssperre des Hubs anzeigen</label></div>
-            <div class="notice">
-                <strong>Achtung: Diese Ausgangssperre gibt es nur im Hub. Sie wird nicht in der Klappe gespeichert.</strong>
-                <p>Fallen der Hub, sein Strom oder die Funkverbindung aus, bleibt die Klappe im letzten Modus: Ein Tier kommt dann vielleicht nicht mehr hinaus oder kann nachts hinaus. Verlass dich nicht darauf, wenn du weg bist.</p>
-                <p>Das Häkchen blendet die Ausgangssperre auf der Statusseite und in Home Assistant ein. Solange sie eingeschaltet ist, bleibt sie immer sichtbar. Klappen, die ihre Zeiten selbst speichern, zeigen sie auch ohne Häkchen.</p>
+<body class="shell" data-version="{{VERSION}}" {{SETUP}}>
+<main class="page">
+    <header class="topbar"><h1>Einstellungen</h1></header>
+    <form method="POST" action="/config">
+    <div class="grid">
+        <section class="card">
+            <h2><svg class="icon" aria-hidden="true"><use href="#i-wifi"/></svg>WLAN</h2>
+            <div class="pair wide">
+                <label class="field">Name des 5-GHz-Netzes<input name="w5s" maxlength="32" value="{{W5S}}" required></label>
+                <label class="field" title="Zwei Buchstaben nach ISO, z. B. CH, DE, AT">Land<input name="cc" maxlength="2" value="{{CC}}"></label>
             </div>
-            <div class="field"><label>Batterien (für die Anzeige in Prozent)<select name="batt">
-                <option value="0" {{BATT0}}>Alkaline, 4 Zellen (4,4 V leer, 6,0 V voll)</option>
+            <label class="field">Passwort<input name="w5p" maxlength="64" autocomplete="new-password" placeholder="{{W5P_HINT}}"><small>Bei einem anderen Netz neu eingeben</small></label>
+        </section>
+        <section class="card">
+            <h2><svg class="icon" aria-hidden="true"><use href="#i-hub"/></svg>MQTT / Home Assistant</h2>
+            <div class="pair wide">
+                <label class="field">Server<input name="mqh" maxlength="64" value="{{MQH}}" required></label>
+                <label class="field">Port<input type="number" name="mqp" min="1" max="65535" value="{{MQP}}" required></label>
+            </div>
+            <div class="pair">
+                <label class="field">Benutzer<input name="mqu" maxlength="64" value="{{MQU}}"></label>
+                <label class="field">Passwort<input type="password" name="mqw" maxlength="64" autocomplete="new-password" placeholder="{{MQW_HINT}}"></label>
+            </div>
+            <details>
+                <summary class="muted">Erweitert: Präfixe</summary>
+                <div class="pair">
+                    <label class="field">Topic-Präfix<input name="mqpre" maxlength="32" value="{{MQPRE}}"></label>
+                    <label class="field">Discovery-Präfix<input name="mqdis" maxlength="32" value="{{MQDIS}}"></label>
+                </div>
+            </details>
+        </section>
+        <section class="card">
+            <h2><svg class="icon" aria-hidden="true"><use href="#i-door"/></svg>Katzenklappe</h2>
+            <label class="field">Batterien<select name="batt">
+                <option value="0" {{BATT0}}>Alkaline, 4 Zellen</option>
                 <option value="1" {{BATT1}}>NiMH-Akkus, 4 Zellen</option>
                 <option value="2" {{BATT2}}>NiMH-Akkus, 5 Zellen</option>
-            </select></label></div>
-
-            <div class="section-title"><h3>Uhr</h3></div>
-            <div class="field"><label>Zeitzone (POSIX-TZ-Angabe, muss zur Uhr der Klappe passen)<input name="tz" maxlength="47" value="{{TZ}}"></label></div>
-            <div class="field"><label>NTP-Server<input name="ntp" maxlength="64" value="{{NTP}}"></label></div>
-
-            <div class="section-title"><h3>Sicherheit</h3></div>
-            <div class="field"><label>OTA-Passwort, mindestens 8 Zeichen (gilt auch für diese Weboberfläche, Benutzer: admin)<input type="password" name="ota" maxlength="64" autocomplete="new-password" placeholder="{{OTA_HINT}}"></label></div>
-
-            <button class="btn btn-blue" type="submit">Einstellungen speichern</button>
-        </form>
-        <div {{BACK_HIDDEN}}>
-            <div class="section-title"><h3>Firmware aktualisieren</h3></div>
-            <div class="field"><label>Image der Anwendung (.bin, wie an 0x20000 geflasht). Einstellungen und Tiere bleiben erhalten.<input type="file" id="fw" accept=".bin"></label></div>
-            <button class="btn btn-blue" type="button" id="fw-send">Hochladen und neu starten</button>
-            <p id="fw-msg"></p>
-        </div>
-        <div class="links" {{BACK_HIDDEN}}><a href="/">Zurück zur Statusseite</a></div>
-    </section>
+            </select></label>
+            <label class="check" title="Bei jeder Eintrittsmeldung zwischen drinnen und draussen wechseln (für Klappen, die Austritte als Eintritte melden)"><input type="checkbox" name="toggle" value="1" {{TOGGLE_CHECKED}}>Klappe meldet Austritte als Eintritte</label>
+            <label class="check"><input type="checkbox" name="cfshow" value="1" id="curfew-shown" {{CURFEW_CHECKED}}>Ausgangssperre des Hubs anzeigen</label>
+            <div class="notice" id="curfew-notice">
+                <strong>Nur im Hub, nicht in der Klappe gespeichert</strong>
+                <p>Fallen der Hub, sein Strom oder die Funkverbindung aus, bleibt die Klappe im letzten Modus: Eine Katze kommt dann vielleicht nicht mehr hinaus oder kann nachts hinaus. Verlass dich nicht darauf, wenn du weg bist.</p>
+            </div>
+        </section>
+        <section class="card">
+            <h2><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Uhr</h2>
+            <label class="field">Zeitzone (POSIX)<input name="tz" maxlength="47" value="{{TZ}}"><small>Muss zur Uhr der Klappe passen</small></label>
+            <label class="field">Zeitserver<input name="ntp" maxlength="64" value="{{NTP}}"></label>
+        </section>
+        <section class="card">
+            <h2><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg>Passwort des Hubs</h2>
+            <label class="field">OTA-Passwort<input type="password" name="ota" maxlength="64" autocomplete="new-password" placeholder="{{OTA_HINT}}"><small>Mindestens 8 Zeichen. Gilt für diese Seite (Benutzer: admin) und für Updates.</small></label>
+        </section>
+        <section class="card" {{BACK_HIDDEN}}>
+            <h2><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg>Firmware</h2>
+            <p class="muted">Installiert: <span>{{VERSION}}</span></p>
+            <label class="field">Datei sureflap_hub.bin<input type="file" id="fw" accept=".bin"><small>Einstellungen und Katzen bleiben erhalten.</small></label>
+            <p><button class="btn btn-light btn-small" type="button" id="fw-send">Hochladen und neu starten</button></p>
+            <p id="fw-msg" role="status"></p>
+        </section>
+    </div>
+    <div class="save"><span class="muted">Nach dem Speichern startet der Hub neu.</span><button class="btn btn-blue" type="submit">Speichern</button></div>
+    </form>
 </main>
 <script src="/lang.js"></script>
+<script src="/menu.js"></script>
 <script>
 const text = window.tr || (german => german);
 document.getElementById('fw-send').onclick = async () => {
@@ -72,6 +91,9 @@ document.getElementById('fw-send').onclick = async () => {
         if (r.ok) setTimeout(() => { location.href = '/'; }, 8000);
     } catch (e) { msg.textContent = (window.LANG === 'en' ? 'Upload failed: ' : 'Hochladen fehlgeschlagen: ') + e; }
 };
+const curfew = document.getElementById('curfew-shown');
+curfew.onchange = () => { document.getElementById('curfew-notice').hidden = !curfew.checked; };
+curfew.onchange();
 </script>
 </body>
 </html>

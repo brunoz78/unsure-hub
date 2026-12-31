@@ -124,14 +124,21 @@ static esp_err_t send_page(httpd_req_t *r, const char *name, const var_t *vars, 
 }
 
 // Sends a page asset (data/<name>) as-is, streamed in chunks (no placeholder, so no need to
-// hold it all in memory at once as send_page does).
+// hold it all in memory at once as send_page does). tools/pack_web.py leaves it compressed, as
+// <name>.gz; an image built from data/ itself has it plain.
 static esp_err_t send_file(httpd_req_t *r, const char *type, const char *name)
 {
     char path[48];
-    snprintf(path, sizeof path, ASSETS_BASE "/%s", name);
+    snprintf(path, sizeof path, ASSETS_BASE "/%s.gz", name);
     FILE *f = fopen(path, "r");
+    bool packed = f != NULL;
+    if (!packed) {
+        snprintf(path, sizeof path, ASSETS_BASE "/%s", name);
+        f = fopen(path, "r");
+    }
     if (!f) return httpd_resp_send_err(r, HTTPD_404_NOT_FOUND, "Asset missing");
     httpd_resp_set_type(r, type);
+    if (packed) httpd_resp_set_hdr(r, "Content-Encoding", "gzip");
     httpd_resp_set_hdr(r, "Cache-Control", "no-cache");    // may change with a firmware update
     char buf[1024];
     size_t n;
@@ -153,6 +160,11 @@ static esp_err_t script_get(httpd_req_t *r)
 static esp_err_t lang_get(httpd_req_t *r)
 {
     return send_file(r, "application/javascript; charset=utf-8", "lang.js");
+}
+
+static esp_err_t menu_get(httpd_req_t *r)
+{
+    return send_file(r, "application/javascript; charset=utf-8", "menu.js");
 }
 
 // A short message; with refresh > 0 the browser returns to "/" after that many seconds.
@@ -784,7 +796,7 @@ static esp_err_t root_get(httpd_req_t *r)
 // Passwords are never sent back to the browser.
 static const char *secret_hint(bool is_set)
 {
-    return is_set ? "unverändert, wenn leer" : "";
+    return is_set ? "unverändert" : "";
 }
 
 static esp_err_t config_get(httpd_req_t *r)
@@ -812,6 +824,8 @@ static esp_err_t config_get(httpd_req_t *r)
         { "NTP", c->ntp },
         { "OTA_HINT", secret_hint(c->ota_pass[0]) },
         { "BACK_HIDDEN", s_ap_mode ? "hidden" : "" },
+        { "SETUP", s_ap_mode ? "data-setup" : "" },
+        { "VERSION", esp_app_get_description()->version },
     };
     return send_page(r, "config.html", vars, sizeof vars / sizeof vars[0]);
 }
@@ -1037,7 +1051,7 @@ static esp_err_t pet_post(httpd_req_t *r)
     bool ok = named && !too_long && !strchr(name, ',') &&
               (rename ? slot >= 1 && slot <= FLAP_MAX_PETS : name[0] && flap_parse_chip(chip, number));
     if (!ok)
-        return message(r, "400 Bad Request", "Ungültiges Tier", "Nötig ist ein Name ohne Komma mit höchstens 31 Bytes.", 0);
+        return message(r, "400 Bad Request", "Ungültige Katze", "Nötig ist ein Name ohne Komma mit höchstens 31 Bytes.", 0);
     if (rename) bridge_rename_pet((int)slot, name);
     else bridge_add_pet(number, name);
     return back_to_status(r);
@@ -1085,7 +1099,7 @@ static esp_err_t location_post(httpd_req_t *r)
     }
     long slot = strtol(slot_text, NULL, 10);
     if (too_long || slot < 1 || slot > FLAP_MAX_PETS)
-        return message(r, "400 Bad Request", "Ungültige Anfrage", "Ein Tier und einen Aufenthaltsort wählen.", 0);
+        return message(r, "400 Bad Request", "Ungültige Anfrage", "Eine Katze und einen Aufenthaltsort wählen.", 0);
     bridge_set_pet_location((int)slot, location);
     return back_to_status(r);
 }
@@ -1331,7 +1345,7 @@ static void start_server(void)
     cfg.stack_size = 8192;
     cfg.lru_purge_enable = true;
     // Silently dropped past this number, the last registered first: keep room above what
-    // start_server registers (5 common + 13 of a station), or a route answers 404.
+    // start_server registers (7 common + 14 of a station), or a route answers 404.
     cfg.max_uri_handlers = 24;
     // leave sockets (CONFIG_LWIP_MAX_SOCKETS) for the captive DNS and OTA
     if (s_ap_mode) cfg.max_open_sockets = 4;
@@ -1347,6 +1361,7 @@ static void start_server(void)
         { .uri = "/style.css", .method = HTTP_GET, .handler = style_get },
         { .uri = "/app.js", .method = HTTP_GET, .handler = script_get },
         { .uri = "/lang.js", .method = HTTP_GET, .handler = lang_get },
+        { .uri = "/menu.js", .method = HTTP_GET, .handler = menu_get },
     };
     const httpd_uri_t station[] = {
         { .uri = "/api/status", .method = HTTP_GET,  .handler = status_get },

@@ -334,8 +334,8 @@ static void push_curfew(void)
     cJSON *state = cJSON_GetObjectItem(schedule, "state");
     cJSON_AddStringToObject(a, "flap_curfew_state", state ? state->valuestring : "unknown");
     cJSON_Delete(schedule);
-    cJSON_AddStringToObject(a, "detail", locked ? "Nur hinein: Tiere kommen herein, aber nicht hinaus"
-                                         : none ? "Keine Ausgangssperre" : "Tiere können hinein und hinaus");
+    cJSON_AddStringToObject(a, "detail", locked ? "Nur hinein: Katzen kommen herein, aber nicht hinaus"
+                                         : none ? "Keine Ausgangssperre" : "Katzen können hinein und hinaus");
     publish_json("curfew/attrs", a, true);
     for (int n = 0; n <= FLAP_CURFEW_EXTRA; n++) {
         char window[16], subtopic[24];
@@ -417,7 +417,7 @@ static void add_pet_device(cJSON *o, int slot, const char *name)
 {
     char id[32];
     snprintf(id, sizeof id, HUB_DEVICE "_pet_%d", slot);
-    cJSON_AddStringToObject(add_device(o, id, name, "Tier"), "via_device", HUB_DEVICE);
+    cJSON_AddStringToObject(add_device(o, id, name, "Katze"), "via_device", HUB_DEVICE);
 }
 
 // The device of the flap, for the entities which have none yet.
