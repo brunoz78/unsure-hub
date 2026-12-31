@@ -16,6 +16,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: A release needs its notes, in German and English
+        if: github.ref_type == 'tag'
+        run: test -s "docs/releases/${GITHUB_REF_NAME}.md"
       - name: Run firmware protocol tests on the host
         run: |
           gcc -std=gnu11 -Wall -Wextra -Werror -I src \
@@ -93,6 +96,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: esp32c5-firmware
@@ -102,12 +106,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          cat > notes.md <<'EOF'
-          ESP32-C5 firmware, 4 MB flash.
-
-          - `sureflap_hub_merged.bin`: first installation over USB, at address `0x0`. Erases the settings.
-          - `sureflap_hub.bin`: application only, for an update over Wi-Fi. Keeps the settings.
-          - `sureflap_hub_web.bin`: web pages (SPIFFS), at address `0x3A0000`. Update together with the application.
-          EOF
           gh release create "$GITHUB_REF_NAME" fw_out/* --verify-tag \
-            --title "$GITHUB_REF_NAME" --notes-file notes.md --generate-notes
+            --title "$GITHUB_REF_NAME" --notes-file "docs/releases/${GITHUB_REF_NAME}.md"

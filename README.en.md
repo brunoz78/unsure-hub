@@ -101,8 +101,8 @@ Checked on 2026-12-30 with the FireBeetle 2 ESP32-C5 and a flap using records (t
 | Reading the chips, recognising pets | works, also if the pet does not go through |
 | Home Assistant over MQTT | display, and switching to **Locked** and **Unlocked**, confirmed |
 | Signal strength of the flap, on the status page and in Home Assistant | works |
-| Passages in and out | not checked yet |
-| **Keep In**, **Keep Out**, access of single pets | not checked yet |
+| Passages in and out | works (2026-12-31) |
+| **Keep In**, **Keep Out**, access of single pets | acknowledged by the flap (2026-12-31), the effect on a pet not checked yet |
 | Curfew | **do not use**: the flap did not take over the times written into it. The switching by the hub was not checked with a pet, and stops when the hub does ([more](#curfew)) |
 
 > [!WARNING]
@@ -114,7 +114,16 @@ Checked on 2026-12-30 with the FireBeetle 2 ESP32-C5 and a flap using records (t
 
 ### 1. Flash the ESP32-C5 over USB
 
-With [PlatformIO](https://platformio.org/), from the project folder (on Windows use PowerShell or CMD, not Git Bash):
+**With the ready-made firmware** (easiest, only needs [Python](https://www.python.org/)): download `sureflap_hub_merged.bin` of the [latest release](https://github.com/brunoz78/unsure-hub/releases/latest), connect the board with a USB data cable, and run this in the folder of the file (with your own port instead of `COM3`):
+
+```bash
+python -m pip install esptool
+python -m esptool --chip esp32c5 --port COM3 write-flash 0x0 sureflap_hub_merged.bin
+```
+
+The file holds the firmware and the web pages, and erases existing settings. Go on with [step 2](#2-configure-the-hub).
+
+**Built by yourself:** with [PlatformIO](https://platformio.org/), from the project folder (on Windows use PowerShell or CMD, not Git Bash):
 
 ```bash
 pio run -t upload                # firmware

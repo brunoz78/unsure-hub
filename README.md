@@ -107,8 +107,8 @@ Geprüft am 30.12.2026 mit dem FireBeetle 2 ESP32-C5 und einer Klappe mit Record
 | Home Assistant über MQTT | Anzeige sowie Umschalten auf **Verriegelt** und **Entriegelt** bestätigt |
 | Signalstärke der Klappe, auf der Statusseite und in Home Assistant | funktioniert |
 | WLAN-Signal des Hubs, auf der Statusseite und in Home Assistant | funktioniert |
-| Durchgang hinein und hinaus | noch nicht geprüft |
-| **Nur hinein**, **Nur hinaus**, Rechte einzelner Tiere | noch nicht geprüft |
+| Durchgang hinein und hinaus | funktioniert (31.12.2026) |
+| **Nur hinein**, **Nur hinaus**, Rechte einzelner Tiere | von der Klappe bestätigt (31.12.2026), die Wirkung mit einem Tier noch nicht geprüft |
 | Ausgangssperre | **nicht verwenden**: In die Klappe geschriebene Zeiten übernahm sie nicht. Die Umschaltung durch den Hub ist mit einem Tier nicht geprüft und fällt mit dem Hub aus ([mehr](#curfew)) |
 
 > [!WARNING]
@@ -120,7 +120,16 @@ Geprüft am 30.12.2026 mit dem FireBeetle 2 ESP32-C5 und einer Klappe mit Record
 
 ### 1. ESP32-C5 über USB flashen
 
-Mit [PlatformIO](https://platformio.org/) im Projektordner (unter Windows PowerShell oder CMD verwenden, nicht Git Bash):
+**Mit der fertigen Firmware** (am einfachsten, braucht nur [Python](https://www.python.org/)): `sureflap_hub_merged.bin` der [neuesten Version](https://github.com/brunoz78/unsure-hub/releases/latest) herunterladen, das Board mit einem USB-Datenkabel anschliessen und im Ordner der Datei ausführen (`COM3` durch den eigenen Anschluss ersetzen):
+
+```bash
+python -m pip install esptool
+python -m esptool --chip esp32c5 --port COM3 write-flash 0x0 sureflap_hub_merged.bin
+```
+
+Die Datei enthält Firmware und Webseiten und löscht vorhandene Einstellungen. Weiter bei [Schritt 2](#2-hub-konfigurieren).
+
+**Selbst gebaut:** Mit [PlatformIO](https://platformio.org/) im Projektordner (unter Windows PowerShell oder CMD verwenden, nicht Git Bash):
 
 ```bash
 pio run -t upload                # Firmware
