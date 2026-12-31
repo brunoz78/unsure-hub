@@ -12,7 +12,7 @@ if (!window.L) {
 
 const LOCK_DE = {Unlocked: 'Entriegelt', 'Keep In': 'Nur hinein', 'Keep Out': 'Nur hinaus', Locked: 'Verriegelt',
     Curfew: 'Ausgangssperre', Unknown: 'unbekannt'};
-const ACCESS_DE = {Unlocked: 'Frei', 'Indoor only': 'Nur drinnen', 'Keep Out': 'Nur hinaus', Locked: 'Gesperrt'};
+const ACCESS_DE = {Unlocked: 'Frei', 'Indoor only': 'Nur hinein', 'Keep Out': 'Nur hinaus', Locked: 'Gesperrt'};
 const LOCATION_DE = {inside: 'drinnen', outside: 'draussen', unknown: 'unbekannt'};
 const DIRECTION_EN = {in: 'came in', out: 'went out'};
 const ROLE_DE = {flap: 'Klappe', hub: 'Hub', unknown: 'unbekannt'};
