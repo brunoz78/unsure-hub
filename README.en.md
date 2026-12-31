@@ -114,31 +114,18 @@ Checked on 2026-12-30 with the FireBeetle 2 ESP32-C5 and a flap using records (t
 
 ### 1. Flash the ESP32-C5 over USB
 
-**With the ready-made firmware** (easiest, only needs [Python](https://www.python.org/)): download `sureflap_hub_merged.bin` of the [latest release](https://github.com/brunoz78/unsure-hub/releases/latest), connect the board with a USB data cable, and run this in the folder of the file (with your own port instead of `COM3`):
+You need the board, a USB data cable (not one for charging only) and a computer with [Python](https://www.python.org/).
 
-```bash
-python -m pip install esptool
-python -m esptool --chip esp32c5 --port COM3 write-flash 0x0 sureflap_hub_merged.bin
-```
+1. Download [`sureflap_hub_merged.bin`](https://github.com/brunoz78/unsure-hub/releases/latest/download/sureflap_hub_merged.bin) of the [latest release](https://github.com/brunoz78/unsure-hub/releases/latest).
+2. Connect the board over USB.
+3. Run this in the folder of the file (with your own port instead of `COM3`):
 
-The file holds the firmware and the web pages, and erases existing settings. Go on with [step 2](#2-configure-the-hub).
+   ```bash
+   python -m pip install esptool
+   python -m esptool --chip esp32c5 --port COM3 write-flash 0x0 sureflap_hub_merged.bin
+   ```
 
-**Built by yourself:** with [PlatformIO](https://platformio.org/), from the project folder (on Windows use PowerShell or CMD, not Git Bash):
-
-```bash
-pio run -t upload                # firmware
-pio run -t uploadfs -t monitor   # web pages (data/), then the serial log
-```
-
-Both are needed: without its web pages, the hub answers `Asset missing` and cannot be configured.
-
-Or with ESP-IDF 5.5, where the web pages are written separately too:
-
-```bash
-idf.py set-target esp32c5 && idf.py build flash
-python $IDF_PATH/components/spiffs/spiffsgen.py 0x20000 data build/storage.bin
-esptool.py --chip esp32c5 write_flash 0x3A0000 build/storage.bin
-```
+The file holds the firmware and the web pages. It **erases existing settings**, so [update over Wi-Fi](#wireless-updates-ota) a hub already set up. To build the firmware yourself, see [Development](#build).
 
 ### 2. Configure the Hub
 
@@ -344,7 +331,7 @@ The hub publishes the messages of its protocol decoding on the `sureflap/debug` 
   * no frame received: bring the ESP32 closer to the flap and press its settings button once (the green light shows the connection mode);
   * only `beaconreq`, or `start` repeated while failed transmissions increase: the flap probably does not hear the replies; bring the ESP32 closer to it.
 * **Flap takes no commands** (amber instead of green): the flap is connected, but did not acknowledge the last command. If neither restarting the hub nor changing the batteries helps, press **Search the key again** under **Diagnostics**, then move the door a few times. The hub forgets the command key and [works it out again](#command-key); it cannot send anything to the flap for up to 45 minutes, and the flap keeps its lock mode meanwhile. The pets and the settings are kept.
-* **Forgotten OTA password:** erase the flash over USB (`pio run -t erase`, then `pio run -t upload` and `pio run -t uploadfs`) and configure the hub again. All settings and the flap state are lost.
+* **Forgotten OTA password:** flash `sureflap_hub_merged.bin` [over USB](#quick-start) again and configure the hub anew. All settings and the flap state are lost.
 * **Factory reset over Wi-Fi:** write `factory reset` in a text file and send it as a file system image with the OTA password: `python espota.py -i <hub address> -a <OTA password> -s -f reset.txt` (`espota.py` is in `.pio/packages/framework-arduinoespressif32/tools`). The hub erases all its settings and the flap state, command key included, then starts as on first use: the `SureFlap-hub` access point.
 * **Commands fail asking to capture the key in listening mode:** a flap using records has no command key yet, or has started a new session (batteries, pairing, another hub): **Key search** on the status page shows how far the hub is with [working it out](#command-key); it can also be captured in listening mode.
 * **Lock commands fail with `waiting for key verification`, or the log says `Holding key`:** by design, the hub waits to confirm the flap's clock across an even and an odd hour before enabling writes, so a wrong time zone or drifted clock can never flip a lock mode. Check the time zone setting, that the hub shows the right time, and that the flap clock matched it when pairing.
@@ -370,6 +357,29 @@ Your flap's learned pet microchips are stored inside the flap itself, so switchi
 See [`docs/PROTOCOL.md`](docs/PROTOCOL.md) for the full IEEE 802.15.4 / MiWi handshake, XOR keystream auto-learning math, universal checksum invariant (`XOR(plain[4..L-1]) == 0x2C`), and register map.
 
 ## Development
+
+<a id="build"></a>
+
+### Build and flash it yourself
+
+With [PlatformIO](https://platformio.org/), from the project folder (on Windows use PowerShell or CMD, not Git Bash):
+
+```bash
+pio run -t upload                # firmware
+pio run -t uploadfs -t monitor   # web pages (data/), then the serial log
+```
+
+Both are needed: without its web pages, the hub answers `Asset missing` and cannot be configured.
+
+Or with ESP-IDF 5.5, where the web pages are written separately too:
+
+```bash
+idf.py set-target esp32c5 && idf.py build flash
+python $IDF_PATH/components/spiffs/spiffsgen.py 0x20000 data build/storage.bin
+esptool.py --chip esp32c5 write_flash 0x3A0000 build/storage.bin
+```
+
+### Web pages and tests
 
 The web pages are in `data/` (HTML, CSS and JavaScript). They are not part of the firmware: they live on their own SPIFFS partition (`storage` in `partitions.csv`), written with `pio run -t uploadfs`, so changing one needs no new firmware. `{{NAME}}` markers are replaced by `src/web_ui.c`; the status page reads `/api/status`, and `/api/log` while its debug log is open. That log keeps the latest lines in memory (`src/debug_log.c`); reading it needs no password, so no line may carry a key. A new web file needs a route in `src/web_ui.c`.
 

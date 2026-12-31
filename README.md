@@ -120,31 +120,18 @@ Geprüft am 30.12.2026 mit dem FireBeetle 2 ESP32-C5 und einer Klappe mit Record
 
 ### 1. ESP32-C5 über USB flashen
 
-**Mit der fertigen Firmware** (am einfachsten, braucht nur [Python](https://www.python.org/)): `sureflap_hub_merged.bin` der [neuesten Version](https://github.com/brunoz78/unsure-hub/releases/latest) herunterladen, das Board mit einem USB-Datenkabel anschliessen und im Ordner der Datei ausführen (`COM3` durch den eigenen Anschluss ersetzen):
+Es braucht das Board, ein USB-Datenkabel (kein reines Ladekabel) und einen Computer mit [Python](https://www.python.org/).
 
-```bash
-python -m pip install esptool
-python -m esptool --chip esp32c5 --port COM3 write-flash 0x0 sureflap_hub_merged.bin
-```
+1. [`sureflap_hub_merged.bin`](https://github.com/brunoz78/unsure-hub/releases/latest/download/sureflap_hub_merged.bin) der [neuesten Version](https://github.com/brunoz78/unsure-hub/releases/latest) herunterladen.
+2. Das Board per USB anschliessen.
+3. Im Ordner der Datei ausführen (`COM3` durch den eigenen Anschluss ersetzen):
 
-Die Datei enthält Firmware und Webseiten und löscht vorhandene Einstellungen. Weiter bei [Schritt 2](#2-hub-konfigurieren).
+   ```bash
+   python -m pip install esptool
+   python -m esptool --chip esp32c5 --port COM3 write-flash 0x0 sureflap_hub_merged.bin
+   ```
 
-**Selbst gebaut:** Mit [PlatformIO](https://platformio.org/) im Projektordner (unter Windows PowerShell oder CMD verwenden, nicht Git Bash):
-
-```bash
-pio run -t upload                # Firmware
-pio run -t uploadfs -t monitor   # Webseiten (data/), danach das serielle Log
-```
-
-Es braucht beides: Ohne die Webseiten antwortet der Hub mit `Asset missing` und lässt sich nicht konfigurieren.
-
-Oder mit ESP-IDF 5.5, wo die Webseiten ebenfalls separat geschrieben werden:
-
-```bash
-idf.py set-target esp32c5 && idf.py build flash
-python $IDF_PATH/components/spiffs/spiffsgen.py 0x20000 data build/storage.bin
-esptool.py --chip esp32c5 write_flash 0x3A0000 build/storage.bin
-```
+Die Datei enthält Firmware und Webseiten. Sie **löscht vorhandene Einstellungen**; einen eingerichteten Hub darum [über WLAN aktualisieren](#updates-über-wlan-ota). Wer die Firmware selbst bauen will, findet das unter [Entwicklung](#selbst-bauen).
 
 ### 2. Hub konfigurieren
 
@@ -356,7 +343,7 @@ Der Hub veröffentlicht die Meldungen seiner Protokollauswertung im MQTT-Topic `
   * kein Paket empfangen: den ESP32 näher an die Klappe bringen und einmal ihre Einstelltaste drücken (das grüne Licht zeigt den Verbindungsmodus);
   * nur `beaconreq` oder wiederholtes `start`, während die misslungenen Sendungen zunehmen: Die Klappe hört die Antworten vermutlich nicht; den ESP32 näher heranbringen.
 * **Klappe nimmt keine Befehle an** (orange statt grün): Die Klappe ist verbunden, hat aber den letzten Befehl nicht quittiert. Hilft weder ein Neustart des Hubs noch ein Batteriewechsel, unter **Diagnose** auf **Schlüssel neu suchen** drücken und das Türchen danach ein paarmal bewegen. Der Hub vergisst den Command Key und [ermittelt ihn neu](#command-key); bis zu 45 Minuten lang kann er der Klappe nichts senden, sie behält so lange ihren Verriegelungsmodus. Tiere und Einstellungen bleiben erhalten.
-* **OTA-Passwort vergessen:** den Flash über USB löschen (`pio run -t erase`, danach `pio run -t upload` und `pio run -t uploadfs`) und den Hub neu konfigurieren. Alle Einstellungen und der Zustand der Klappe gehen verloren.
+* **OTA-Passwort vergessen:** `sureflap_hub_merged.bin` [über USB](#schnellstart) nochmals aufspielen und den Hub neu konfigurieren. Alle Einstellungen und der Zustand der Klappe gehen verloren.
 * **Auf Werkseinstellungen zurücksetzen über WLAN:** `factory reset` in eine Textdatei schreiben und sie als Dateisystem-Image mit dem OTA-Passwort senden: `python espota.py -i <Adresse des Hubs> -a <OTA-Passwort> -s -f reset.txt` (`espota.py` liegt in `.pio/packages/framework-arduinoespressif32/tools`). Der Hub löscht alle Einstellungen und den Zustand der Klappe samt Command Key und startet wie beim ersten Mal mit dem Zugangspunkt `SureFlap-hub`.
 * **Befehle scheitern mit der Aufforderung, den Schlüssel im Mithörmodus aufzuzeichnen:** Eine Klappe mit Records hat noch keinen Command Key oder eine neue Sitzung begonnen (Kopplung, anderer Hub). **Schlüsselsuche** auf der Statusseite zeigt, wie weit der Hub mit dem [Ermitteln](#command-key) ist; im Mithörmodus lässt er sich auch aufzeichnen.
 * **Verriegelungsbefehle scheitern mit `waiting for key verification`, oder im Log steht `Holding key`:** Das ist Absicht. Der Hub bestätigt erst die Uhr der Klappe über eine gerade und eine ungerade Stunde, bevor er schreibt, damit eine falsche Zeitzone oder abweichende Uhr nie die Verriegelung umstellt. Zeitzone und Uhrzeit des Hubs prüfen und ob die Uhr der Klappe beim Koppeln damit übereinstimmte.
@@ -384,6 +371,29 @@ Die gelernten Mikrochips der Tiere sind in der Klappe selbst gespeichert, der We
 [`docs/PROTOCOL.md`](docs/PROTOCOL.md) (englisch) beschreibt den Verbindungsaufbau über IEEE 802.15.4 / MiWi, das Lernen des XOR-Schlüsselstroms, die allgemeine Prüfsummenregel (`XOR(plain[4..L-1]) == 0x2C`) und die Register.
 
 ## Entwicklung
+
+<a id="selbst-bauen"></a>
+
+### Selbst bauen und flashen
+
+Mit [PlatformIO](https://platformio.org/) im Projektordner (unter Windows PowerShell oder CMD verwenden, nicht Git Bash):
+
+```bash
+pio run -t upload                # Firmware
+pio run -t uploadfs -t monitor   # Webseiten (data/), danach das serielle Log
+```
+
+Es braucht beides: Ohne die Webseiten antwortet der Hub mit `Asset missing` und lässt sich nicht konfigurieren.
+
+Oder mit ESP-IDF 5.5, wo die Webseiten ebenfalls separat geschrieben werden:
+
+```bash
+idf.py set-target esp32c5 && idf.py build flash
+python $IDF_PATH/components/spiffs/spiffsgen.py 0x20000 data build/storage.bin
+esptool.py --chip esp32c5 write_flash 0x3A0000 build/storage.bin
+```
+
+### Webseiten und Tests
 
 Die Webseiten liegen in `data/` (HTML, CSS und JavaScript). Sie sind nicht Teil der Firmware, sondern liegen auf einer eigenen SPIFFS-Partition (`storage` in `partitions.csv`) und werden mit `pio run -t uploadfs` geschrieben. Eine Änderung daran braucht darum keine neue Firmware. Platzhalter der Form `{{NAME}}` ersetzt `src/web_ui.c`; die Statusseite liest `/api/status` und, solange ihr Log offen ist, `/api/log`. Dieses Log hält die letzten Zeilen im Speicher (`src/debug_log.c`). Es ist ohne Passwort lesbar, darum darf keine Zeile einen Schlüssel enthalten. Die englischen Texte zu den deutschen Seiten und Meldungen stehen in `data/lang.js`, die der Statusseite nebeneinander in `data/app.js`. Eine neue Webdatei braucht eine Route in `src/web_ui.c`.
 
