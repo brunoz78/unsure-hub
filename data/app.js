@@ -438,12 +438,17 @@ function showChips(id, chips, label) {
 
 // A passage of the flap, with a list telling its direction where the hub cannot read it.
 function passageRow(passage) {
-    const who = passage.pet ?? L('Unbekannter Chip', 'Unknown chip');
+    // the second event of a report has always been one without a chip so far: until the hub can
+    // tell for sure, it has no chip number, and calling it an unknown chip would be misleading
+    const second = passage.record > 1 && !passage.pet && !passage.chip_number;
+    const who = passage.pet ?? (second ? L('Zweites Ereignis', 'Second event') : L('Unbekannter Chip', 'Unknown chip'));
     const record = passage.record > 1 ? `, Record ${passage.record}` : '';
-    const direction = directionDe(passage.direction) ?? L('Richtung unbekannt', 'direction unknown');
+    const direction = directionDe(passage.direction) ??
+        (second ? L('vermutlich ohne Chip', 'probably without a chip') : L('Richtung unbekannt', 'direction unknown'));
+    const label = second ? L('Rohwert', 'Raw value') : 'Chip';
     const row = element('div', {className: 'passage'},
         element('p', {}, element('time', {}, passage.time ?? '--:--:--'), element('strong', {}, who), direction),
-        element('div', {className: 'muted code'}, `Chip ${passage.chip_number ?? passage.chip}, Code ${passage.code}${record}`));
+        element('div', {className: 'muted code'}, `${label} ${passage.chip_number ?? passage.chip}, Code ${passage.code}${record}`));
     // the direction bytes of other records mean nothing: only those of a pet calibrate them
     if (passage.slot && !passage.direction) {
         const option = (value, label) => element('option', {value}, label);
