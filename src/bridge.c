@@ -164,6 +164,8 @@ static void push_pet(int slot)
         int access = flap_pet_access(&s_flap, slot);
         if (access >= 0) {
             snprintf(topic, sizeof topic, "pet/%d/access", slot);
+            // the list in Home Assistant keeps showing a refused choice until its state changes
+            if (s_flap.refused_pet == slot) publish_sub(topic, "None", false);
             publish_sub(topic, flap_access_name(access), true);
         }
         snprintf(topic, sizeof topic, "pet/%d/access/available", slot);

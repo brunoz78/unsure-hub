@@ -562,7 +562,7 @@ function showStatus(s) {
     showControls(s);
     // a command is confirmed within seconds
     clearTimeout(soon);
-    if (s.command_status.startsWith('sending')) soon = setTimeout(refreshStatus, 3000);
+    if (/^(sending|another command)/.test(s.command_status)) soon = setTimeout(refreshStatus, 3000);
     showChips('new-chips', s.new_chips, L('Neuer Chip', 'New chip'));
     showPassages(s);
 }

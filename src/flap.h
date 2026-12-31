@@ -23,6 +23,7 @@
 // the same for a flap using records: it confirms a setting with a report, sent after those it
 // still has waiting (about 60 s seen while its memory was being read)
 #define FLAP_REC_TIMEOUT_MS  90000
+#define FLAP_WAIT_MS         120000     // longest wait of a request for the command in flight
 #define FLAP_CURFEW_RETRY_MS 60000     // after a lock change of the curfew which failed
 #define FLAP_PENDING_FRAMES  8          // commands and reports kept for a key learnt later
 // reading the memory of a flap using records
@@ -302,6 +303,14 @@ typedef struct {
     int pending_pet;        // slot of the access command in flight, 0 = none
     uint8_t pending_access; // its value (record.h)
     int64_t pet_deadline_ms;
+    struct {                    // requests made while another command was in flight, sent after it:
+        bool lock;              // the latest lock mode asked for, and access of each pet
+        int mode;               // FLAP_LOCK_*
+        int64_t lock_until_ms;  // given up then
+        uint8_t access[FLAP_MAX_PETS];      // FLAP_ACCESS_* + 1, 0 = none
+        int64_t access_until_ms[FLAP_MAX_PETS];
+    } waiting;
+    int refused_pet;        // set while publishing a pet whose access could not be changed
     int curfew_sent, curfew_applied;    // lock mode of the hub curfew, -1 = none yet
     int64_t curfew_retry_ms;
     struct {                    // writing the curfew into a flap which keeps its own
@@ -508,7 +517,8 @@ bool flap_curfew_enabled(const flap_t *f);
 bool flap_curfew_offered(const flap_t *f, bool wanted);
 // The lock mode to show: Curfew while the hub applies the curfew, else that of the flap.
 int flap_reported_lock(const flap_t *f);
-// Sets what a pet may do (FLAP_ACCESS_*).
+// Sets what a pet may do (FLAP_ACCESS_*). Like a lock mode, it waits for a command in flight;
+// only the latest wish of each is kept.
 void flap_request_access(flap_t *f, int slot, int access, int64_t now_ms);
 // Removes the chip of a pet from the memory of the flap, as the official hub does when a pet
 // is deleted there; the pet stays configured here. The value it writes is deduced, see
