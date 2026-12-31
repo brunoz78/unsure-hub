@@ -23,6 +23,9 @@
 // the same for a flap using records: it confirms a setting with a report, sent after those it
 // still has waiting (about 60 s seen while its memory was being read)
 #define FLAP_REC_TIMEOUT_MS  90000
+#define FLAP_REC_SENDS       3          // check-ins at which a command of record.h is sent
+#define FLAP_ACK_WAIT_MS     10000      // for its acknowledgement after the last of them
+#define FLAP_WAIT_MS         120000     // longest wait of a request for the command in flight
 #define FLAP_CURFEW_RETRY_MS 60000     // after a lock change of the curfew which failed
 #define FLAP_PENDING_FRAMES  8          // commands and reports kept for a key learnt later
 // reading the memory of a flap using records
@@ -302,6 +305,20 @@ typedef struct {
     int pending_pet;        // slot of the access command in flight, 0 = none
     uint8_t pending_access; // its value (record.h)
     int64_t pet_deadline_ms;
+    struct {                    // requests made while another command was in flight, sent after it:
+        bool lock;              // the latest lock mode asked for, and access of each pet
+        int mode;               // FLAP_LOCK_*
+        int64_t lock_until_ms;  // given up then
+        uint8_t access[FLAP_MAX_PETS];      // FLAP_ACCESS_* + 1, 0 = none
+        int64_t access_until_ms[FLAP_MAX_PETS];
+    } waiting;
+    struct {                    // the command of record.h in flight
+        int count;              // times it was sent
+        bool acked;             // the flap acknowledged it: its confirmation may take longer
+        int64_t give_up_ms;     // 0 until it was sent for the last time
+    } sent;
+    bool refuses;           // the flap left the latest command unacknowledged
+    int refused_pet;        // set while publishing a pet whose access could not be changed
     int curfew_sent, curfew_applied;    // lock mode of the hub curfew, -1 = none yet
     int64_t curfew_retry_ms;
     struct {                    // writing the curfew into a flap which keeps its own
@@ -317,6 +334,7 @@ typedef struct {
         uint8_t tries;
         bool ack_due;           // record `ack` is still to be acknowledged
         bool last;              // the last place was read
+        bool taken;             // the flap acknowledged a request of this reading
         uint16_t request, ack;  // numbers of the request and of the record
         uint32_t chips;         // bit place-1 = a chip was read there
         int64_t next_ms, deadline_ms;
@@ -423,6 +441,11 @@ void flap_sync_key(flap_t *f);
 void flap_handle_frame(flap_t *f, const uint8_t *b, size_t n, flap_time_t t, int64_t now_ms);
 // The flap acknowledged a background command (over the radio: its answer follows).
 void flap_background_acked(flap_t *f);
+// Forgets the command key of the session of the flap, which it no longer takes: it is searched
+// again from its next reports, as in a new session. False if there is none.
+bool flap_forget_key(flap_t *f);
+// Whether the flap, though heard, has left the latest command unacknowledged.
+bool flap_refuses_commands(const flap_t *f);
 // What the search for the command key is doing, for the status page.
 void flap_key_search(const flap_t *f, char *out, size_t size);
 // A check-in of the flap (0x08 ...): its battery ADC (byte 3) and clock (bytes 4, 5) are not
@@ -508,7 +531,8 @@ bool flap_curfew_enabled(const flap_t *f);
 bool flap_curfew_offered(const flap_t *f, bool wanted);
 // The lock mode to show: Curfew while the hub applies the curfew, else that of the flap.
 int flap_reported_lock(const flap_t *f);
-// Sets what a pet may do (FLAP_ACCESS_*).
+// Sets what a pet may do (FLAP_ACCESS_*). Like a lock mode, it waits for a command in flight;
+// only the latest wish of each is kept.
 void flap_request_access(flap_t *f, int slot, int access, int64_t now_ms);
 // Removes the chip of a pet from the memory of the flap, as the official hub does when a pet
 // is deleted there; the pet stays configured here. The value it writes is deduced, see

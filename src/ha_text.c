@@ -11,7 +11,7 @@ static const pair_t LOCK[] = {
     { "Locked", "Verriegelt" }, { "Curfew", "Ausgangssperre" }, { "Unknown", "Unbekannt" }, { 0 },
 };
 static const pair_t ACCESS[] = {
-    { "Unlocked", "Frei" }, { "Indoor only", "Nur drinnen" }, { "Keep Out", "Nur hinaus" },
+    { "Unlocked", "Frei" }, { "Indoor only", "Nur hinein" }, { "Keep Out", "Nur hinaus" },
     { "Locked", "Gesperrt" }, { 0 },
 };
 static const pair_t LOCATION[] = { { "inside", "Drinnen" }, { "outside", "Draussen" }, { 0 } };

@@ -39,7 +39,7 @@ typedef enum { MSG_FRAME, MSG_TX, MSG_TX_ACK, MSG_BACKGROUND_ACK, MSG_REPUBLISH,
                MSG_HUB_FRAME, MSG_SET_ACCESS, MSG_SET_CURFEW, MSG_CURFEW_TIMES, MSG_CONNECTED,
                MSG_READ_CHIPS, MSG_SET_TIME, MSG_REMOVE_CHIP, MSG_CURFEW_EXTRA, MSG_CURFEW_WINDOW, MSG_REQUEST_STATE,
                MSG_SOLVE_FURTHER, MSG_RESOLVE_CURFEW_KEY, MSG_WRITE_CURFEW_MEMORY, MSG_NUMBER_USED,
-               MSG_SESSION_OPEN, MSG_REPLAY_FRAME, MSG_WRITE_CURFEW_CHAIN, MSG_CHECKIN } msg_type_t;
+               MSG_SESSION_OPEN, MSG_REPLAY_FRAME, MSG_WRITE_CURFEW_CHAIN, MSG_CHECKIN, MSG_FORGET_KEY } msg_type_t;
 
 typedef struct {
     uint8_t type;
@@ -164,6 +164,8 @@ static void push_pet(int slot)
         int access = flap_pet_access(&s_flap, slot);
         if (access >= 0) {
             snprintf(topic, sizeof topic, "pet/%d/access", slot);
+            // the list in Home Assistant keeps showing a refused choice until its state changes
+            if (s_flap.refused_pet == slot) publish_sub(topic, "None", false);
             publish_sub(topic, flap_access_name(access), true);
         }
         snprintf(topic, sizeof topic, "pet/%d/access/available", slot);
@@ -978,6 +980,11 @@ void bridge_read_chips(void)
     post(MSG_READ_CHIPS, NULL, 0);
 }
 
+void bridge_forget_key(void)
+{
+    post(MSG_FORGET_KEY, NULL, 0);
+}
+
 void bridge_solve_further(void)
 {
     post(MSG_SOLVE_FURTHER, NULL, 0);
@@ -1268,6 +1275,9 @@ static void bridge_task(void *arg)
                 break;
             case MSG_READ_CHIPS:
                 flap_read_chips(&s_flap, now_ms());
+                break;
+            case MSG_FORGET_KEY:
+                flap_forget_key(&s_flap);
                 break;
             case MSG_SOLVE_FURTHER: {
                 capture_frame_t frames[CAPTURE_FRAMES];

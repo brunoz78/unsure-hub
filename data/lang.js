@@ -47,6 +47,8 @@ const ENGLISH = {
     'Funkadresse dieses Hubs:': 'Radio address of this hub:',
     'Log von': 'Log of',
     'Anzeigen': 'Show',
+    'Schlüssel neu suchen': 'Search the key again',
+    'Nur wenn die Klappe verbunden ist, aber keine Befehle annimmt': 'Only if the flap is connected but takes no commands',
     'Uhr der Klappe stellen': 'Set the clock of the flap',
     'Sendet die Zeit um so viele Minuten verschoben, um die Klappe zu testen: 0 sendet die richtige Zeit':
         'Sends the time shifted by this many minutes, to test the flap: 0 sends the right time',

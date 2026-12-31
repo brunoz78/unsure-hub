@@ -588,7 +588,7 @@ static bool queue_frame(const uint8_t *frame, size_t n, bool background, bool re
 bool hub_queue_record(const uint8_t *frame, size_t n, bool background, bool readonly)
 {
     // readonly, while listening: the other hub often wins the check-in
-    return queue_frame(frame, n, background, readonly, readonly ? 6 : 3);
+    return queue_frame(frame, n, background, readonly, readonly ? 6 : FLAP_REC_SENDS);
 }
 
 bool hub_queue_probe(const uint8_t *frame, size_t n)

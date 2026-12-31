@@ -12,7 +12,7 @@ if (!window.L) {
 
 const LOCK_DE = {Unlocked: 'Entriegelt', 'Keep In': 'Nur hinein', 'Keep Out': 'Nur hinaus', Locked: 'Verriegelt',
     Curfew: 'Ausgangssperre', Unknown: 'unbekannt'};
-const ACCESS_DE = {Unlocked: 'Frei', 'Indoor only': 'Nur drinnen', 'Keep Out': 'Nur hinaus', Locked: 'Gesperrt'};
+const ACCESS_DE = {Unlocked: 'Frei', 'Indoor only': 'Nur hinein', 'Keep Out': 'Nur hinaus', Locked: 'Gesperrt'};
 const LOCATION_DE = {inside: 'drinnen', outside: 'draussen', unknown: 'unbekannt'};
 const DIRECTION_EN = {in: 'came in', out: 'went out'};
 const ROLE_DE = {flap: 'Klappe', hub: 'Hub', unknown: 'unbekannt'};
@@ -34,6 +34,7 @@ const TEXTS_DE = {
     'no command key for the session of the flap': 'für die Sitzung der Klappe fehlt der Befehlsschlüssel',
     'no command key: capture it in listening mode': 'der Befehlsschlüssel fehlt noch (siehe Schlüsselsuche)',
     'the clock is not synchronised': 'die Uhr des Hubs ist nicht gestellt',
+    'the key is searched again': 'der Schlüssel wird neu gesucht',
     'another command is waiting': 'ein anderer Befehl ist noch unterwegs',
     'a lock command takes priority': 'ein Befehl zur Verriegelung hat Vorrang',
     'waiting for key verification': 'der Schlüssel ist noch nicht geprüft',
@@ -120,8 +121,9 @@ function showFlapLink(s) {
     const heard = typeof s.signal === 'number';
     const badge = document.getElementById('flap-link');
     badge.hidden = false;
-    badge.className = 'badge ' + (heard ? 'on' : 'off');
-    setText('flap-link-text', s.listening
+    const refuses = heard && !s.listening && s.refuses_commands;
+    badge.className = 'badge ' + (refuses ? 'warn' : heard ? 'on' : 'off');
+    setText('flap-link-text', refuses ? L('Klappe nimmt keine Befehle an', 'Flap takes no commands') : s.listening
         ? heard ? L('Klappe hörbar', 'Flap heard') : L('Klappe nicht hörbar', 'Flap not heard')
         : heard ? L('Klappe verbunden', 'Flap connected') : L('Klappe nicht verbunden', 'Flap not connected'));
 }
@@ -391,6 +393,7 @@ function showControls(s) {
     document.getElementById('chips-button').disabled = !s.command_key?.ready || reading;
     setText('chips-state', reading ? L('liest, dauert einige Minuten', 'reading, takes a few minutes')
         : de(s.chip_reading) ?? L('werden gelesen, wenn sich die Klappe verbindet', 'read when the flap connects'));
+    document.getElementById('key-title').hidden = document.getElementById('key-controls').hidden = !s.command_key;
     document.getElementById('time-controls').hidden = !s.command_key;
     document.getElementById('clock-title').hidden = !s.command_key;
     document.getElementById('time-button').disabled = !s.command_key?.ready;
@@ -562,7 +565,7 @@ function showStatus(s) {
     showControls(s);
     // a command is confirmed within seconds
     clearTimeout(soon);
-    if (s.command_status.startsWith('sending')) soon = setTimeout(refreshStatus, 3000);
+    if (/^(sending|another command)/.test(s.command_status)) soon = setTimeout(refreshStatus, 3000);
     showChips('new-chips', s.new_chips, L('Neuer Chip', 'New chip'));
     showPassages(s);
 }
@@ -798,6 +801,14 @@ document.getElementById('lock-controls').addEventListener('submit', event => {
     const mode = event.submitter?.value;
     if ((mode === 'Locked' || mode === 'Keep Out')
         && !confirm(L(`${lockDe(mode)}: Tiere, die draussen sind, kommen nicht mehr herein. Fortfahren?`, `${lockDe(mode)}: pets outside will not be able to come in. Continue?`))) {
+        event.preventDefault();
+    }
+});
+document.getElementById('key-controls').addEventListener('submit', event => {
+    if (!confirm(L('Schlüssel neu suchen? Der Hub vergisst den jetzigen und kann der Klappe bis zu 45 Minuten lang nichts senden. '
+        + 'Sie bleibt so verriegelt oder offen, wie sie jetzt ist. Bewege danach das Türchen ein paarmal.',
+        'Search the key again? The hub forgets the present one and cannot send anything to the flap for up to 45 minutes. '
+        + 'It stays locked or open as it is now. Then move the door a few times.'))) {
         event.preventDefault();
     }
 });

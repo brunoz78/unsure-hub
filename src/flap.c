@@ -126,6 +126,7 @@ static void erase_pet(flap_t *f, int slot)
     f->st.location[slot - 1] = FLAP_LOC_UNKNOWN;
     f->st.since[slot - 1][0] = '\0';
     if (f->pending_pet == slot) f->pending_pet = 0;    // its access is no longer followed
+    f->waiting.access[slot - 1] = 0;
     f->dirty = true;
 }
 
@@ -762,6 +763,14 @@ static void fail_cmd(flap_t *f, const char *reason, int target)
     publish(f, FLAP_PUB_LOCK, 0);
 }
 
+// A request that has to wait: the status stays that of the command in flight, if it has one.
+static void show_waiting(flap_t *f, const char *why)
+{
+    if (f->pending_target >= 0 || f->pending_pet) return;
+    snprintf(f->cmd_status, sizeof f->cmd_status, "%s", why);
+    publish(f, FLAP_PUB_LOCK, 0);
+}
+
 // Reports a command that was not sent: one already on its way keeps being followed.
 static void reject_cmd(flap_t *f, const char *reason, int target)
 {
@@ -772,6 +781,8 @@ static void reject_cmd(flap_t *f, const char *reason, int target)
 
 // ---- settings of a flap using records ----
 
+// compared by address: the request may be sent later
+static const char BUSY[] = "another command is waiting";
 #define NO_KEY "the flap has a new session: capture its key in listening mode"
 
 // The value of such a flap for a lock mode, 0 if it cannot be set to it yet.
@@ -919,7 +930,9 @@ static void report_pet_failure(flap_t *f, int slot, uint8_t access, const char *
     flog(f, "ACCESS COMMAND FAILED (%s): %s", target, reason);
     if (f->ops.command_failed) f->ops.command_failed(f->ops.ctx, target, reason);
     publish(f, FLAP_PUB_LOCK, 0);
+    f->refused_pet = slot;
     publish(f, FLAP_PUB_PET, slot);     // shows the access it still has
+    f->refused_pet = 0;
 }
 
 static void fail_pet(flap_t *f, const char *reason)
@@ -957,6 +970,7 @@ static const char *list_start(flap_t *f, int64_t now_ms)
     f->dirty = true;
     f->list.wanted = false;
     f->list.step = 1;
+    f->list.taken = false;
     f->list.request = number;
     f->list.ack_due = f->list.last = false;
     f->list.chips = 0;
@@ -997,6 +1011,7 @@ static void list_tick(flap_t *f, flap_time_t t, int64_t now_ms)
         f->list.tries = 0;
     } else {
         snprintf(f->list.status, sizeof f->list.status, "failed: no answer from the flap");
+        f->refuses = !f->list.taken;
         if (++f->list.tries < FLAP_LIST_TRIES) {
             f->list.wanted = true;
             f->list.next_ms = now_ms + FLAP_LIST_RETRY_MS;
@@ -1124,16 +1139,13 @@ static const char *send_setting(flap_t *f, rec_setting_t *s, int64_t now_ms)
 {
     if (!flap_command_key_ready(f)) return NO_KEY;
     if (!f->utc) return "the clock is not synchronised";
-    if (f->pending_target >= 0 || f->pending_pet || f->time_set.pending || f->curfew_write.pending) {
-        return "another command is waiting";
-    }
+    if (f->pending_target >= 0 || f->pending_pet || f->time_set.pending || f->curfew_write.pending) return BUSY;
     rec_key_t *key = &f->st.records.key;
     s->number = (uint16_t)(key->number + 1);
     uint8_t frame[REC_SETTING_LEN];
     rec_build(key, s, f->utc, frame);
-    if (!f->ops.send_record || !f->ops.send_record(f->ops.ctx, frame, sizeof frame, false, false)) {
-        return "another command is waiting";
-    }
+    if (!f->ops.send_record || !f->ops.send_record(f->ops.ctx, frame, sizeof frame, false, false)) return BUSY;
+    memset(&f->sent, 0, sizeof f->sent);
     list_interrupt(f, now_ms);
     key->number = s->number;
     f->dirty = true;
@@ -1348,6 +1360,7 @@ void flap_set_time(flap_t *f, int64_t now_ms, int offset_min)
         flap_refuse_time(f, why);
         return;
     }
+    memset(&f->sent, 0, sizeof f->sent);
     list_interrupt(f, now_ms);
     key->number++;
     f->dirty = true;
@@ -1636,6 +1649,7 @@ void flap_request_curfew(flap_t *f, bool on, int64_t now_ms)
     } else if (!flap_command_key_ready(f)) {
         reject_cmd(f, NO_KEY, FLAP_LOCK_CURFEW);
     } else {
+        f->waiting.lock = false;
         snprintf(f->cmd_status, sizeof f->cmd_status, "curfew on");
         set_hub_curfew(f, true);        // the next tick sends the lock mode of the moment
         publish(f, FLAP_PUB_LOCK, 0);
@@ -1692,14 +1706,18 @@ static void handle_setting_report(flap_t *f, const rec_setting_t *s)
         publish(f, FLAP_PUB_LOCK, 0);
         return;
     }
-    note_access(f, s);
     int slot = slot_of_number(f, s->target);
+    const flap_access_t *known = slot ? access_of(f, slot) : NULL;
+    bool unchanged = known && known->access == s->value;
+    note_access(f, s);
     if (!slot) return;
     char pet[FLAP_NAME_LEN];
     flap_pet_name(f, slot, pet, sizeof pet);
     flog(f, "ACCESS: %s -> %s", pet, access_name(s->value));
     if (f->pending_pet != slot) return;
     if (s->value != f->pending_access) {
+        // as before the command: may be left of a reading of the memory it interrupted
+        if (unchanged) return;
         fail_pet(f, "the flap reported another access");
         return;
     }
@@ -2047,10 +2065,11 @@ void flap_refuse_access(flap_t *f, int slot, int access, const char *reason)
     report_pet_failure(f, slot, ACCESS_VALUES[access], reason);
 }
 
-// Sends the setting of that value for the chip of a pet: an access, or its removal.
-static void request_chip(flap_t *f, int slot, uint8_t access, int64_t now_ms)
+// Sends the setting of that value for the chip of a pet: an access, or its removal. Returns
+// whether it has to wait for the command in flight, if it may.
+static bool request_chip(flap_t *f, int slot, uint8_t access, bool may_wait, int64_t now_ms)
 {
-    if (f->pending_pet == slot && f->pending_access == access) return;    // already on its way
+    if (f->pending_pet == slot && f->pending_access == access) return false;    // already on its way
     const flap_access_t *a = access_of(f, slot);
     const char *why = NULL;
     rec_setting_t s = { .value = access };
@@ -2063,9 +2082,10 @@ static void request_chip(flap_t *f, int slot, uint8_t access, int64_t now_ms)
         s.place = a->place;
         why = send_setting(f, &s, now_ms);
     }
+    if (why == BUSY && may_wait) return true;
     if (why) {
         report_pet_failure(f, slot, access, why);
-        return;
+        return false;
     }
     f->pending_pet = slot;
     f->pending_access = access;
@@ -2075,12 +2095,20 @@ static void request_chip(flap_t *f, int slot, uint8_t access, int64_t now_ms)
     if (access == REC_DELETED) snprintf(f->cmd_status, sizeof f->cmd_status, "removing %s from the flap", pet);
     else snprintf(f->cmd_status, sizeof f->cmd_status, "sending %s %s", pet, access_name(access));
     publish(f, FLAP_PUB_LOCK, 0);
+    return false;
 }
 
 void flap_request_access(flap_t *f, int slot, int mode, int64_t now_ms)
 {
     if (!flap_pet_known(f, slot) || mode < 0 || mode >= FLAP_ACCESS_COUNT) return;
-    request_chip(f, slot, ACCESS_VALUES[mode], now_ms);
+    f->waiting.access[slot - 1] = 0;
+    // no access waits for the removal of the same chip
+    bool may_wait = !(f->pending_pet == slot && f->pending_access == REC_DELETED);
+    if (!request_chip(f, slot, ACCESS_VALUES[mode], may_wait, now_ms)) return;
+    f->waiting.access[slot - 1] = (uint8_t)(mode + 1);
+    f->waiting.access_until_ms[slot - 1] = now_ms + FLAP_WAIT_MS;
+    flog(f, "ACCESS: slot %d %s waits for the command in flight", slot, flap_access_name(mode));
+    show_waiting(f, BUSY);
 }
 
 void flap_refuse_removal(flap_t *f, int slot, const char *reason)
@@ -2090,7 +2118,9 @@ void flap_refuse_removal(flap_t *f, int slot, const char *reason)
 
 void flap_request_removal(flap_t *f, int slot, int64_t now_ms)
 {
-    if (flap_pet_known(f, slot)) request_chip(f, slot, REC_DELETED, now_ms);
+    if (!flap_pet_known(f, slot)) return;
+    f->waiting.access[slot - 1] = 0;
+    request_chip(f, slot, REC_DELETED, false, now_ms);
 }
 
 // ---- flap clock synchronisation ----
@@ -2236,6 +2266,10 @@ void flap_command_progress(flap_t *f, bool acked)
         if (acked) f->schedule.acked = true;
         return;
     }
+    if (acked) f->refuses = false;
+    if (acked) f->sent.acked = true;
+    else f->sent.count++;
+    if (f->st.records.key.valid && f->pending_target < 0 && !f->pending_pet) return;     // e.g. the clock set by the hub itself
     snprintf(f->cmd_status, sizeof f->cmd_status, "%s", acked ? "acked" : "transmitted");
     publish(f, FLAP_PUB_LOCK, 0);
 }
@@ -2256,9 +2290,18 @@ void flap_request_lock(flap_t *f, int mode, int64_t now_ms)
             flap_request_curfew(f, true, now_ms);
             return;
         }
+        f->waiting.lock = false;
         // asked again while on its way
         if (mode == f->pending_target) return;
         const char *why = send_lock_setting(f, mode, now_ms);
+        if (why == BUSY) {
+            f->waiting.lock = true;
+            f->waiting.mode = mode;
+            f->waiting.lock_until_ms = now_ms + FLAP_WAIT_MS;
+            flog(f, "LOCK MODE: %s waits for the command in flight", flap_lock_name(mode));
+            show_waiting(f, BUSY);
+            return;
+        }
         if (why) {
             reject_cmd(f, why, mode);
             return;
@@ -2285,9 +2328,52 @@ void flap_refuse_lock(flap_t *f, int mode, const char *reason)
     if (mode >= 0 && mode < FLAP_LOCK_COUNT) fail_cmd(f, reason, mode);
 }
 
+// Gives up a command which the flap has not acknowledged any time it was sent.
+static void unacknowledged_tick(flap_t *f, int64_t now_ms)
+{
+    if (!f->st.records.key.valid || f->sent.acked || f->sent.count < FLAP_REC_SENDS) return;
+    if (f->pending_target < 0 && !f->pending_pet && !f->time_set.pending) return;
+    if (!f->sent.give_up_ms) f->sent.give_up_ms = now_ms + FLAP_ACK_WAIT_MS;
+    if (now_ms < f->sent.give_up_ms) return;
+    f->refuses = true;
+    if (f->pending_pet) fail_pet(f, "no answer from the flap");
+    if (f->pending_target >= 0) fail_cmd(f, "no answer from the flap", -1);
+    if (f->time_set.pending) f->time_set.deadline_ms = now_ms;      // reported below
+}
+
+static void waiting_lock(flap_t *f, int64_t now_ms)
+{
+    if (!f->waiting.lock) return;
+    if (now_ms >= f->waiting.lock_until_ms) {
+        f->waiting.lock = false;
+        reject_cmd(f, BUSY, f->waiting.mode);
+        return;
+    }
+    const char *why = send_lock_setting(f, f->waiting.mode, now_ms);
+    if (why == BUSY) return;
+    f->waiting.lock = false;
+    if (why) reject_cmd(f, why, f->waiting.mode);
+    else set_hub_curfew(f, false);      // as when it is sent at once
+}
+
+// Sends one of the requests that waited, once nothing else is in flight. The lock mode goes
+// first: it holds for all the pets.
+static void waiting_tick(flap_t *f, int64_t now_ms)
+{
+    waiting_lock(f, now_ms);
+    for (int slot = 1; slot <= FLAP_MAX_PETS; slot++) {
+        if (!f->waiting.access[slot - 1]) continue;
+        int mode = f->waiting.access[slot - 1] - 1;
+        bool late = now_ms >= f->waiting.access_until_ms[slot - 1];
+        if (late) flap_refuse_access(f, slot, mode, BUSY);
+        if (late || !request_chip(f, slot, ACCESS_VALUES[mode], true, now_ms)) f->waiting.access[slot - 1] = 0;
+    }
+}
+
 void flap_tick(flap_t *f, flap_time_t t, int64_t now_ms)
 {
     f->utc = t.valid ? t.utc : 0;
+    unacknowledged_tick(f, now_ms);
     if (f->pending_pet && now_ms >= f->pet_deadline_ms) fail_pet(f, "timeout waiting for flap");
     if (f->pending_target >= 0 && now_ms >= f->pending_deadline_ms) {
         char reason[64];
@@ -2317,6 +2403,7 @@ void flap_tick(flap_t *f, flap_time_t t, int64_t now_ms)
         snprintf(f->curfew_write.status, sizeof f->curfew_write.status, "failed: no answer from the flap");
         flog(f, "CURFEW WRITE: %s", f->curfew_write.status);
     }
+    waiting_tick(f, now_ms);
     // whatever was in the way of a queued curfew read, resolve or write may have just cleared above
     if (f->curfew_read.queued && !flap_busy_briefly(f)) {
         read_curfew(f, now_ms);
@@ -3549,8 +3636,38 @@ static void ks_checkin(flap_t *f, const uint8_t *b, size_t n, flap_time_t t, int
     }
 }
 
+bool flap_refuses_commands(const flap_t *f)
+{
+    return f->refuses;
+}
+
+bool flap_forget_key(flap_t *f)
+{
+    static const uint8_t none[2] = { 0, 0 };
+    rec_key_t *key = &f->st.records.key;
+    if (!key->valid) return false;
+    // nothing more can be sent or confirmed
+    if (f->pending_pet) fail_pet(f, "the key is searched again");
+    if (f->pending_target >= 0) fail_cmd(f, "the key is searched again", -1);
+    memset(&f->waiting, 0, sizeof f->waiting);
+    f->time_set.pending = false;
+    f->time_set.status[0] = 0;
+    f->list.step = 0;
+    f->list.wanted = f->list.ack_due = false;
+    f->list.status[0] = 0;
+    f->refuses = false;
+    // no report since the start of the hub: the session of the key kept
+    if (!memcmp(f->ks.hdr, none, 2)) memcpy(f->ks.hdr, key->hdr, 2);
+    ks_forget(f, "asked by the user");
+    memset(key, 0, sizeof *key);        // that of another session goes too
+    publish(f, FLAP_PUB_ALL, 0);
+    return true;
+}
+
 void flap_background_acked(flap_t *f)
 {
+    f->refuses = false;
+    f->list.taken = true;
     if (f->ks.state != KS_SEARCH && f->ks.state != KS_REQUEST) return;
     f->ks.taken = true;
     f->ks.wait = KS_ANSWER;

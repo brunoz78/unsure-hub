@@ -1491,7 +1491,7 @@ static void test_records_lock_is_sent_and_confirmed(void)
 
     // a second request waits for the first one, which is still followed
     flap_request_lock(&f, FLAP_LOCK_UNLOCKED, 100);
-    CHECK(spy.records == 1 && spy.failures == 1 && f.pending_target == FLAP_LOCK_KEEP_IN);
+    CHECK(spy.records == 1 && spy.failures == 0 && f.pending_target == FLAP_LOCK_KEEP_IN);
 
     uint8_t b[64];
     size_t n = setting_report(b, &f.st.records.key, REC_FLAP, REC_KEEP_IN, 0);
@@ -1503,12 +1503,12 @@ static void test_records_lock_is_sent_and_confirmed(void)
     flap_request_lock(&f, FLAP_LOCK_KEEP_OUT, 10000);
     n = setting_report(b, &f.st.records.key, REC_FLAP, REC_UNLOCKED, 0);
     flap_handle_frame(&f, b, n, utc_at(UTC + 20), 20000);
-    CHECK(f.st.lock_mode == FLAP_LOCK_UNLOCKED && spy.failures == 2 && strstr(f.cmd_status, "instead of Keep Out"));
+    CHECK(f.st.lock_mode == FLAP_LOCK_UNLOCKED && spy.failures == 1 && strstr(f.cmd_status, "instead of Keep Out"));
     flap_request_lock(&f, FLAP_LOCK_KEEP_OUT, 30000);
     flap_tick(&f, utc_at(UTC + 70), 30000 + FLAP_REC_TIMEOUT_MS - 1);
-    CHECK(f.pending_target == FLAP_LOCK_KEEP_OUT && spy.failures == 2);     // its answers come late
+    CHECK(f.pending_target == FLAP_LOCK_KEEP_OUT && spy.failures == 1);     // its answers come late
     flap_tick(&f, utc_at(UTC + 70), 30000 + FLAP_REC_TIMEOUT_MS);
-    CHECK(f.pending_target < 0 && spy.failures == 3 && strstr(f.cmd_status, "timeout"));
+    CHECK(f.pending_target < 0 && spy.failures == 2 && strstr(f.cmd_status, "timeout"));
 }
 
 static void test_records_lock_refusals(void)
@@ -1760,8 +1760,7 @@ static void test_records_access_needs_the_place_of_the_chip(void)
     CHECK(spy.records == 1 && rec_read_command(&f.st.records.key, spy.record, 25, &s));
     CHECK(!memcmp(s.target, target, REC_TARGET_LEN) && s.value == REC_INDOOR && s.place == 6 && s.end == 0);
     CHECK(!strcmp(f.cmd_status, "sending Milo Indoor only") && flap_pet_access(&f, 2) == 0);
-    flap_request_lock(&f, FLAP_LOCK_UNLOCKED, 1500);    // waits for it
-    CHECK(spy.records == 1 && f.pending_pet == 2);
+    CHECK(f.pending_pet == 2);
     n = setting_report(b, &f.st.records.key, target, REC_INDOOR, 6);
     flap_handle_frame(&f, b, n, utc_at(UTC + 5), 6000);
     CHECK(flap_pet_access(&f, 2) == 1 && !f.pending_pet && !strcmp(f.cmd_status, "confirmed"));
@@ -1769,6 +1768,167 @@ static void test_records_access_needs_the_place_of_the_chip(void)
     flap_request_access(&f, 2, FLAP_ACCESS_OUTDOOR, 20000);
     flap_tick(&f, utc_at(UTC + 60), 20000 + FLAP_REC_TIMEOUT_MS);
     CHECK(!f.pending_pet && strstr(f.cmd_status, "timeout") && flap_pet_access(&f, 2) == 1);
+}
+
+// The flap confirms the access of a chip.
+static void confirm_access(flap_t *f, const uint8_t *target, uint8_t value, uint8_t place, int64_t ms)
+{
+    uint8_t b[64];
+    size_t n = setting_report(b, &f->st.records.key, target, value, place);
+    b[1] = (uint8_t)(ms / 1000);
+    flap_handle_frame(f, b, n, utc_at(UTC + ms / 1000), ms);
+}
+
+// A flap which has told where it keeps the chips of pets 1 and 2, both free to go through.
+static const uint8_t CHIP_2[REC_TARGET_LEN] = { 0x0a, 0x1b, 0x2c, 0x3d, 0x4e, 0x00, 0x03 };
+static flap_t make_two_pets(uint8_t chip_1[REC_TARGET_LEN])
+{
+    flap_t f = make_records(true);
+    memcpy(chip_1, f.cfg.numbers[0], FLAP_CHIP_LEN);
+    confirm_access(&f, chip_1, REC_OUTDOOR, 5, 1000);
+    confirm_access(&f, CHIP_2, REC_OUTDOOR, 6, 2000);
+    CHECK(flap_pet_access(&f, 1) == FLAP_ACCESS_OUTDOOR && flap_pet_access(&f, 2) == FLAP_ACCESS_OUTDOOR);
+    return f;
+}
+
+// Requests made while another command is on its way are sent one after the other.
+static void test_requests_wait_for_the_command_in_flight(void)
+{
+    uint8_t chip_1[REC_TARGET_LEN];
+    flap_t f = make_two_pets(chip_1);
+    flap_request_access(&f, 1, FLAP_ACCESS_LOCKED, 10000);
+    flap_request_access(&f, 2, FLAP_ACCESS_INDOOR, 11000);
+    flap_request_lock(&f, FLAP_LOCK_LOCKED, 11500);
+    flap_tick(&f, utc_at(UTC + 12), 12000);
+    CHECK(spy.records == 1 && spy.failures == 0 && f.pending_pet == 1);
+    CHECK(strstr(f.cmd_status, "sending") && strstr(f.cmd_status, "Locked"));    // still that of the first
+
+    confirm_access(&f, chip_1, REC_LOCKED, 5, 15000);
+    flap_tick(&f, utc_at(UTC + 15), 15100);
+    // the lock mode goes before the other pet
+    CHECK(spy.records == 2 && f.pending_target == FLAP_LOCK_LOCKED && sent_value(&f) == REC_LOCKED);
+    confirm(&f, REC_LOCKED, UTC + 18, 18000);
+    flap_tick(&f, utc_at(UTC + 18), 18100);
+    rec_setting_t s;
+    CHECK(spy.records == 3 && f.pending_pet == 2 && rec_read_command(&f.st.records.key, spy.record, 25, &s));
+    CHECK(s.value == REC_INDOOR && s.place == 6 && !memcmp(s.target, CHIP_2, REC_TARGET_LEN));
+    confirm_access(&f, CHIP_2, REC_INDOOR, 6, 20000);
+    CHECK(flap_pet_access(&f, 1) == FLAP_ACCESS_LOCKED && flap_pet_access(&f, 2) == FLAP_ACCESS_INDOOR);
+
+    flap_tick(&f, utc_at(UTC + 25), 25100);
+    CHECK(spy.records == 3 && spy.failures == 0 && f.st.lock_mode == FLAP_LOCK_LOCKED);
+}
+
+// Only the latest wish counts, and one going back to the command in flight leaves nothing to send.
+static void test_latest_waiting_request_wins(void)
+{
+    uint8_t chip_1[REC_TARGET_LEN];
+    flap_t f = make_two_pets(chip_1);
+    flap_request_lock(&f, FLAP_LOCK_KEEP_IN, 10000);
+    flap_request_lock(&f, FLAP_LOCK_LOCKED, 11000);
+    flap_request_lock(&f, FLAP_LOCK_KEEP_IN, 12000);
+    flap_request_access(&f, 2, FLAP_ACCESS_LOCKED, 12100);
+    flap_request_access(&f, 2, FLAP_ACCESS_INDOOR, 12200);
+    confirm(&f, REC_KEEP_IN, UTC + 15, 15000);
+    flap_tick(&f, utc_at(UTC + 15), 15100);
+    CHECK(spy.records == 2 && f.pending_pet == 2 && f.pending_target < 0);
+    confirm_access(&f, CHIP_2, REC_INDOOR, 6, 20000);
+    flap_tick(&f, utc_at(UTC + 20), 20100);
+    CHECK(spy.records == 2 && spy.failures == 0 && flap_pet_access(&f, 2) == FLAP_ACCESS_INDOOR);
+
+    // a request sent at once replaces the one which waited
+    flap_request_lock(&f, FLAP_LOCK_UNLOCKED, 30000);
+    flap_request_access(&f, 2, FLAP_ACCESS_LOCKED, 31000);
+    confirm(&f, REC_UNLOCKED, UTC + 35, 35000);
+    flap_request_access(&f, 2, FLAP_ACCESS_OUTDOOR, 35050);
+    confirm_access(&f, CHIP_2, REC_OUTDOOR, 6, 40000);
+    flap_tick(&f, utc_at(UTC + 40), 40100);
+    CHECK(spy.records == 4 && !f.pending_pet && flap_pet_access(&f, 2) == FLAP_ACCESS_OUTDOOR);
+}
+
+// The flap still delivers what is left of a reading of its memory which the command interrupted:
+// the access as it was before is no answer to the command.
+static void test_old_access_does_not_fail_the_command(void)
+{
+    uint8_t chip_1[REC_TARGET_LEN];
+    flap_t f = make_two_pets(chip_1);
+    flap_request_access(&f, 1, FLAP_ACCESS_LOCKED, 10000);
+    confirm_access(&f, chip_1, REC_OUTDOOR, 15, 15000);
+    CHECK(f.pending_pet == 1 && spy.failures == 0);
+    confirm_access(&f, chip_1, REC_LOCKED, 25, 25000);
+    CHECK(!f.pending_pet && spy.failures == 0 && !strcmp(f.cmd_status, "confirmed"));
+
+    // one which is neither the old nor the wanted is
+    flap_request_access(&f, 1, FLAP_ACCESS_INDOOR, 30000);
+    confirm_access(&f, chip_1, REC_OUTDOOR, 35, 35000);
+    CHECK(!f.pending_pet && spy.failures == 1 && strstr(spy.reason, "another access"));
+}
+
+// A command the flap never acknowledges is given up soon after its last sending, not after the
+// long wait for a confirmation, and lets the next one go.
+static void test_unacknowledged_command_fails_soon(void)
+{
+    uint8_t chip_1[REC_TARGET_LEN];
+    flap_t f = make_two_pets(chip_1);
+    flap_request_access(&f, 1, FLAP_ACCESS_LOCKED, 10000);
+    flap_request_lock(&f, FLAP_LOCK_UNLOCKED, 11000);
+    for (int i = 0; i < FLAP_REC_SENDS; i++) {
+        CHECK(f.pending_pet == 1);
+        flap_command_progress(&f, false);
+        flap_tick(&f, utc_at(UTC + 15), 15000 + i * 5000);
+    }
+    flap_tick(&f, utc_at(UTC + 30), 25000 + FLAP_ACK_WAIT_MS - 1);
+    CHECK(f.pending_pet == 1 && spy.failures == 0);
+    flap_tick(&f, utc_at(UTC + 35), 25000 + FLAP_ACK_WAIT_MS);
+    CHECK(!f.pending_pet && spy.failures == 1 && !strcmp(spy.reason, "no answer from the flap"));
+    CHECK(flap_refuses_commands(&f));
+    CHECK(f.pending_target == FLAP_LOCK_UNLOCKED && spy.records == 2);      // the one that waited
+
+    // acknowledged at the last sending: its confirmation may come late
+    for (int i = 0; i < FLAP_REC_SENDS; i++) flap_command_progress(&f, false);
+    flap_command_progress(&f, true);
+    CHECK(!flap_refuses_commands(&f));
+    flap_tick(&f, utc_at(UTC + 50), 50000);
+    flap_tick(&f, utc_at(UTC + 80), 80000);
+    CHECK(f.pending_target == FLAP_LOCK_UNLOCKED && spy.failures == 1);
+}
+
+// The hub setting the clock of the flap by itself is no command of the user: its status stays.
+static void test_time_command_leaves_the_status(void)
+{
+    flap_t f = make_records(true);
+    flap_set_time(&f, 0, 0);
+    flap_command_progress(&f, false);
+    CHECK(!strcmp(f.cmd_status, "idle"));
+    for (int i = 1; i < FLAP_REC_SENDS; i++) flap_command_progress(&f, false);
+    flap_tick(&f, utc_at(UTC + 15), 15000);
+    flap_tick(&f, utc_at(UTC + 30), 15000 + FLAP_ACK_WAIT_MS);
+    CHECK(!f.time_set.pending && strstr(f.time_set.status, "no answer") && !strcmp(f.cmd_status, "idle"));
+}
+
+// A request that waited too long is reported and never sent: it must not surprise anyone later.
+static void test_waiting_request_expires(void)
+{
+    uint8_t chip_1[REC_TARGET_LEN];
+    flap_t f = make_two_pets(chip_1);
+    spy.record_busy = true;     // the radio takes nothing
+    flap_request_access(&f, 2, FLAP_ACCESS_LOCKED, 10000);
+    flap_request_lock(&f, FLAP_LOCK_LOCKED, 10000);
+    flap_tick(&f, utc_at(UTC + 20), 10000 + FLAP_WAIT_MS - 1);
+    CHECK(spy.failures == 0);
+    flap_tick(&f, utc_at(UTC + 20), 10000 + FLAP_WAIT_MS);
+    CHECK(spy.failures == 2 && strstr(f.cmd_status, "another command is waiting"));
+    spy.record_busy = false;
+    flap_tick(&f, utc_at(UTC + 21), 10000 + FLAP_WAIT_MS + 1000);
+    CHECK(spy.records == 0 && !f.pending_pet && f.pending_target < 0);
+
+    // nor is one sent for a pet forgotten meanwhile
+    flap_request_lock(&f, FLAP_LOCK_KEEP_IN, 300000);
+    flap_request_access(&f, 2, FLAP_ACCESS_LOCKED, 300100);
+    CHECK(flap_rename_pet(&f, 2, ""));
+    confirm(&f, REC_KEEP_IN, UTC + 305, 305000);
+    flap_tick(&f, utc_at(UTC + 305), 305100);
+    CHECK(spy.records == 1 && spy.failures == 2 && !f.pending_pet);
 }
 
 // The plain bytes of the latest request or acknowledgement: type, number and data.
@@ -2055,7 +2215,7 @@ static void test_set_time_is_sent_and_acknowledged(void)
 
     // another command waits for it, and an acknowledgement of another type or number is not it
     flap_request_lock(&f, FLAP_LOCK_KEEP_IN, 100);
-    CHECK(spy.records == 1 && spy.failures == 1);
+    CHECK(spy.records == 1 && spy.failures == 0);
     feed_ack_of(&f, 101, 0x11, 1000);
     feed_ack_of(&f, 100, REC_TIME, 1000);
     CHECK(f.time_set.pending);
@@ -2919,6 +3079,12 @@ int main(void)
     test_records_curfew_ends();
     test_curfew_offered();
     test_records_access_needs_the_place_of_the_chip();
+    test_requests_wait_for_the_command_in_flight();
+    test_latest_waiting_request_wins();
+    test_waiting_request_expires();
+    test_unacknowledged_command_fails_soon();
+    test_old_access_does_not_fail_the_command();
+    test_time_command_leaves_the_status();
     test_records_keep_out_and_locked_for_one_pet();
     test_records_other_flaps_are_unchanged();
     test_chips_read_after_the_flap_connects();
