@@ -43,6 +43,8 @@ The hub serves its own web page, in English and German. The names, chip numbers,
 
 The top tells whether the flap and MQTT are connected. Once the hub has not heard the flap for 30 seconds, it reads **Flap not connected**.
 
+The menu on the left holds the **Overview**, **Manage pets**, **Settings**, **Diagnostics** and the restart, along with the language, the look and the version. On a phone, the button at the top left opens it.
+
 **Pets** tells for each pet whether it is inside or outside, whether the flap knows its chip and what it may do. **Passages** lists who used the flap and when.
 
 <p align="center">
@@ -51,12 +53,12 @@ The top tells whether the flap and MQTT are connected. Once the hub has not hear
   <img src="docs/images/phone-dark-en.png" width="260" alt="Status page on a phone, dark theme">
 </p>
 
-The page adapts to a phone and to the light or dark theme of the device.
+The look follows the device or is chosen in the menu: **Light**, **Dark**, **Vivid** or **Auto**. Each browser keeps its choice. The page asks before the hub sets the flap to **Keep In**, **Keep Out** or **Locked**.
 
-Settings for the Wi-Fi, MQTT, the flap and the clock (here the upper part of the page):
+Settings for the Wi-Fi, MQTT, the flap and the clock:
 
 <p align="center">
-  <img src="docs/images/config-en.png" width="520" alt="Settings for the Wi-Fi and MQTT">
+  <img src="docs/images/config-en.png" width="620" alt="Settings for the Wi-Fi and MQTT">
 </p>
 
 ## Features
@@ -72,7 +74,7 @@ Settings for the Wi-Fi, MQTT, the flap and the clock (here the upper part of the
 * **Status LED:** on the on-board RGB LED, green while the flap is connected (purple while it is connected and a pet is outside, green again once every pet with a known location is inside), blinking orange while the hub waits for it, blue in [listening mode](#listening), blinking red without Wi-Fi.
 * **Listening mode:** from the status page, the hub stays silent and [logs the exchanges of the flap with another hub](#listening).
 * **Flaps using records:** with a key [worked out by the hub or learnt in listening mode](#command-key), set the lock modes and what each pet may do, from Home Assistant or the web pages, and follow the pets going in and out, with the battery of the flap. The hub [reads the chips of the flap](#flap-chips) when it connects.
-* **Web interface and wireless updates:** status page with a radio debug log, configuration page and ArduinoOTA-compatible updates. The pages are in German and English, switched at the top (**DE** / **EN**, each browser keeps its choice). The Home Assistant entities are in German ([`src/ha_text.c`](MQTT_HOME_ASSISTANT.md#home-assistant-entities) translates the states sent by the hub); the API, the MQTT topics and the log stay in English.
+* **Web interface and wireless updates:** status page with a radio debug log, configuration page and ArduinoOTA-compatible updates. The pages are in German and English, switched in the menu (each browser keeps its choice). The Home Assistant entities are in German ([`src/ha_text.c`](MQTT_HOME_ASSISTANT.md#home-assistant-entities) translates the states sent by the hub); the API, the MQTT topics and the log stay in English.
 
 ---
 
@@ -130,7 +132,7 @@ The file holds the firmware and the web pages. It **erases existing settings**, 
 ### 2. Configure the Hub
 
 1. Join the open Wi-Fi network **`SureFlap-hub`** (2.4 GHz). A captive portal should open the configuration page; otherwise open **`http://192.168.4.1/`**.
-2. Fill in Wi-Fi (a 5 GHz network), country code, MQTT server and credentials, time zone and an **OTA password**, then save. The pets are named on the status page, once the flap has told about them.
+2. Fill in Wi-Fi (a 5 GHz network), country code, MQTT server and credentials, time zone and an **OTA password**, then save. The pets are named under **Manage pets**, once the flap has told about them.
 
 Afterwards the hub's page is at **`http://unsure-hub.local/`** (or its IP address): live status, **Configuration** (`/config`) and restart. Configuration and restart are protected by HTTP Basic authentication (user `admin`, password = OTA password). Settings are stored in NVS flash and survive updates.
 
@@ -138,7 +140,7 @@ Afterwards the hub's page is at **`http://unsure-hub.local/`** (or its IP addres
 
 ### 3. Connect the Cat Flap
 
-Open **Debug log** on the hub's status page to follow the connection. The radio starts about 10 seconds after the Wi-Fi connection (`started 802.15.4 on ch 15 PAN 0x3421`), then:
+Open the **Log** under **Diagnostics** to follow the connection. The radio starts about 10 seconds after the Wi-Fi connection (`started 802.15.4 on ch 15 PAN 0x3421`), then:
 
 | Line | Meaning |
 |---|---|
@@ -155,7 +157,7 @@ Lock commands stay refused until the hub has verified the session key against th
 
 This is the method tested with a flap previously connected to an official hub. The ESP32 uses the radio address of that hub, so once the address is set, **the two must never be powered at the same time**, unless the ESP32 is [listening](#listening).
 
-1. On the status page, press **Start listening**: the ESP32 logs the frames and answers none.
+1. Under **Diagnostics**, press **Start listening**: the ESP32 logs the frames and answers none.
 2. Plug in the previous hub and wait until the flap is connected to it (press the flap's settings button if needed).
 3. In the **Debug** card, the table of the addresses heard shows the flap and that hub.
 4. **Unplug the previous hub.**
@@ -180,14 +182,14 @@ So the key is tied to the session of the flap, not seen to depend on the radio a
 
 #### Listening mode
 
-**Start listening**, on the status page, turns the ESP32 into an observer of the flap and another hub, for instance to study what this firmware does not send yet.
+**Start listening**, under **Diagnostics**, turns the ESP32 into an observer of the flap and another hub, for instance to study what this firmware does not send yet.
 
 * Nothing is sent, not even radio acknowledgements, so the other hub may use the same radio address.
 * Every hub of the network is heard, whatever its radio address: the **Debug** card lists the addresses (up to 8, the flap included) with what each is, how many frames it sent and when the last one came. **Filter**, or the list **Log of**, limits the log to the frames of one hub and those of the flap addressed to it; listening again, or stopping it, shows them all.
 * The debug log shows the frames of both as if they were the ESP32's own: those of the flap as received (`beaconreq`, `assoc`, `start`, `online`, `data`, `ack`, `txcmd-ack`, `resync`), those of the other hub as sent (`txbeacon`, `txassoc`, `txstart`, `txsleep`, `txwake`, `txack`, `txcmd`). `unknown` and `txunknown` are messages the firmware does not name; a frame whose sender cannot be told yet is logged whole, as `raw`.
 * Check-ins and the replies sending the flap back to sleep are merged, with a count: only the latest of each is shown.
 * The reports of the flap are decoded as usual, so [passages](#passages) are listed and Home Assistant keeps following the pets. Commands to the flap are refused.
-* The ESP32 only holds the latest 60 lines. Keep the status page open: it keeps all those it receives, says when some were missed (a browser may slow down a hidden tab), and **Save the log** downloads them. **Clear the log** empties it, on the page and on the ESP32, with the password of the configuration page.
+* The ESP32 only holds the latest 30 lines. Keep the status page open: it keeps all those it receives, says when some were missed (a browser may slow down a hidden tab), and **Save the log** downloads them. **Clear the log** empties it, on the page and on the ESP32, with the password of the configuration page.
 * The mode is kept across restarts and updates. The LED is blue.
 
 Place the ESP32 where it hears both. It shares its radio with Wi-Fi, so a frame can be missed: repeat what you want to capture.
@@ -225,12 +227,12 @@ The same key reads, in the reports of the flap, the direction of the [passages](
 
 <a id="flap-chips"></a>
 
-**Chips of the flap.** The hub reads the memory of the flap by itself shortly after the flap connects: after a restart, after listening mode, or when the flap comes back after two minutes of silence. It also reads it as soon as the flap reports that a pet was added with its button. **Read the chips of the flap**, on the status page, reads it again at any time. **Remove**, next to the access of a pet, deletes its chip from the memory of the flap as the official hub does (the pet stays configured here, and is added to the flap again with its button); the value it writes was deduced from captures and confirmed on the flap: it reports the removal, and the pet is read again when it is added back with the button of the flap. **Set the time of the flap** sends the command the official hub sends after a change of time zone or curfew: UTC, no time zone. An **offset** field next to the button sends the time moved by that many minutes (to see whether the clock of the flap follows it; send 0 to put it right again). The status page also shows the time the flap writes in its latest report (UTC), read with the command key, to see whether it is right: the command was checked to set it, forwards and backwards.
+**Chips of the flap.** The hub reads the memory of the flap by itself shortly after the flap connects: after a restart, after listening mode, or when the flap comes back after two minutes of silence. It also reads it as soon as the flap reports that a pet was added with its button. **Read the chips of the flap**, under **Manage pets**, reads it again at any time. **Remove from the flap**, on the card of a pet there, deletes its chip from the memory of the flap as the official hub does (the pet stays configured here, and is added to the flap again with its button); the value it writes was deduced from captures and confirmed on the flap: it reports the removal, and the pet is read again when it is added back with the button of the flap. **Set the time of the flap** sends the command the official hub sends after a change of time zone or curfew: UTC, no time zone. An **offset** field next to the button sends the time moved by that many minutes (to see whether the clock of the flap follows it; send 0 to put it right again). The status page also shows the time the flap writes in its latest report (UTC), read with the command key, to see whether it is right: the command was checked to set it, forwards and backwards.
 
 * The flap sends its places one at a time: a reading takes a few minutes. A lock or access command goes first, and the reading starts again afterwards.
 * The pets get the access the flap has for them, and their access lists can be used.
-* A chip of no configured pet is **added as a new pet** (`Pet 5`, …) in a free slot, with its Home Assistant entities: name it on the status page. Saving an empty name there forgets the pet; it is added again at the next reading if its chip is still in the flap.
-* A pet whose chip has left the flap stays in the hub. Each card of the status page tells whether the pet is **learned by the flap**; with **not learned**, the last reading did not find its chip.
+* A chip of no configured pet is **added as a new pet** (`Pet 5`, …) in a free slot, with its Home Assistant entities: name it under **Manage pets**. Saving an empty name there forgets the pet; it is added again at the next reading if its chip is still in the flap.
+* A pet whose chip has left the flap stays in the hub. Each card under **Manage pets** tells whether the pet is **learned by the flap**; with **not learned**, the last reading did not find its chip.
 
 Keep in mind:
 
@@ -243,7 +245,7 @@ Keep in mind:
 
 Some flaps report their passages in [long reports](docs/PROTOCOL.md#long-reports). The **Passages** section of the status page lists them, newest first; the actions on it are protected by the same password as the configuration.
 
-1. Let the pets go through the flap. The hub finds how to read their chip numbers, and **Pets** on the status page offers each unknown chip with its number: type the name and press **Add this pet**. With the [command key](#command-key), a record without a chip, which follows most passages, tells it at once. Otherwise, to tell which key is right, the hub waits for the passages of two pets whose microchips start with the code of your country (the Wi-Fi country code) or of a manufacturer, or for several passages of one. With a single pet, both values come as often as each other: the record without a chip is then told by its direction bytes, which never change while the pet's do, so one passage each way is enough, and those bytes also give the direction of every passage, without telling it (step 2). The records without a chip, once recognised, are left out of the list.
+1. Let the pets go through the flap. The hub finds how to read their chip numbers, and **Manage pets** offers each unknown chip with its number: type the name and press **Add this pet**. With the [command key](#command-key), a record without a chip, which follows most passages, tells it at once. Otherwise, to tell which key is right, the hub waits for the passages of two pets whose microchips start with the code of your country (the Wi-Fi country code) or of a manufacturer, or for several passages of one. With a single pet, both values come as often as each other: the record without a chip is then told by its direction bytes, which never change while the pet's do, so one passage each way is enough, and those bytes also give the direction of every passage, without telling it (step 2). The records without a chip, once recognised, are left out of the list.
 2. With the [command key](#command-key) of the session, or once the record without a chip is recognised from its direction bytes (step 1), the hub reads the direction by itself. A pet which did not go through, such as one only looking through the flap, stays where it was, and the last event reads **did not go out** if the flap read it inside, **did not come in** if outside. Otherwise, on a line matching a passage you saw, choose what the pet did and press **Set**: **It went out**, **It came in**, or for a pet read without going through, **It did not go out** (read inside) or **It did not come in** (read outside). The other values are deduced, and the list is no longer offered.
 3. The following passages update the pet's location and the last event, in the web page and in Home Assistant.
 
@@ -257,7 +259,7 @@ A line headed **record 2** (second event of one report) has so far always been a
 
 With MQTT configured, the hub appears in Home Assistant through MQTT Discovery, as a **SureFlap Katzenklappe** device (the lock mode, the battery, the signal strength of the flap, the Wi-Fi signal of the hub and the last event) and one device per pet, named after it: its location, its name, a location setting and, for a [flap using records](#command-key), its access. Pets are numbered 1 to 8 (the chip slot of a register-based flap), so renaming one keeps its device, entities and history.
 
-On the status page, each pet is named in its row of **Pets**; saving an empty name forgets the pet, with its chip and position. When a pet used another door, set its position there with **Inside** / **Outside**, or from Home Assistant.
+Each pet is named under **Manage pets**; saving an empty name forgets the pet, with its chip and position. When a pet used another door, set its position there with **Inside** / **Outside**, or from Home Assistant.
 
 The topics, the payloads, the entities and the commands are described in [`MQTT_HOME_ASSISTANT.md`](MQTT_HOME_ASSISTANT.md). An example dashboard section and optional automations are in [`homeassistant/`](homeassistant/README.md).
 
@@ -324,10 +326,10 @@ An unattended write with a wrong key would corrupt the clock, and therefore the 
 
 ## Troubleshooting
 
-The hub publishes the messages of its protocol decoding on the `sureflap/debug` MQTT topic and prints them on the USB serial console. The **Debug log** of the status page shows them too, with the radio frames.
+The hub publishes the messages of its protocol decoding on the `sureflap/debug` MQTT topic and prints them on the USB serial console. The **Log** under **Diagnostics** shows them too, with the radio frames.
 
 * **Mistyped Wi-Fi password or can't reach the hub:** after 3 attempts of 90 seconds without Wi-Fi (about 5 minutes), it automatically re-opens the `SureFlap-hub` access point for 5 minutes so you can fix credentials from a phone. Once an OTA password is set, the page asks for it there too (user `admin`). If no prompt appears, open `http://192.168.4.1/` in the regular browser.
-* **Flap won't connect:** make sure the previous hub is unplugged, then read the **Debug log** of the status page:
+* **Flap won't connect:** make sure the previous hub is unplugged, then read the **Log** under **Diagnostics**:
   * no frame received: bring the ESP32 closer to the flap and press its settings button once (the green light shows the connection mode);
   * only `beaconreq`, or `start` repeated while failed transmissions increase: the flap probably does not hear the replies; bring the ESP32 closer to it.
 * **Flap takes no commands** (amber instead of green): the flap is connected, but did not acknowledge the last command. If neither restarting the hub nor changing the batteries helps, press **Search the key again** under **Diagnostics**, then move the door a few times. The hub forgets the command key and [works it out again](#command-key); it cannot send anything to the flap for up to 45 minutes, and the flap keeps its lock mode meanwhile. The pets and the settings are kept.
@@ -375,7 +377,8 @@ Or with ESP-IDF 5.5, where the web pages are written separately too:
 
 ```bash
 idf.py set-target esp32c5 && idf.py build flash
-python $IDF_PATH/components/spiffs/spiffsgen.py 0x20000 data build/storage.bin
+python tools/pack_web.py data build/web
+python $IDF_PATH/components/spiffs/spiffsgen.py 0x20000 build/web build/storage.bin
 esptool.py --chip esp32c5 write_flash 0x3A0000 build/storage.bin
 ```
 

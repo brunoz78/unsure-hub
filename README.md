@@ -40,12 +40,14 @@ Kein Cloud-Konto, kein offizieller SureFlap-Hub, kein Begleitserver, keine TLS-T
 Der Hub bringt seine eigene Webseite mit, auf Deutsch und Englisch. Namen, Chipnummern, Zeiten und Netzwerkangaben in den Bildern sind erfunden.
 
 <p align="center">
-  <img src="docs/images/status-de.png" width="620" alt="Statusseite mit Verriegelung, Batterie, Signal der Klappe, WLAN-Signal, Tieren und Durchgängen">
+  <img src="docs/images/status-de.png" width="620" alt="Statusseite mit Verriegelung, Batterie, Signal der Klappe, WLAN-Signal, Katzen und Durchgängen">
 </p>
 
 Oben steht, ob die Klappe und MQTT verbunden sind. Hört der Hub 30 Sekunden lang nichts von der Klappe, wechselt die Anzeige auf «Klappe nicht verbunden».
 
-Unter **Tiere** steht zu jedem Tier, ob es drinnen oder draussen ist, ob die Klappe seinen Chip kennt und was es darf. **Durchgänge** listet, wer wann durch die Klappe ging.
+Im Menü links stehen **Übersicht**, **Katzen verwalten**, **Einstellungen**, **Diagnose** und der Neustart, dazu die Sprache, die Darstellung und die Version. Am Handy öffnet es sich über den Knopf oben links.
+
+Unter **Katzen** steht zu jeder Katze, ob sie drinnen oder draussen ist, ob die Klappe ihren Chip kennt und was sie darf. **Durchgänge** listet, wer wann durch die Klappe ging.
 
 <p align="center">
   <img src="docs/images/phone-de.png" width="260" alt="Statusseite auf dem Handy, helle Darstellung">
@@ -53,28 +55,28 @@ Unter **Tiere** steht zu jedem Tier, ob es drinnen oder draussen ist, ob die Kla
   <img src="docs/images/phone-dark-de.png" width="260" alt="Statusseite auf dem Handy, dunkle Darstellung">
 </p>
 
-Die Seite passt sich dem Handy und der hellen oder dunklen Darstellung des Geräts an.
+Die Darstellung folgt dem Gerät oder wird im Menü gewählt: **Hell**, **Dunkel**, **Bunt** oder **Auto**. Jeder Browser merkt sich seine Wahl. Bevor der Hub die Klappe auf **Nur hinein**, **Nur hinaus** oder **Verriegelt** stellt, fragt die Seite nach.
 
-Einstellungen für WLAN, MQTT, Klappe und Uhr (hier der obere Teil der Seite):
+Einstellungen für WLAN, MQTT, Klappe und Uhr:
 
 <p align="center">
-  <img src="docs/images/config-de.png" width="520" alt="Einstellungen für WLAN und MQTT">
+  <img src="docs/images/config-de.png" width="620" alt="Einstellungen für WLAN und MQTT">
 </p>
 
 ## Funktionen
 
 * **Lokale Steuerung in beide Richtungen:** Der Verriegelungsmodus (**Unlocked**, **Keep In**, **Keep Out**, **Locked**) lässt sich direkt in Home Assistant setzen.
-* **MQTT Discovery für Home Assistant:** ein Gerät **SureFlap Katzenklappe** mit Batterie, Signalstärke und Auswahlliste für den Verriegelungsmodus, dazu ein Gerät pro Tier mit Aufenthaltsort und einer Liste, um ihn zu korrigieren. Weder HA-Token noch YAML nötig.
+* **MQTT Discovery für Home Assistant:** ein Gerät **SureFlap Katzenklappe** mit Batterie, Signalstärke und Auswahlliste für den Verriegelungsmodus, dazu ein Gerät pro Katze mit Aufenthaltsort und einer Liste, um ihn zu korrigieren. Weder HA-Token noch YAML nötig.
 * **Automatische Uhr (registerbasierte Klappen):** Der Hub hält die Uhr der Klappe auf NTP-Zeit.
-* **Tiere und Messwerte in Echtzeit:** drinnen/draussen pro Tier (mit wählbarem Umschaltmodus für Pet Door Connect-Geräte, die `0x61` für Eintritte und für Austritte in normalem Tempo senden), Erkennung von `0x40` (Tier hat nur hineingeschaut, `looked in`), letztes Ereignis, Signalstärke der Klappe, Batteriespannung und -prozent (gerechnet für die auf der Konfigurationsseite gewählten Zellen: Alkaline oder 4 bzw. 5 NiMH-Akkus) und Uhr der Klappe.
-* **Durchgänge aus langen Meldungen:** [Tiere werden an ihrer Chipnummer erkannt](#durchgaenge). Die Richtung wird mit dem [Command Key](#command-key) gelesen oder einmal auf der Statusseite angegeben.
+* **Katzen und Messwerte in Echtzeit:** drinnen/draussen pro Katze (mit wählbarem Umschaltmodus für Pet Door Connect-Geräte, die `0x61` für Eintritte und für Austritte in normalem Tempo senden), Erkennung von `0x40` (Katze hat nur hineingeschaut, `looked in`), letztes Ereignis, Signalstärke der Klappe, Batteriespannung und -prozent (gerechnet für die auf der Konfigurationsseite gewählten Zellen: Alkaline oder 4 bzw. 5 NiMH-Akkus) und Uhr der Klappe.
+* **Durchgänge aus langen Meldungen:** [Katzen werden an ihrer Chipnummer erkannt](#durchgaenge). Die Richtung wird mit dem [Command Key](#command-key) gelesen oder einmal auf der Statusseite angegeben.
 * **Selbstlernender Sitzungsschlüssel:** Der Hub ermittelt den XOR-Schlüsselstrom jeder Sitzung beim Koppeln und prüft ihn gegen die NTP-Zeit, bevor er ein Register schreibt.
 * **WLAN und 802.15.4 auf einem Chip:** Der ESP32-C5 hat nur ein Funkteil. Es wird über die Koexistenzsteuerung von ESP-IDF und den Schlafmodus des WLAN-Modems geteilt. Der Hub verbindet sich nur über 5 GHz.
 * **Übernahme von einem bisherigen Hub:** Mit dessen Funkadresse spricht die Klappe weiter mit «ihrem» Hub, ohne neu zu koppeln. Mit jeder anderen Adresse (standardmässig der aus der MAC des ESP32 gebildeten) koppelt sie neu, sobald ihre Taste gedrückt oder die Batterien wieder eingesetzt werden.
-* **Status-LED:** die RGB-LED auf dem Board. Grün: Klappe verbunden. Violett: verbunden, und ein Tier ist draussen. Orange blinkend: Hub wartet auf sie. Blau: [Mithörmodus](#mithoeren). Rot blinkend: kein WLAN.
+* **Status-LED:** die RGB-LED auf dem Board. Grün: Klappe verbunden. Violett: verbunden, und eine Katze ist draussen. Orange blinkend: Hub wartet auf sie. Blau: [Mithörmodus](#mithoeren). Rot blinkend: kein WLAN.
 * **Mithörmodus:** Auf der Statusseite einschaltbar. Der Hub bleibt stumm und [protokolliert den Austausch der Klappe mit einem anderen Hub](#mithoeren).
-* **Klappen mit «Records»:** Mit einem Schlüssel, den der Hub [selbst ermittelt oder im Mithörmodus lernt](#command-key), lassen sich Verriegelungsmodus und die Rechte jedes Tiers in Home Assistant oder auf der Weboberfläche setzen, Durchgänge verfolgen und die Batterie der Klappe ablesen. Beim Verbinden [liest der Hub die Chips der Klappe](#chips-der-klappe).
-* **Weboberfläche und Updates über WLAN:** Statusseite mit Funkprotokoll, Konfigurationsseite und Updates nach dem ArduinoOTA-Protokoll. Die Oberfläche gibt es auf Deutsch und Englisch, umschaltbar oben auf der Seite (**DE** / **EN**, jeder Browser merkt sich seine Wahl). Die Texte in Home Assistant sind deutsch. In den MQTT-Topics, in der API und im Log bleiben die englischen Namen: **Unlocked** heisst auf der Statusseite und in Home Assistant «Entriegelt» (als Recht eines Tiers «Frei»), **Keep In** «Nur hinein», **Keep Out** «Nur hinaus», **Locked** «Verriegelt» (als Recht «Gesperrt»), **Indoor only** «Nur hinein» und **Curfew** «Ausgangssperre».
+* **Klappen mit «Records»:** Mit einem Schlüssel, den der Hub [selbst ermittelt oder im Mithörmodus lernt](#command-key), lassen sich Verriegelungsmodus und die Rechte jeder Katze in Home Assistant oder auf der Weboberfläche setzen, Durchgänge verfolgen und die Batterie der Klappe ablesen. Beim Verbinden [liest der Hub die Chips der Klappe](#chips-der-klappe).
+* **Weboberfläche und Updates über WLAN:** Statusseite mit Funkprotokoll, Konfigurationsseite und Updates nach dem ArduinoOTA-Protokoll. Die Oberfläche gibt es auf Deutsch und Englisch, umschaltbar im Menü (jeder Browser merkt sich seine Wahl). Die Texte in Home Assistant sind deutsch. In den MQTT-Topics, in der API und im Log bleiben die englischen Namen: **Unlocked** heisst auf der Statusseite und in Home Assistant «Entriegelt» (als Recht einer Katze «Frei»), **Keep In** «Nur hinein», **Keep Out** «Nur hinaus», **Locked** «Verriegelt» (als Recht «Gesperrt»), **Indoor only** «Nur hinein» und **Curfew** «Ausgangssperre».
 
 ---
 
@@ -99,20 +101,20 @@ Geprüft am 30.12.2026 mit dem FireBeetle 2 ESP32-C5 und einer Klappe mit Record
 | Klappe mit der eigenen Adresse des Hubs koppeln | funktioniert |
 | [Command Key](#command-key) ohne offiziellen Hub ermitteln | funktioniert |
 | Schlüssel nach einem Batteriewechsel | Nach vier Wechseln meldete sich die Klappe immer mit derselben Sitzung. Der gespeicherte Schlüssel galt weiter, auch nach einem gleichzeitigen Stromausfall von Hub und Klappe. |
-| Zurücksetzen der Klappe (Zahnrad rund 10 Sekunden drücken) | löscht die Tiere und die Zeiten der Ausgangssperre in der Klappe, Sitzung und Schlüssel blieben erhalten |
-| Tiere danach neu anlernen | funktioniert, der Hub erkennt sie wieder und zeigt sie als angelernt |
+| Zurücksetzen der Klappe (Zahnrad rund 10 Sekunden drücken) | löscht die Katzen und die Zeiten der Ausgangssperre in der Klappe, Sitzung und Schlüssel blieben erhalten |
+| Katzen danach neu anlernen | funktioniert, der Hub erkennt sie wieder und zeigt sie als angelernt |
 | Uhr der Klappe nach einem Batteriewechsel | wird automatisch neu gestellt |
-| **Entriegelt** und **Verriegelt** | mit einem Tier an der Klappe bestätigt |
-| Chips lesen, Tiere erkennen | funktioniert, auch wenn das Tier nicht hindurchgeht |
+| **Entriegelt** und **Verriegelt** | mit einer Katze an der Klappe bestätigt |
+| Chips lesen, Katzen erkennen | funktioniert, auch wenn die Katze nicht hindurchgeht |
 | Home Assistant über MQTT | Anzeige sowie Umschalten auf **Verriegelt** und **Entriegelt** bestätigt |
 | Signalstärke der Klappe, auf der Statusseite und in Home Assistant | funktioniert |
 | WLAN-Signal des Hubs, auf der Statusseite und in Home Assistant | funktioniert |
 | Durchgang hinein und hinaus | funktioniert (31.12.2026) |
-| **Nur hinein**, **Nur hinaus**, Rechte einzelner Tiere | von der Klappe bestätigt (31.12.2026), die Wirkung mit einem Tier noch nicht geprüft |
-| Ausgangssperre | **nicht verwenden**: In die Klappe geschriebene Zeiten übernahm sie nicht. Die Umschaltung durch den Hub ist mit einem Tier nicht geprüft und fällt mit dem Hub aus ([mehr](#curfew)) |
+| **Nur hinein**, **Nur hinaus**, Rechte einzelner Katzen | von der Klappe bestätigt (31.12.2026), die Wirkung mit einer Katze noch nicht geprüft |
+| Ausgangssperre | **nicht verwenden**: In die Klappe geschriebene Zeiten übernahm sie nicht. Die Umschaltung durch den Hub ist mit einer Katze nicht geprüft und fällt mit dem Hub aus ([mehr](#curfew)) |
 
 > [!WARNING]
-> **Sicherheit der Tiere und Haftungsausschluss:** Dies ist ein unabhängiges, per Reverse Engineering entstandenes Open-Source-Projekt. Es steht **in keiner Verbindung zu Sure Petcare / SureFlap** und wird von dort weder unterstützt noch empfohlen (alle Produktnamen und Marken gehören ihren Inhabern). Softwarefehler, Funkstörungen oder Stromausfall können dazu führen, dass die Klappe ein Tier unerwartet ein- oder aussperrt. Prüfe das Verhalten der Verriegelung gründlich, bevor du dich darauf verlässt, verwende die [Ausgangssperre](#curfew) nicht, und verlass dich für das Wohl deines Tiers nie allein auf dieses Projekt.
+> **Sicherheit der Katzen und Haftungsausschluss:** Dies ist ein unabhängiges, per Reverse Engineering entstandenes Open-Source-Projekt. Es steht **in keiner Verbindung zu Sure Petcare / SureFlap** und wird von dort weder unterstützt noch empfohlen (alle Produktnamen und Marken gehören ihren Inhabern). Softwarefehler, Funkstörungen oder Stromausfall können dazu führen, dass die Klappe eine Katze unerwartet ein- oder aussperrt. Prüfe das Verhalten der Verriegelung gründlich, bevor du dich darauf verlässt, verwende die [Ausgangssperre](#curfew) nicht, und verlass dich für das Wohl deiner Katze nie allein auf dieses Projekt.
 
 ---
 
@@ -136,7 +138,7 @@ Die Datei enthält Firmware und Webseiten. Sie **löscht vorhandene Einstellunge
 ### 2. Hub konfigurieren
 
 1. Mit dem offenen WLAN **`SureFlap-hub`** (2,4 GHz) verbinden. Die Konfigurationsseite sollte sich von selbst öffnen, sonst **`http://192.168.4.1/`** aufrufen.
-2. WLAN (ein 5-GHz-Netz), Ländercode, MQTT-Server und Zugangsdaten, Zeitzone und ein **OTA-Passwort** eintragen und speichern. Die Tiere werden auf der Statusseite benannt, sobald die Klappe sie gemeldet hat.
+2. WLAN (ein 5-GHz-Netz), Ländercode, MQTT-Server und Zugangsdaten, Zeitzone und ein **OTA-Passwort** eintragen und speichern. Die Katzen werden unter **Katzen verwalten** benannt, sobald die Klappe sie gemeldet hat.
 
 Danach ist die Seite des Hubs unter **`http://unsure-hub.local/`** (oder seiner IP-Adresse) erreichbar: Status, **Einstellungen** (`/config`) und Neustart. Konfiguration und Neustart sind per HTTP Basic geschützt (Benutzer `admin`, Passwort = OTA-Passwort). Die Einstellungen liegen im NVS-Flash und bleiben bei Updates erhalten.
 
@@ -144,7 +146,7 @@ Danach ist die Seite des Hubs unter **`http://unsure-hub.local/`** (oder seiner 
 
 ### 3. Katzenklappe verbinden
 
-Auf der Statusseite **Log** (unter **Diagnose**) öffnen, um die Verbindung zu verfolgen. Der Funk startet etwa 10 Sekunden nach der WLAN-Verbindung (`started 802.15.4 on ch 15 PAN 0x3421`), dann:
+Unter **Diagnose** das **Log** ansehen, um die Verbindung zu verfolgen. Der Funk startet etwa 10 Sekunden nach der WLAN-Verbindung (`started 802.15.4 on ch 15 PAN 0x3421`), dann:
 
 | Zeile | Bedeutung |
 |---|---|
@@ -161,7 +163,7 @@ Verriegelungsbefehle werden abgelehnt, bis der Hub den Sitzungsschlüssel über 
 
 Diese Methode wurde mit einer Klappe getestet, die vorher an einem offiziellen Hub hing. Der ESP32 benutzt dabei die Funkadresse dieses Hubs. Ist sie einmal gesetzt, **dürfen die beiden nie gleichzeitig eingeschaltet sein**, ausser der ESP32 [hört nur mit](#mithoeren).
 
-1. Auf der Statusseite **Mithören starten** drücken: Der ESP32 protokolliert die Funkpakete und beantwortet keine.
+1. Unter **Diagnose** **Mithören starten** drücken: Der ESP32 protokolliert die Funkpakete und beantwortet keine.
 2. Den bisherigen Hub einstecken und warten, bis die Klappe mit ihm verbunden ist (nötigenfalls die Einstelltaste der Klappe drücken).
 3. In der Karte **Diagnose** zeigt die Tabelle der gehörten Adressen die Klappe und diesen Hub.
 4. **Den bisherigen Hub ausstecken.**
@@ -178,7 +180,7 @@ Beobachtet an einer Klappe mit Records, die der Adresse eines offiziellen Hubs f
 * Die Klappe folgte nicht von selbst: Ihre Pakete an die alte Adresse verwarf das Funkteil, und in den 9 beobachteten Minuten sendete sie sonst nichts.
 * Nach dem Druck auf ihre Taste sendete sie `beaconreq`, `assoc` und `start` und meldete sich danach wieder alle 5 s.
 * **Sitzung und früher gelernter Command Key blieben erhalten:** Der Hub sendet die Nachricht `0e` nicht, mit der der offizielle Hub eine Sitzung eröffnet. Der Speicher der Klappe liess sich mit diesem Schlüssel lesen (die vier Chips mit ihren Rechten). Zuvor hatte die Klappe eine Weile einen Record ihres Verriegelungsmodus wiederholt, statt zu antworten; das Log zeigt das als `answer not understood`. Das erste Auslesen endete nach 30 Minuten, ein zweites sofort.
-* Die Taste der Klappe startet auch das Hinzufügen eines Tiers. Der Hub liest das als `a pet was added at the flap`.
+* Die Taste der Klappe startet auch das Hinzufügen einer Katze. Der Hub liest das als `a pet was added at the flap`.
 
 Der Schlüssel hängt also an der Sitzung der Klappe und nach bisheriger Beobachtung nicht an der Funkadresse. Eine neue Sitzung (etwa durch einen anderen Hub, der eine eröffnet) verlangt aber einen neuen Schlüssel, den der Hub [selbst ermittelt](#command-key) oder im [Mithörmodus](#mithoeren) lernt. Kehrt man zur Adresse des anderen Hubs zurück, bevor sich die Klappe neu angemeldet hat, folgt sie wieder mit derselben Sitzung.
 
@@ -186,14 +188,14 @@ Der Schlüssel hängt also an der Sitzung der Klappe und nach bisheriger Beobach
 
 #### Mithörmodus
 
-**Mithören starten** auf der Statusseite macht den ESP32 zum Beobachter der Klappe und eines anderen Hubs, etwa um zu untersuchen, was diese Firmware noch nicht sendet.
+**Mithören starten** unter **Diagnose** macht den ESP32 zum Beobachter der Klappe und eines anderen Hubs, etwa um zu untersuchen, was diese Firmware noch nicht sendet.
 
 * Es wird nichts gesendet, nicht einmal Empfangsbestätigungen. Der andere Hub darf darum dieselbe Funkadresse haben.
 * Jeder Hub des Netzes wird gehört, egal mit welcher Funkadresse: Die Karte **Diagnose** listet die Adressen (bis zu 8, die Klappe inbegriffen) mit ihrer Rolle, der Zahl der Pakete und dem Zeitpunkt des letzten. **Filtern** oder die Liste **Log von** beschränkt das Log auf die Pakete eines Hubs und die an ihn gerichteten der Klappe. Erneutes Starten oder Beenden des Mithörens zeigt wieder alle.
 * Das Log zeigt die Pakete beider so, als wären es die eigenen des ESP32: die der Klappe als empfangen (`beaconreq`, `assoc`, `start`, `online`, `data`, `ack`, `txcmd-ack`, `resync`), die des anderen Hubs als gesendet (`txbeacon`, `txassoc`, `txstart`, `txsleep`, `txwake`, `txack`, `txcmd`). `unknown` und `txunknown` sind Nachrichten, die die Firmware nicht benennen kann. Ein Paket, dessen Absender noch unklar ist, steht vollständig als `raw` im Log.
 * Regelmässige Meldungen und die Antworten, die die Klappe wieder schlafen schicken, werden mit einem Zähler zusammengefasst; nur die jeweils letzte erscheint.
-* Die Meldungen der Klappe werden wie üblich ausgewertet: [Durchgänge](#durchgaenge) erscheinen in der Liste, und Home Assistant folgt den Tieren weiter. Befehle an die Klappe werden abgelehnt.
-* Der ESP32 hält nur die letzten 60 Zeilen. Die Statusseite offen lassen: Sie behält alle empfangenen, meldet verpasste (ein Browser kann verdeckte Tabs verlangsamen), und **Log speichern** lädt sie herunter. **Log leeren** leert das Log auf der Seite und auf dem ESP32, mit dem Passwort der Konfigurationsseite.
+* Die Meldungen der Klappe werden wie üblich ausgewertet: [Durchgänge](#durchgaenge) erscheinen in der Liste, und Home Assistant folgt den Katzen weiter. Befehle an die Klappe werden abgelehnt.
+* Der ESP32 hält nur die letzten 30 Zeilen. Die Statusseite offen lassen: Sie behält alle empfangenen, meldet verpasste (ein Browser kann verdeckte Tabs verlangsamen), und **Log speichern** lädt sie herunter. **Log leeren** leert das Log auf der Seite und auf dem ESP32, mit dem Passwort der Konfigurationsseite.
 * Der Modus bleibt über Neustarts und Updates erhalten. Die LED ist blau.
 
 Den ESP32 so aufstellen, dass er beide hört. Er teilt sein Funkteil mit dem WLAN, darum kann ein Paket verloren gehen: Was aufgezeichnet werden soll, wiederholen.
@@ -209,7 +211,7 @@ Manche Klappen nehmen ihre Einstellungen als [Records](docs/PROTOCOL.md#records)
 
 **Ohne anderen Hub.** Der Hub ermittelt den Schlüssel in jeder neuen Sitzung selbst aus den Meldungen der Klappe. Den Fortschritt zeigen die Zeilen `KEYSEARCH …` im Log und **Schlüsselsuche** auf der Statusseite:
 
-1. Er hört zu: Eine Statusmeldung und ein Durchgang (ein Tier, oder die Klappe öffnet sich ohne Chip) ergeben den grössten Teil des Schlüssels.
+1. Er hört zu: Eine Statusmeldung und ein Durchgang (eine Katze, oder die Klappe öffnet sich ohne Chip) ergeben den grössten Teil des Schlüssels.
 2. Dann fragt er bei jeder zweiten Anmeldung der Klappe ihren Speicher ab und probiert dabei die 256 möglichen Prüfsummen durch (höchstens rund 45 Minuten; geht eine Anfrage verloren, beginnt eine neue Runde).
 3. Er liest den Speicher der Klappe, was die letzten Bytes ergibt. Im Log erscheint `Command key learnt for session …`.
 4. Er stellt die Uhr der Klappe und prüft sie. Die Uhrzeit stimmt danach, das Datum in der Klappe eventuell nicht.
@@ -224,23 +226,23 @@ Die Abfragen ändern keine Einstellung der Klappe, nur ihre Uhr wird gestellt. D
 
 Auf der Statusseite steht unter **Hub** bei **Befehlsschlüssel** nun `bereit`. Statusseite und Home Assistant können dann:
 
-* den Verriegelungsmodus **Unlocked**, **Keep In**, **Keep Out** und **Locked** setzen. Locked verhindert, dass Tiere von draussen hereinkommen; der Wert stammt von [PetHubLocal](https://github.com/plambrechtsen/pethublocal);
-* die Rechte jedes Tiers setzen: **Unlocked**, **Indoor only**, **Keep Out** oder **Locked**, in der Liste **Recht** des Tiers auf der Statusseite oder in Home Assistant. Die Listen sind ausgegraut, bis die Klappe gemeldet hat, wo sie den Chip speichert. **Keep Out** lässt das Tier hinaus, aber nicht wieder herein; **Locked** sperrt beide Richtungen. Achte darauf, wo das Tier gerade ist, sonst wird es womöglich ausgesperrt.
+* den Verriegelungsmodus **Unlocked**, **Keep In**, **Keep Out** und **Locked** setzen. Locked verhindert, dass Katzen von draussen hereinkommen; der Wert stammt von [PetHubLocal](https://github.com/plambrechtsen/pethublocal);
+* die Rechte jeder Katze setzen: **Unlocked**, **Indoor only**, **Keep Out** oder **Locked**, in der Liste **Recht** der Katze auf der Übersicht oder in Home Assistant. Die Listen sind ausgegraut, bis die Klappe gemeldet hat, wo sie den Chip speichert. **Keep Out** lässt die Katze hinaus, aber nicht wieder herein; **Locked** sperrt beide Richtungen. Achte darauf, wo die Katze gerade ist, sonst wird sie womöglich ausgesperrt.
 
 Mit demselben Schlüssel liest der Hub aus den Meldungen die Richtung der [Durchgänge](#durchgaenge) und die Batteriespannung. Letztere sendet die Klappe selten (beobachtet: einmal in einer Nacht). Bis dahin, und auch ohne Schlüssel, stammt der Wert aus den regelmässigen Anmeldungen der Klappe, die ihn unverschlüsselt enthalten. Dieser Rohwert ist nicht bei jeder Klappe richtig umgerechnet (beobachtet: 6,02 V statt 5,55 V). Sobald eine Meldung die Spannung genannt hat, zeigt er darum nur noch, wie sie sich seither verändert.
 
 <a id="chips-der-klappe"></a>
 
-**Chips der Klappe.** Kurz nachdem sich die Klappe verbunden hat, liest der Hub ihren Speicher von selbst: nach einem Neustart, nach dem Mithören oder wenn sie nach zwei Minuten Stille zurückkehrt. Ebenso, sobald sie meldet, dass über ihre Taste ein Tier hinzugefügt wurde. **Chips der Klappe lesen** auf der Statusseite liest ihn jederzeit neu.
+**Chips der Klappe.** Kurz nachdem sich die Klappe verbunden hat, liest der Hub ihren Speicher von selbst: nach einem Neustart, nach dem Mithören oder wenn sie nach zwei Minuten Stille zurückkehrt. Ebenso, sobald sie meldet, dass über ihre Taste eine Katze hinzugefügt wurde. **Chips der Klappe lesen** unter **Katzen verwalten** liest ihn jederzeit neu.
 
-**Aus der Klappe entfernen** (bei jedem Tier unter **Name und Chip**) löscht dessen Chip aus dem Speicher der Klappe, wie es der offizielle Hub tut. Das Tier bleibt hier konfiguriert und wird über die Taste der Klappe wieder hinzugefügt. Der geschriebene Wert wurde aus Aufzeichnungen abgeleitet und an der Klappe bestätigt: Sie meldet das Entfernen, und das Tier wird wieder gelesen, wenn es über ihre Taste neu hinzugefügt wird.
+**Aus der Klappe entfernen** (bei jeder Katze unter **Katzen verwalten**) löscht deren Chip aus dem Speicher der Klappe, wie es der offizielle Hub tut. Die Katze bleibt hier konfiguriert und wird über die Taste der Klappe wieder hinzugefügt. Der geschriebene Wert wurde aus Aufzeichnungen abgeleitet und an der Klappe bestätigt: Sie meldet das Entfernen, und die Katze wird wieder gelesen, wenn sie über ihre Taste neu hinzugefügt wird.
 
 **Uhr der Klappe stellen** sendet den Befehl, den der offizielle Hub nach einer Änderung von Zeitzone oder Curfew sendet: UTC, ohne Zeitzone. Ein Feld **Versatz** daneben verschiebt die Zeit um so viele Minuten (um zu sehen, ob die Uhr der Klappe folgt; mit 0 wieder richtigstellen). Die Statusseite zeigt auch die Zeit, die die Klappe in ihre letzte Meldung schreibt (UTC, mit dem Command Key gelesen). Dass der Befehl die Uhr stellt, wurde vorwärts und rückwärts geprüft.
 
 * Die Klappe sendet ihre Speicherplätze einzeln: Das Auslesen dauert einige Minuten. Ein Verriegelungs- oder Rechtebefehl hat Vorrang, danach beginnt das Auslesen von vorn.
-* Die Tiere erhalten die Rechte, die in der Klappe gespeichert sind, und ihre Listen werden bedienbar.
-* Ein Chip, der zu keinem konfigurierten Tier gehört, wird in einem freien Platz **als neues Tier angelegt** (`Pet 5`, …), samt Entitäten in Home Assistant. Benannt wird es auf der Statusseite. Ein leerer Name vergisst das Tier dort; ist sein Chip noch in der Klappe, wird es beim nächsten Auslesen wieder angelegt.
-* Ein Tier, dessen Chip nicht mehr in der Klappe ist, bleibt im Hub erhalten. Auf jeder Karte der Statusseite steht, ob das Tier **in der Klappe angelernt** ist. Bei **nicht angelernt** hat das letzte Auslesen seinen Chip nicht gefunden.
+* Die Katzen erhalten die Rechte, die in der Klappe gespeichert sind, und ihre Listen werden bedienbar.
+* Ein Chip, der zu keiner konfigurierten Katze gehört, wird in einem freien Platz **als neue Katze angelegt** (`Pet 5`, …), samt Entitäten in Home Assistant. Benannt wird sie unter **Katzen verwalten**. Ein leerer Name vergisst die Katze dort; ist ihr Chip noch in der Klappe, wird sie beim nächsten Auslesen wieder angelegt.
+* Eine Katze, deren Chip nicht mehr in der Klappe ist, bleibt im Hub erhalten. Auf jeder Karte unter **Katzen verwalten** steht, ob die Katze **in der Klappe angelernt** ist. Bei **nicht angelernt** hat das letzte Auslesen ihren Chip nicht gefunden.
 
 Zu beachten:
 
@@ -249,25 +251,25 @@ Zu beachten:
 
 <a id="durchgaenge"></a>
 
-#### Tiere bei einer Klappe mit langen Meldungen
+#### Katzen bei einer Klappe mit langen Meldungen
 
 Manche Klappen melden Durchgänge in [langen Meldungen](docs/PROTOCOL.md#long-reports). Der Abschnitt **Durchgänge** der Statusseite listet sie, neueste zuerst. Die Aktionen dort sind mit demselben Passwort geschützt wie die Konfiguration.
 
-1. Die Tiere durch die Klappe gehen lassen. Der Hub findet heraus, wie ihre Chipnummern zu lesen sind, und bietet unter **Tiere** jeden unbekannten Chip mit seiner Nummer an: Namen eintippen und **Dieses Tier hinzufügen** drücken. Mit dem [Command Key](#command-key) genügt dafür ein Record ohne Chip, wie er auf die meisten Durchgänge folgt. Ohne ihn wartet der Hub, um den richtigen Schlüssel zu erkennen, auf Durchgänge zweier Tiere, deren Chips mit dem Code des eigenen Landes (Ländercode des WLANs) oder eines Herstellers beginnen, oder auf mehrere Durchgänge eines Tiers. Bei einem einzigen Tier genügt je ein Durchgang in jede Richtung: Den Record ohne Chip verraten dann seine Richtungsbytes, die immer gleich bleiben. Sie ergeben zugleich die Richtung aller Durchgänge. Records ohne Chip verschwinden aus der Liste, sobald sie erkannt sind.
-2. Mit dem [Command Key](#command-key) der Sitzung, oder sobald der Record ohne Chip an seinen Richtungsbytes erkannt ist (Schritt 1), liest der Hub die Richtung selbst. Ein Tier, das nicht hindurchging, etwa weil es nur schaute, bleibt, wo es war. Als letztes Ereignis steht dann **ging nicht hinaus**, wenn die Klappe es innen gelesen hat, und **kam nicht herein**, wenn aussen. Ohne den Schlüssel in einer Zeile, die zu einem beobachteten Durchgang gehört, wählen, was das Tier getan hat, und **Setzen** drücken: **Es ging hinaus**, **Es kam herein** oder, wenn es nicht hindurchging, **Es ging nicht hinaus** (innen gelesen) bzw. **Es kam nicht herein** (aussen gelesen). Die übrigen Werte werden abgeleitet, und die Liste erscheint nicht mehr.
+1. Die Katzen durch die Klappe gehen lassen. Der Hub findet heraus, wie ihre Chipnummern zu lesen sind, und bietet unter **Katzen verwalten** jeden unbekannten Chip mit seiner Nummer an: Namen eintippen und **Diese Katze hinzufügen** drücken. Mit dem [Command Key](#command-key) genügt dafür ein Record ohne Chip, wie er auf die meisten Durchgänge folgt. Ohne ihn wartet der Hub, um den richtigen Schlüssel zu erkennen, auf Durchgänge zweier Katzen, deren Chips mit dem Code des eigenen Landes (Ländercode des WLANs) oder eines Herstellers beginnen, oder auf mehrere Durchgänge einer Katze. Bei einer einzigen Katze genügt je ein Durchgang in jede Richtung: Den Record ohne Chip verraten dann seine Richtungsbytes, die immer gleich bleiben. Sie ergeben zugleich die Richtung aller Durchgänge. Records ohne Chip verschwinden aus der Liste, sobald sie erkannt sind.
+2. Mit dem [Command Key](#command-key) der Sitzung, oder sobald der Record ohne Chip an seinen Richtungsbytes erkannt ist (Schritt 1), liest der Hub die Richtung selbst. Eine Katze, die nicht hindurchging, etwa weil sie nur schaute, bleibt, wo sie war. Als letztes Ereignis steht dann **ging nicht hinaus**, wenn die Klappe sie innen gelesen hat, und **kam nicht herein**, wenn aussen. Ohne den Schlüssel in einer Zeile, die zu einem beobachteten Durchgang gehört, wählen, was die Katze getan hat, und **Setzen** drücken: **Sie ging hinaus**, **Sie kam herein** oder, wenn sie nicht hindurchging, **Sie ging nicht hinaus** (innen gelesen) bzw. **Sie kam nicht herein** (aussen gelesen). Die übrigen Werte werden abgeleitet, und die Liste erscheint nicht mehr.
 3. Die folgenden Durchgänge aktualisieren Aufenthaltsort und letztes Ereignis auf der Weboberfläche und in Home Assistant.
 
-Eine Zeile mit **Record 2** (zweites Ereignis einer Meldung) war bisher immer ein Record ohne Chip. Mit dem Command Key blendet der Hub sie aus, sobald derselbe auf Durchgänge zweier verschiedener Tiere gefolgt ist; bis dahin steht dort **Zweites Ereignis, vermutlich ohne Chip**. Sollte einer doch ein Tier nennen, hat er eigene Richtungswerte, an die der Command Key nicht heranreicht: Auch dafür die Richtung einmal angeben. Nach einer neuen Kopplung werden die Tiere von selbst wiedererkannt; nur die Richtungen müssen erneut angegeben oder der Command Key neu aufgezeichnet werden.
+Eine Zeile mit **Record 2** (zweites Ereignis einer Meldung) war bisher immer ein Record ohne Chip. Mit dem Command Key blendet der Hub sie aus, sobald derselbe auf Durchgänge zweier verschiedener Katzen gefolgt ist; bis dahin steht dort **Zweites Ereignis, vermutlich ohne Chip**. Sollte einer doch eine Katze nennen, hat er eigene Richtungswerte, an die der Command Key nicht heranreicht: Auch dafür die Richtung einmal angeben. Nach einer neuen Kopplung werden die Katzen von selbst wiedererkannt; nur die Richtungen müssen erneut angegeben oder der Command Key neu aufgezeichnet werden.
 
-* Jede Zeile der Liste wird auch [über MQTT veröffentlicht](MQTT_HOME_ASSISTANT.md#events-and-debug), ob ihr Chip nun zu einem Tier gehört oder nicht.
-* Wurde die Richtung von Hand angegeben, kann ein Tier, das nur durch die Klappe schaut, als hinausgegangen gemeldet werden. [Den Aufenthaltsort setzen](MQTT_HOME_ASSISTANT.md#positions) korrigiert das.
+* Jede Zeile der Liste wird auch [über MQTT veröffentlicht](MQTT_HOME_ASSISTANT.md#events-and-debug), ob ihr Chip nun zu einer Katze gehört oder nicht.
+* Wurde die Richtung von Hand angegeben, kann eine Katze, die nur durch die Klappe schaut, als hinausgegangen gemeldet werden. [Den Aufenthaltsort setzen](MQTT_HOME_ASSISTANT.md#positions) korrigiert das.
 * Als Zeit eines Durchgangs gilt der Empfang durch den Hub. Durchgänge, die die Klappe während eines Ausfalls des Hubs gespeichert hat, erhalten also die Zeit der Wiederverbindung.
 
 ## Home Assistant und MQTT
 
-Ist MQTT konfiguriert, erscheint der Hub über MQTT Discovery in Home Assistant: als Gerät **SureFlap Katzenklappe** (Verriegelungsmodus, Batterie, Signalstärke der Klappe, WLAN-Signal des Hubs und letztes Ereignis) und mit einem Gerät pro Tier, das dessen Namen trägt: Aufenthaltsort, Name, Einstellung des Aufenthaltsorts und bei einer [Klappe mit Records](#command-key) das Recht. Die Tiere sind von 1 bis 8 nummeriert (der Chipplatz einer registerbasierten Klappe). Beim Umbenennen bleiben Gerät, Entitäten und Verlauf darum erhalten.
+Ist MQTT konfiguriert, erscheint der Hub über MQTT Discovery in Home Assistant: als Gerät **SureFlap Katzenklappe** (Verriegelungsmodus, Batterie, Signalstärke der Klappe, WLAN-Signal des Hubs und letztes Ereignis) und mit einem Gerät pro Katze, das deren Namen trägt: Aufenthaltsort, Name, Einstellung des Aufenthaltsorts und bei einer [Klappe mit Records](#command-key) das Recht. Die Katzen sind von 1 bis 8 nummeriert (der Chipplatz einer registerbasierten Klappe). Beim Umbenennen bleiben Gerät, Entitäten und Verlauf darum erhalten.
 
-Auf der Statusseite wird jedes Tier in seiner Karte unter **Tiere**, **Name und Chip**, benannt. Ein leerer Name vergisst das Tier samt Chip und Aufenthaltsort. Hat ein Tier eine andere Tür benutzt, dort mit **Drinnen** / **Draussen** oder in Home Assistant den Aufenthaltsort setzen.
+Unter **Katzen verwalten** wird jede Katze benannt. Ein leerer Name vergisst die Katze samt Chip und Aufenthaltsort. Hat eine Katze eine andere Tür benutzt, dort mit **Drinnen** / **Draussen** oder in Home Assistant den Aufenthaltsort setzen.
 
 Topics, Nutzdaten, Entitäten und Befehle beschreibt [`MQTT_HOME_ASSISTANT.md`](MQTT_HOME_ASSISTANT.md) (englisch). Ein Beispiel für einen Dashboard-Abschnitt und optionale Automationen liegen in [`homeassistant/`](homeassistant/README.md).
 
@@ -329,7 +331,7 @@ Unbeaufsichtigtes Schreiben mit falschem Schlüssel würde die Uhr und damit den
 > Eine verlässliche Ausgangssperre (Curfew) bietet dieser Hub nicht. Bei Klappen mit Records gibt es sie **nur im Hub, sie wird nicht in der Klappe gespeichert**. Darum ist sie dort ausgeblendet. Verlass dich nicht darauf, schon gar nicht während einer Abwesenheit.
 
 * **In der Klappe gespeichert:** Bei der getesteten Klappe (mit Records) liessen sich die Zeiten lesen, aber nicht ändern. Zwei Schreibversuche am 2026-12-30 bestätigte sie nicht, und die Zeiten blieben unverändert. Die Weboberfläche bietet das nicht mehr an.
-* **Vom Hub gesteuert:** Der Hub schaltete zur eingestellten Zeit um, mit einem Tier ist das aber nicht geprüft. Fällt der Hub oder die Funkverbindung aus, bleibt die Klappe im letzten Modus: Ein Tier kommt dann vielleicht nicht mehr hinaus oder kann nachts hinaus. Wer sie trotzdem will, blendet sie in den Einstellungen mit **Ausgangssperre des Hubs anzeigen** ein, auf der Statusseite und in Home Assistant. Solange sie eingeschaltet ist, bleibt sie immer sichtbar.
+* **Vom Hub gesteuert:** Der Hub schaltete zur eingestellten Zeit um, mit einer Katze ist das aber nicht geprüft. Fällt der Hub oder die Funkverbindung aus, bleibt die Klappe im letzten Modus: Eine Katze kommt dann vielleicht nicht mehr hinaus oder kann nachts hinaus. Wer sie trotzdem will, blendet sie in den Einstellungen mit **Ausgangssperre des Hubs anzeigen** ein, auf der Statusseite und in Home Assistant. Solange sie eingeschaltet ist, bleibt sie immer sichtbar.
 * **Registerbasierte Klappen:** Sie speichern ihre Ausgangssperre selbst, darum erscheint sie dort automatisch, sobald der Hub die Klappe erkannt hat. Der Code dafür stammt aus den Ursprungsprojekten und wurde hier nicht getestet.
 
 ---
@@ -342,7 +344,7 @@ Der Hub veröffentlicht die Meldungen seiner Protokollauswertung im MQTT-Topic `
 * **Klappe verbindet sich nicht:** prüfen, ob der bisherige Hub ausgesteckt ist, dann das **Log** (unter **Diagnose**) der Statusseite lesen:
   * kein Paket empfangen: den ESP32 näher an die Klappe bringen und einmal ihre Einstelltaste drücken (das grüne Licht zeigt den Verbindungsmodus);
   * nur `beaconreq` oder wiederholtes `start`, während die misslungenen Sendungen zunehmen: Die Klappe hört die Antworten vermutlich nicht; den ESP32 näher heranbringen.
-* **Klappe nimmt keine Befehle an** (orange statt grün): Die Klappe ist verbunden, hat aber den letzten Befehl nicht quittiert. Hilft weder ein Neustart des Hubs noch ein Batteriewechsel, unter **Diagnose** auf **Schlüssel neu suchen** drücken und das Türchen danach ein paarmal bewegen. Der Hub vergisst den Command Key und [ermittelt ihn neu](#command-key); bis zu 45 Minuten lang kann er der Klappe nichts senden, sie behält so lange ihren Verriegelungsmodus. Tiere und Einstellungen bleiben erhalten.
+* **Klappe nimmt keine Befehle an** (orange statt grün): Die Klappe ist verbunden, hat aber den letzten Befehl nicht quittiert. Hilft weder ein Neustart des Hubs noch ein Batteriewechsel, unter **Diagnose** auf **Schlüssel neu suchen** drücken und das Türchen danach ein paarmal bewegen. Der Hub vergisst den Command Key und [ermittelt ihn neu](#command-key); bis zu 45 Minuten lang kann er der Klappe nichts senden, sie behält so lange ihren Verriegelungsmodus. Katzen und Einstellungen bleiben erhalten.
 * **OTA-Passwort vergessen:** `sureflap_hub_merged.bin` [über USB](#schnellstart) nochmals aufspielen und den Hub neu konfigurieren. Alle Einstellungen und der Zustand der Klappe gehen verloren.
 * **Auf Werkseinstellungen zurücksetzen über WLAN:** `factory reset` in eine Textdatei schreiben und sie als Dateisystem-Image mit dem OTA-Passwort senden: `python espota.py -i <Adresse des Hubs> -a <OTA-Passwort> -s -f reset.txt` (`espota.py` liegt in `.pio/packages/framework-arduinoespressif32/tools`). Der Hub löscht alle Einstellungen und den Zustand der Klappe samt Command Key und startet wie beim ersten Mal mit dem Zugangspunkt `SureFlap-hub`.
 * **Befehle scheitern mit der Aufforderung, den Schlüssel im Mithörmodus aufzuzeichnen:** Eine Klappe mit Records hat noch keinen Command Key oder eine neue Sitzung begonnen (Kopplung, anderer Hub). **Schlüsselsuche** auf der Statusseite zeigt, wie weit der Hub mit dem [Ermitteln](#command-key) ist; im Mithörmodus lässt er sich auch aufzeichnen.
@@ -358,7 +360,7 @@ Der Hub veröffentlicht die Meldungen seiner Protokollauswertung im MQTT-Topic `
 
 ## Zurück zum offiziellen SureFlap-Hub
 
-Die gelernten Mikrochips der Tiere sind in der Klappe selbst gespeichert, der Wechsel zurück dauert darum weniger als eine Minute:
+Die gelernten Mikrochips der Katzen sind in der Klappe selbst gespeichert, der Wechsel zurück dauert darum weniger als eine Minute:
 
 1. Den ESP32-C5 ausstecken oder ausschalten (zwingend, wenn er die Adresse des offiziellen Hubs benutzt).
 2. Den offiziellen SureFlap-Hub einstecken und warten, bis seine Ohren dauerhaft grün leuchten.
@@ -389,13 +391,14 @@ Oder mit ESP-IDF 5.5, wo die Webseiten ebenfalls separat geschrieben werden:
 
 ```bash
 idf.py set-target esp32c5 && idf.py build flash
-python $IDF_PATH/components/spiffs/spiffsgen.py 0x20000 data build/storage.bin
+python tools/pack_web.py data build/web
+python $IDF_PATH/components/spiffs/spiffsgen.py 0x20000 build/web build/storage.bin
 esptool.py --chip esp32c5 write_flash 0x3A0000 build/storage.bin
 ```
 
 ### Webseiten und Tests
 
-Die Webseiten liegen in `data/` (HTML, CSS und JavaScript). Sie sind nicht Teil der Firmware, sondern liegen auf einer eigenen SPIFFS-Partition (`storage` in `partitions.csv`) und werden mit `pio run -t uploadfs` geschrieben. Eine Änderung daran braucht darum keine neue Firmware. Platzhalter der Form `{{NAME}}` ersetzt `src/web_ui.c`; die Statusseite liest `/api/status` und, solange ihr Log offen ist, `/api/log`. Dieses Log hält die letzten Zeilen im Speicher (`src/debug_log.c`). Es ist ohne Passwort lesbar, darum darf keine Zeile einen Schlüssel enthalten. Die englischen Texte zu den deutschen Seiten und Meldungen stehen in `data/lang.js`, die der Statusseite nebeneinander in `data/app.js`. Eine neue Webdatei braucht eine Route in `src/web_ui.c`.
+Die Webseiten liegen in `data/` (HTML, CSS und JavaScript). Sie sind nicht Teil der Firmware, sondern liegen auf einer eigenen SPIFFS-Partition (`storage` in `partitions.csv`) und werden mit `pio run -t uploadfs` geschrieben. Eine Änderung daran braucht darum keine neue Firmware. Platzhalter der Form `{{NAME}}` ersetzt `src/web_ui.c`; die Statusseite liest `/api/status` und, solange ihr Log unter **Diagnose** offen ist, `/api/log`. Dieses Log hält die letzten Zeilen im Speicher (`src/debug_log.c`). Es ist ohne Passwort lesbar, darum darf keine Zeile einen Schlüssel enthalten. Menü, Darstellung und Symbole stehen in `data/menu.js`. Die englischen Texte zu den deutschen Seiten und Meldungen stehen in `data/lang.js`, die der Statusseite nebeneinander in `data/app.js`. Eine neue Webdatei braucht eine Route in `src/web_ui.c`. `tools/pack_web.py` komprimiert die Dateien ohne Platzhalter; der Hub liefert sie auch unkomprimiert aus, wie PlatformIO sie schreibt.
 
 Die Protokolllogik (`src/flap.c`), die Records (`src/record.c`), das Lesen der Pakete im Mithörmodus (`src/listen.c`), das Aufzeichnen eines Befehls (`src/capture.c`), der Rohmitschnitt (`src/rawdump.c`), die Signalstärke (`src/rssi.c`), die Schlüsselsuche (in `src/flap.c`) und die deutschen Texte für Home Assistant (`src/ha_text.c`) werden auf dem Computer getestet:
 
@@ -415,7 +418,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I src src/ha_text.c src/flap.c src/record.
 | Pfad | Inhalt |
 | --- | --- |
 | `src/main.c` | Einstiegspunkt: Funk 802.15.4 und WLAN |
-| `src/flap.c`, `src/flap.h` | Protokollauswertung und Zustand der Tiere, in reinem C |
+| `src/flap.c`, `src/flap.h` | Protokollauswertung und Zustand der Katzen, in reinem C |
 | `src/listen.c`, `src/listen.h` | Mithörmodus: Pakete der Klappe und eines anderen Hubs unterscheiden, in reinem C |
 | `src/record.c`, `src/record.h` | Records mancher Klappen: Einstellbefehle und der Schlüssel dafür, in reinem C |
 | `src/capture.c`, `src/capture.h` | Aufzeichnung eines vollständigen Befehls eines anderen Hubs, in reinem C |
