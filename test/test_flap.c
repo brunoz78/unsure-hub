@@ -1846,6 +1846,24 @@ static void test_latest_waiting_request_wins(void)
     CHECK(spy.records == 4 && !f.pending_pet && flap_pet_access(&f, 2) == FLAP_ACCESS_OUTDOOR);
 }
 
+// The flap still delivers what is left of a reading of its memory which the command interrupted:
+// the access as it was before is no answer to the command.
+static void test_old_access_does_not_fail_the_command(void)
+{
+    uint8_t chip_1[REC_TARGET_LEN];
+    flap_t f = make_two_pets(chip_1);
+    flap_request_access(&f, 1, FLAP_ACCESS_LOCKED, 10000);
+    confirm_access(&f, chip_1, REC_OUTDOOR, 15, 15000);
+    CHECK(f.pending_pet == 1 && spy.failures == 0);
+    confirm_access(&f, chip_1, REC_LOCKED, 25, 25000);
+    CHECK(!f.pending_pet && spy.failures == 0 && !strcmp(f.cmd_status, "confirmed"));
+
+    // one which is neither the old nor the wanted is
+    flap_request_access(&f, 1, FLAP_ACCESS_INDOOR, 30000);
+    confirm_access(&f, chip_1, REC_OUTDOOR, 35, 35000);
+    CHECK(!f.pending_pet && spy.failures == 1 && strstr(spy.reason, "another access"));
+}
+
 // A command the flap never acknowledges is given up soon after its last sending, not after the
 // long wait for a confirmation, and lets the next one go.
 static void test_unacknowledged_command_fails_soon(void)
@@ -3065,6 +3083,7 @@ int main(void)
     test_latest_waiting_request_wins();
     test_waiting_request_expires();
     test_unacknowledged_command_fails_soon();
+    test_old_access_does_not_fail_the_command();
     test_time_command_leaves_the_status();
     test_records_keep_out_and_locked_for_one_pet();
     test_records_other_flaps_are_unchanged();

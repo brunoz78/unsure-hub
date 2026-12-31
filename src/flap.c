@@ -1706,14 +1706,18 @@ static void handle_setting_report(flap_t *f, const rec_setting_t *s)
         publish(f, FLAP_PUB_LOCK, 0);
         return;
     }
-    note_access(f, s);
     int slot = slot_of_number(f, s->target);
+    const flap_access_t *known = slot ? access_of(f, slot) : NULL;
+    bool unchanged = known && known->access == s->value;
+    note_access(f, s);
     if (!slot) return;
     char pet[FLAP_NAME_LEN];
     flap_pet_name(f, slot, pet, sizeof pet);
     flog(f, "ACCESS: %s -> %s", pet, access_name(s->value));
     if (f->pending_pet != slot) return;
     if (s->value != f->pending_access) {
+        // as before the command: may be left of a reading of the memory it interrupted
+        if (unchanged) return;
         fail_pet(f, "the flap reported another access");
         return;
     }
