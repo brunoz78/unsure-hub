@@ -40,14 +40,14 @@ Kein Cloud-Konto, kein offizieller SureFlap-Hub, kein Begleitserver, keine TLS-T
 Der Hub bringt seine eigene Webseite mit, auf Deutsch und Englisch. Namen, Chipnummern, Zeiten und Netzwerkangaben in den Bildern sind erfunden.
 
 <p align="center">
-  <img src="docs/images/status-de.png" width="620" alt="Statusseite mit Verriegelung, Batterie, Signal der Klappe, WLAN-Signal, Katzen und Durchgängen">
+  <img src="docs/images/status-de.png" width="620" alt="Übersicht mit Verriegelung, Katzen, Ausgangssperre, Batterie, Signal der Klappe, WLAN-Signal und Durchgängen">
 </p>
 
 Oben steht, ob die Klappe und MQTT verbunden sind. Hört der Hub 30 Sekunden lang nichts von der Klappe, wechselt die Anzeige auf «Klappe nicht verbunden».
 
 Im Menü links stehen **Übersicht**, **Katzen verwalten**, **Einstellungen**, **Diagnose** und der Neustart, dazu die Sprache, die Darstellung und die Version. Am Handy öffnet es sich über den Knopf oben links.
 
-Unter **Katzen** steht zu jeder Katze, ob sie drinnen oder draussen ist, ob die Klappe ihren Chip kennt und was sie darf. **Durchgänge** listet, wer wann durch die Klappe ging.
+Unter **Katzen** steht zu jeder Katze, ob sie drinnen oder draussen ist. Stimmt es nicht, lässt es sich hier antippen und korrigieren. Mit dem Schalter **Nur Wohnung** kommt die Katze herein, aber nicht mehr hinaus. **Ausgangssperre** enthält die vier [Zeitfenster](#curfew), **Durchgänge** listet, wer wann durch die Klappe ging.
 
 <p align="center">
   <img src="docs/images/phone-de.png" width="260" alt="Statusseite auf dem Handy, helle Darstellung">
@@ -55,7 +55,7 @@ Unter **Katzen** steht zu jeder Katze, ob sie drinnen oder draussen ist, ob die 
   <img src="docs/images/phone-dark-de.png" width="260" alt="Statusseite auf dem Handy, dunkle Darstellung">
 </p>
 
-Die Darstellung folgt dem Gerät oder wird im Menü gewählt: **Hell**, **Dunkel**, **Bunt** oder **Auto**. Jeder Browser merkt sich seine Wahl. Bevor der Hub die Katzen ein- oder aussperrt oder die Klappe beidseitig sperrt, fragt die Seite nach.
+Die Darstellung folgt dem Gerät oder wird im Menü gewählt: **Hell**, **Dunkel**, **Bunt** oder **Auto**. Jeder Browser merkt sich seine Wahl. Bevor der Hub die Katzen ein- oder aussperrt oder die Klappe beidseitig sperrt, fragt die Seite nach. Eine Änderung wird als laufend angezeigt, bis die Klappe sie bestätigt hat.
 
 Einstellungen für WLAN, MQTT, Klappe und Uhr:
 
@@ -66,7 +66,8 @@ Einstellungen für WLAN, MQTT, Klappe und Uhr:
 ## Funktionen
 
 * **Lokale Steuerung in beide Richtungen:** Der Verriegelungsmodus (**Unlocked**, **Keep In**, **Keep Out**, **Locked**) lässt sich direkt in Home Assistant setzen.
-* **MQTT Discovery für Home Assistant:** ein Gerät **SureFlap Katzenklappe** mit Batterie, Signalstärke und Auswahlliste für den Verriegelungsmodus, dazu ein Gerät pro Katze mit Aufenthaltsort und einer Liste, um ihn zu korrigieren. Weder HA-Token noch YAML nötig.
+* **MQTT Discovery für Home Assistant:** ein Gerät **SureFlap Katzenklappe** mit Batterie, Signalstärke und Auswahlliste für den Verriegelungsmodus, dazu ein Gerät pro Katze mit Aufenthaltsort, einer Liste, um ihn zu korrigieren, und bei Klappen mit Records dem Schalter **Nur Wohnung**. Weder HA-Token noch YAML nötig.
+* **[Ausgangssperre](#curfew) in der Klappe:** vier Zeitfenster mit eigenem Schalter, in der Klappe selbst gespeichert.
 * **Automatische Uhr (registerbasierte Klappen):** Der Hub hält die Uhr der Klappe auf NTP-Zeit.
 * **Katzen und Messwerte in Echtzeit:** drinnen/draussen pro Katze (mit wählbarem Umschaltmodus für Pet Door Connect-Geräte, die `0x61` für Eintritte und für Austritte in normalem Tempo senden), Erkennung von `0x40` (Katze hat nur hineingeschaut, `looked in`), letztes Ereignis, Signalstärke der Klappe, Batteriespannung und -prozent (gerechnet für die auf der Konfigurationsseite gewählten Zellen: Alkaline oder 4 bzw. 5 NiMH-Akkus) und Uhr der Klappe.
 * **Durchgänge aus langen Meldungen:** [Katzen werden an ihrer Chipnummer erkannt](#durchgaenge). Die Richtung wird mit dem [Command Key](#command-key) gelesen oder einmal auf der Statusseite angegeben.
@@ -75,7 +76,7 @@ Einstellungen für WLAN, MQTT, Klappe und Uhr:
 * **Übernahme von einem bisherigen Hub:** Mit dessen Funkadresse spricht die Klappe weiter mit «ihrem» Hub, ohne neu zu koppeln. Mit jeder anderen Adresse (standardmässig der aus der MAC des ESP32 gebildeten) koppelt sie neu, sobald ihre Taste gedrückt oder die Batterien wieder eingesetzt werden.
 * **Status-LED:** die RGB-LED auf dem Board. Grün: Klappe verbunden. Violett: verbunden, und eine Katze ist draussen. Orange blinkend: Hub wartet auf sie. Blau: [Mithörmodus](#mithoeren). Rot blinkend: kein WLAN.
 * **Mithörmodus:** Auf der Statusseite einschaltbar. Der Hub bleibt stumm und [protokolliert den Austausch der Klappe mit einem anderen Hub](#mithoeren).
-* **Klappen mit «Records»:** Mit einem Schlüssel, den der Hub [selbst ermittelt oder im Mithörmodus lernt](#command-key), lassen sich Verriegelungsmodus und die Rechte jeder Katze in Home Assistant oder auf der Weboberfläche setzen, Durchgänge verfolgen und die Batterie der Klappe ablesen. Beim Verbinden [liest der Hub die Chips der Klappe](#chips-der-klappe).
+* **Klappen mit «Records»:** Mit einem Schlüssel, den der Hub [der Klappe vergibt, selbst ermittelt oder im Mithörmodus lernt](#command-key), lassen sich Verriegelungsmodus und die Rechte jeder Katze in Home Assistant oder auf der Weboberfläche setzen, Durchgänge verfolgen und die Batterie der Klappe ablesen. Beim Verbinden [liest der Hub die Chips der Klappe](#chips-der-klappe).
 * **Weboberfläche und Updates über WLAN:** Statusseite mit Funkprotokoll, Konfigurationsseite und Updates nach dem ArduinoOTA-Protokoll. Die Oberfläche gibt es auf Deutsch und Englisch, umschaltbar im Menü (jeder Browser merkt sich seine Wahl). Die Texte in Home Assistant sind deutsch. In den MQTT-Topics, in der API und im Log bleiben die englischen Namen: **Unlocked** heisst auf der Statusseite und in Home Assistant «Entsperrt» (als Recht einer Katze «Frei»), **Keep In** «Katzen eingesperrt», **Keep Out** «Katzen ausgesperrt» (als Recht «Nur hinaus»), **Locked** «Beidseitig gesperrt» (als Recht «Gesperrt»), **Indoor only** «Nur Wohnung» und **Curfew** «Ausgangssperre».
 
 ---
@@ -94,7 +95,7 @@ Einstellungen für WLAN, MQTT, Klappe und Uhr:
 
 ### Stand der Tests
 
-Geprüft am 30.12.2026 mit dem FireBeetle 2 ESP32-C5 und einer Klappe mit Records, ohne offiziellen Hub:
+Geprüft ab dem 30.12.2026 mit dem FireBeetle 2 ESP32-C5 und einer Klappe mit Records, ohne offiziellen Hub:
 
 | Funktion | Ergebnis |
 | --- | --- |
@@ -115,7 +116,7 @@ Geprüft am 30.12.2026 mit dem FireBeetle 2 ESP32-C5 und einer Klappe mit Record
 | Ausgangssperre | Zeiten lesen und in der Klappe speichern bestätigt, und mit einem kurzen Fenster an einer Klappe geprüft, dass sie zur Sperrzeit sperrt (2027-01-01, [mehr](#curfew)) |
 
 > [!WARNING]
-> **Sicherheit der Katzen und Haftungsausschluss:** Dies ist ein unabhängiges, per Reverse Engineering entstandenes Open-Source-Projekt. Es steht **in keiner Verbindung zu Sure Petcare / SureFlap** und wird von dort weder unterstützt noch empfohlen (alle Produktnamen und Marken gehören ihren Inhabern). Softwarefehler, Funkstörungen oder Stromausfall können dazu führen, dass die Klappe eine Katze unerwartet ein- oder aussperrt. Prüfe das Verhalten der Verriegelung gründlich, bevor du dich darauf verlässt, verwende die [Ausgangssperre](#curfew) nicht, und verlass dich für das Wohl deiner Katze nie allein auf dieses Projekt.
+> **Sicherheit der Katzen und Haftungsausschluss:** Dies ist ein unabhängiges, per Reverse Engineering entstandenes Open-Source-Projekt. Es steht **in keiner Verbindung zu Sure Petcare / SureFlap** und wird von dort weder unterstützt noch empfohlen (alle Produktnamen und Marken gehören ihren Inhabern). Softwarefehler, Funkstörungen oder Stromausfall können dazu führen, dass die Klappe eine Katze unerwartet ein- oder aussperrt. Prüfe das Verhalten der Verriegelung gründlich, bevor du dich darauf verlässt, kontrolliere auch die [Ausgangssperre](#curfew) an deiner Klappe, und verlass dich für das Wohl deiner Katze nie allein auf dieses Projekt.
 
 ---
 
@@ -208,7 +209,9 @@ Den ESP32 so aufstellen, dass er beide hört. Er teilt sein Funkteil mit dem WLA
 
 #### Befehle für eine Klappe mit Records
 
-Manche Klappen nehmen ihre Einstellungen als [Records](docs/PROTOCOL.md#records) entgegen, für die der aus ihren Meldungen gelernte Schlüsselstrom nicht reicht. Den Schlüssel dafür (Command Key) bekommt der Hub auf zwei Wegen.
+Manche Klappen nehmen ihre Einstellungen als [Records](docs/PROTOCOL.md#records) entgegen, für die der aus ihren Meldungen gelernte Schlüsselstrom nicht reicht. Den Schlüssel dafür (Command Key) bekommt der Hub auf drei Wegen.
+
+**Selbst vergeben.** Unter **Diagnose** auf **Schlüssel neu vergeben** drücken, während die Klappe verbunden ist: Der Hub gibt ihr einen neuen Schlüssel vor und verwendet ihn, sobald eine Meldung der Klappe damit lesbar ist. Das ist der schnellste Weg und der einzige, mit dem die [Ausgangssperre](#curfew) erscheint.
 
 **Ohne anderen Hub.** Der Hub ermittelt den Schlüssel in jeder neuen Sitzung selbst aus den Meldungen der Klappe. Den Fortschritt zeigen die Zeilen `KEYSEARCH …` im Log und **Schlüsselsuche** auf der Statusseite:
 

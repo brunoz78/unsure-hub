@@ -38,14 +38,14 @@ No cloud account, no official SureFlap Hub, no companion server, no TLS hacks, a
 The hub serves its own web page, in English and German. The names, chip numbers, times and network details in the pictures are made up.
 
 <p align="center">
-  <img src="docs/images/status-en.png" width="620" alt="Status page with the lock, battery, flap signal, Wi-Fi signal, pets and passages">
+  <img src="docs/images/status-en.png" width="620" alt="Overview with the lock, pets, curfew, battery, flap signal, Wi-Fi signal and passages">
 </p>
 
 The top tells whether the flap and MQTT are connected. Once the hub has not heard the flap for 30 seconds, it reads **Flap not connected**.
 
 The menu on the left holds the **Overview**, **Manage pets**, **Settings**, **Diagnostics** and the restart, along with the language, the look and the version. On a phone, the button at the top left opens it.
 
-**Pets** tells for each pet whether it is inside or outside, whether the flap knows its chip and what it may do. **Passages** lists who used the flap and when.
+**Pets** tells for each pet whether it is inside or outside; if that is wrong, tap it here to correct it. With the switch **Indoor only** the pet comes in but no longer goes out. **Curfew** holds the four [time windows](#curfew), **Passages** lists who used the flap and when.
 
 <p align="center">
   <img src="docs/images/phone-en.png" width="260" alt="Status page on a phone, light theme">
@@ -53,7 +53,7 @@ The menu on the left holds the **Overview**, **Manage pets**, **Settings**, **Di
   <img src="docs/images/phone-dark-en.png" width="260" alt="Status page on a phone, dark theme">
 </p>
 
-The look follows the device or is chosen in the menu: **Light**, **Dark**, **Vivid** or **Auto**. Each browser keeps its choice. The page asks before the hub sets the flap to **Keep In**, **Keep Out** or **Locked**.
+The look follows the device or is chosen in the menu: **Light**, **Dark**, **Vivid** or **Auto**. Each browser keeps its choice. The page asks before the hub keeps the pets in or out or locks the flap both ways. A change is shown as on its way until the flap has confirmed it.
 
 Settings for the Wi-Fi, MQTT, the flap and the clock:
 
@@ -64,7 +64,8 @@ Settings for the Wi-Fi, MQTT, the flap and the clock:
 ## Features
 
 * **Full two-way local control:** Set lock mode (**Unlocked**, **Keep In**, **Keep Out**, **Locked**) directly from Home Assistant.
-* **Native Home Assistant MQTT Auto-Discovery:** a **SureFlap Katzenklappe** device with the battery, the signal strength and the lock-mode `select`, and a device per pet with its location and the list correcting it — no HA token or YAML needed.
+* **Native Home Assistant MQTT Auto-Discovery:** a **SureFlap Katzenklappe** device with the battery, the signal strength and the lock-mode `select`, and a device per pet with its location, the list correcting it and, for flaps using records, the switch **Nur Wohnung** (indoor only) — no HA token or YAML needed.
+* **[Curfew](#curfew) in the flap:** four time windows, each with a switch of its own, stored in the flap itself.
 * **Automatic clock sync (register-based flaps):** the hub keeps the flap clock on NTP time.
 * **Real-time pet tracking & telemetry:** per-pet inside/outside state (with an optional toggle mode for Pet Door Connect units that send `0x61` for both entries and normal-speed exits), `0x40` peek (`looked in`) decoding, last event, signal strength of the flap, battery voltage/percentage (the percentage follows the cells chosen on the configuration page: alkaline, or 4 or 5 NiMH rechargeables), and flap clock.
 * **Pet passages from long reports:** [pets recognised by their chip number](#passages), with the direction read with the [command key](#command-key), or told once on the status page.
@@ -73,7 +74,7 @@ Settings for the Wi-Fi, MQTT, the flap and the clock:
 * **Takes over from a previous hub:** with the radio address of that hub, the flap keeps talking to "its" hub, without a new pairing. With any other address (the one the ESP32 builds from its own MAC by default), the flap pairs again with its button, or when its batteries are put back.
 * **Status LED:** on the on-board RGB LED, green while the flap is connected (purple while it is connected and a pet is outside, green again once every pet with a known location is inside), blinking orange while the hub waits for it, blue in [listening mode](#listening), blinking red without Wi-Fi.
 * **Listening mode:** from the status page, the hub stays silent and [logs the exchanges of the flap with another hub](#listening).
-* **Flaps using records:** with a key [worked out by the hub or learnt in listening mode](#command-key), set the lock modes and what each pet may do, from Home Assistant or the web pages, and follow the pets going in and out, with the battery of the flap. The hub [reads the chips of the flap](#flap-chips) when it connects.
+* **Flaps using records:** with a key [assigned or worked out by the hub, or learnt in listening mode](#command-key), set the lock modes and what each pet may do, from Home Assistant or the web pages, and follow the pets going in and out, with the battery of the flap. The hub [reads the chips of the flap](#flap-chips) when it connects.
 * **Web interface and wireless updates:** status page with a radio debug log, configuration page and ArduinoOTA-compatible updates. The pages are in German and English, switched in the menu (each browser keeps its choice). The Home Assistant entities are in German ([`src/ha_text.c`](MQTT_HOME_ASSISTANT.md#home-assistant-entities) translates the states sent by the hub); the API, the MQTT topics and the log stay in English.
 
 ---
@@ -89,7 +90,7 @@ Settings for the Wi-Fi, MQTT, the flap and the clock:
 
 ### What was tested
 
-Checked on 2026-12-30 with the FireBeetle 2 ESP32-C5 and a flap using records (type plate `IDSCF`, firmware `335.422` in the Sure Petcare app), without an official hub:
+Checked from 2026-12-30 on with the FireBeetle 2 ESP32-C5 and a flap using records (type plate `IDSCF`, firmware `335.422` in the Sure Petcare app), without an official hub:
 
 | Function | Result |
 | --- | --- |
@@ -109,7 +110,7 @@ Checked on 2026-12-30 with the FireBeetle 2 ESP32-C5 and a flap using records (t
 | Curfew | reading the times and storing them in the flap confirmed, and checked on one flap with a short window that it locks at the time set (2027-01-01, [more](#curfew)) |
 
 > [!WARNING]
-> **Pet Safety & Disclaimer:** This is an independent, reverse-engineered open-source project and is **not affiliated with, endorsed by, or connected to Sure Petcare / SureFlap** (all product names and trademarks belong to their respective owners). Software bugs, RF interference, or power loss could cause a flap to lock a pet inside or outside unexpectedly. Always verify lock behavior thoroughly before relying on it, do not use the [curfew](#curfew), and never rely on this project as the sole safeguard for your pet's welfare.
+> **Pet Safety & Disclaimer:** This is an independent, reverse-engineered open-source project and is **not affiliated with, endorsed by, or connected to Sure Petcare / SureFlap** (all product names and trademarks belong to their respective owners). Software bugs, RF interference, or power loss could cause a flap to lock a pet inside or outside unexpectedly. Always verify lock behavior thoroughly before relying on it, check the [curfew](#curfew) at your flap too, and never rely on this project as the sole safeguard for your pet's welfare.
 
 ---
 
@@ -202,7 +203,9 @@ Place the ESP32 where it hears both. It shares its radio with Wi-Fi, so a frame 
 
 #### Commands of a flap using records
 
-Some flaps take their settings as [records](docs/PROTOCOL.md#records) which the keystream learnt from their reports does not cover.
+Some flaps take their settings as [records](docs/PROTOCOL.md#records) which the keystream learnt from their reports does not cover. The hub gets the key for them in three ways.
+
+**Assigned by the hub.** Under **Diagnostics**, press **Assign a new key** while the flap is connected: the hub gives it a new key and uses it as soon as a report of the flap can be read with it. This is the fastest way, and the only one with which the [curfew](#curfew) shows up.
 
 **Without another hub.** The hub works the key out by itself from the flap's own reports, in every new session (after a battery change, say), and logs its progress as `KEYSEARCH …` lines:
 
@@ -222,7 +225,7 @@ Requests, acknowledgements and the clock change no setting of the flap. A sessio
 **Command key** on the status page then reads `ready`. The status page and Home Assistant can then:
 
 * set the lock modes **Unlocked**, **Keep In**, **Keep Out** and **Locked**. Locked keeps the pets outside from coming in; its value comes from [PetHubLocal](https://github.com/plambrechtsen/pethublocal);
-* set what each pet may do: **Unlocked**, **Indoor only**, **Keep Out** or **Locked**, from a list next to its current access on the status page, or from its list in Home Assistant. They are greyed out until the flap has told where it keeps the chip. **Keep Out** lets the pet go out and keeps it from coming back in; **Locked** keeps it from going through either way. Mind where the pet is when choosing one of them, as it may be shut outside.
+* set what each pet may do: **Unlocked**, **Indoor only**, **Keep Out** or **Locked**, from its list in Home Assistant; the switch **Indoor only** in the overview sets the first two. Both are greyed out until the flap has told where it keeps the chip. **Keep Out** lets the pet go out and keeps it from coming back in; **Locked** keeps it from going through either way. Mind where the pet is when choosing one of them, as it may be shut outside.
 
 The same key reads, in the reports of the flap, the direction of the [passages](#passages) and the battery voltage. The flap seldom gives the latter (once in one night observed); until it does, and without the key, the battery comes from the check-ins of the flap, which carry it unencrypted (byte 3, `V = 2.1075 + adc * 0.0225`), published when it moves or every 15 minutes.
 
