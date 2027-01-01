@@ -178,12 +178,35 @@ function positionForm(pet) {
 
 const ACCESS_NAMES = ['Unlocked', 'Indoor only', 'Keep Out', 'Locked'];
 
-// The list changing what a flap using records lets a pet do, showing its current access.
+// How far a change of the lock mode or of an access has come, until the flap confirms it.
+const CHANGE_STEPS = {
+    waiting: L('wartet auf den vorigen Befehl …', 'waiting for the previous command …'),
+    sending: L('wird gesetzt …', 'being set …'),
+    received: L('von der Klappe empfangen, Bestätigung folgt', 'received by the flap, confirmation follows')
+};
+
+// Below the list of a pet: the change on its way, or why the latest one failed.
+function changeNote(pet) {
+    const note = element('div', {className: `change ${pet.change ? '' : 'failed'}`, role: 'status'});
+    if (pet.change) {
+        note.textContent = pet.change.to ? CHANGE_STEPS[pet.change.step]
+            : L('Chip wird aus der Klappe entfernt …', 'removing the chip from the flap …');
+    } else if (pet.change_failed) {
+        note.textContent = L(`Nicht geändert: ${de(pet.change_failed)}`, `Not changed: ${pet.change_failed}`);
+    } else {
+        note.hidden = true;
+    }
+    return note;
+}
+
+// The list changing what a flap using records lets a pet do, showing its current access, or the
+// one being set: it can be changed again once that is confirmed or failed.
 function accessForm(pet, ready) {
     const known = pet.access !== null;
-    const select = element('select', {name: 'access', required: true, disabled: !known || !ready, ariaLabel: L(`Recht von ${pet.name}`, `Access of ${pet.name}`)},
-        ...ACCESS_NAMES.map(name => element('option', {value: name, selected: pet.access === name}, accessDe(name))));
-    const button = element('button', {type: 'submit', name: 'pet', value: pet.slot, disabled: !known || !ready,
+    const shown = pet.change?.to ?? pet.access;
+    const select = element('select', {name: 'access', required: true, disabled: !known || !ready || !!pet.change, ariaLabel: L(`Recht von ${pet.name}`, `Access of ${pet.name}`)},
+        ...ACCESS_NAMES.map(name => element('option', {value: name, selected: shown === name}, accessDe(name))));
+    const button = element('button', {type: 'submit', name: 'pet', value: pet.slot, disabled: !known || !ready || !!pet.change,
         className: 'btn btn-light btn-small'}, L('Setzen', 'Set'));
     button.dataset.pet = pet.name;
     return element('form', {method: 'POST', action: '/command',
@@ -192,7 +215,7 @@ function accessForm(pet, ready) {
 
 // Takes the chip of a pet out of the memory of the flap.
 function removeForm(pet, ready) {
-    const button = element('button', {type: 'submit', name: 'remove', value: pet.slot, disabled: pet.access === null || !ready,
+    const button = element('button', {type: 'submit', name: 'remove', value: pet.slot, disabled: pet.access === null || !ready || !!pet.change,
         className: 'btn btn-light btn-small btn-danger', title: L('Den Chip aus dem Speicher der Klappe löschen', 'Remove the chip from the memory of the flap')},
         L('Aus der Klappe entfernen', 'Remove from the flap'));
     button.dataset.pet = pet.name;
@@ -243,7 +266,7 @@ function petCard(pet, s) {
     const card = element('div', {className: 'pet'}, petHead(pet));
     if (!key) return card;
     if (learned(pet, s) === 'no') card.append(learnedBadge('no'));
-    else card.append(label(L(`Recht${pet.access === null ? ': unbekannt' : ''}`, `Access${pet.access === null ? ': unknown' : ''}`)), accessForm(pet, key.ready));
+    else card.append(label(L(`Recht${pet.access === null ? ': unbekannt' : ''}`, `Access${pet.access === null ? ': unknown' : ''}`)), accessForm(pet, key.ready), changeNote(pet));
     return card;
 }
 
@@ -258,7 +281,7 @@ function petManageCard(pet, s) {
     card.append(label('Name'), nameForm(pet));
     if (pet.chip) card.append(element('div', {className: 'muted chip'}, `Chip ${pet.chip}`));
     card.append(label(L('Aufenthaltsort korrigieren', 'Correct the position')), positionForm(pet));
-    if (key) card.append(removeForm(pet, key.ready));
+    if (key) card.append(removeForm(pet, key.ready), changeNote(pet));
     return card;
 }
 
@@ -441,16 +464,20 @@ const LOCK_LOOK = {
 // The lock mode, and the buttons changing it.
 function showLock(s, ready) {
     // during the curfew of the hub, the mode the flap is in too
-    setText('lock-mode', s.lock_mode === s.flap_mode ? lockDe(s.lock_mode)
+    const change = s.lock_change;
+    setText('lock-mode', change ? lockDe(change.to) : s.lock_mode === s.flap_mode ? lockDe(s.lock_mode)
         : `${lockDe(s.lock_mode)} (${lockDe(s.flap_mode)})`);
     const [look, help] = LOCK_LOOK[s.flap_mode] ?? ['', ''];
     const icon = document.getElementById('lock-icon');
-    icon.className = `state-icon ${look}`;
+    icon.className = `state-icon ${change ? '' : look}`;     // not yet that of the flap
     icon.querySelector('use').setAttribute('href', look === 'open' ? '#i-unlock' : '#i-lock');
-    setText('lock-help', help);
+    setText('lock-help', change ? L(`${CHANGE_STEPS[change.step]} (bisher ${lockDe(s.flap_mode)})`, `${CHANGE_STEPS[change.step]} (so far ${s.flap_mode})`) : help);
+    const failed = document.getElementById('lock-failed');
+    failed.hidden = !!change || !s.lock_failed;
+    failed.textContent = failed.hidden ? '' : L(`Nicht geändert: ${de(s.lock_failed)}`, `Not changed: ${s.lock_failed}`);
     document.querySelectorAll('#lock-controls button').forEach(button => {
-        const current = button.value === s.lock_mode;
-        button.disabled = !ready;
+        const current = button.value === (change ? change.to : s.lock_mode);
+        button.disabled = !ready || !!change;
         button.classList.toggle('active', current);
         button.setAttribute('aria-pressed', current);
     });
@@ -683,7 +710,7 @@ function showStatus(s) {
     showControls(s);
     // a command is confirmed within seconds
     clearTimeout(soon);
-    if (/^(sending|another command)/.test(s.command_status)) soon = setTimeout(refreshStatus, 3000);
+    if (s.lock_change || s.pets.some(pet => pet.change) || /^(sending|another command)/.test(s.command_status)) soon = setTimeout(refreshStatus, 3000);
     showChips('new-chips', s.new_chips, L('Neuer Chip', 'New chip'));
     showPassages(s);
 }
@@ -978,7 +1005,11 @@ function restoreViewState() {
     if (back && !location.hash && back[0] !== 'start') location.replace(`#${back[0]}`);    // marked in the menu too
     showView();
     // the pets and passages come with the first status: only then is the page as long as before
-    return () => { if (back && back[0] === currentView()) window.scrollTo(0, back[1]); };
+    return () => {
+        if (!back) return;
+        if (back[0] === currentView()) window.scrollTo(0, back[1]);
+        setTimeout(refreshStatus, 1000);    // the hub may have answered before taking up what was sent
+    };
 }
 document.addEventListener('submit', event => { if (!event.defaultPrevented) saveViewState(); });
 const scrollBack = restoreViewState();

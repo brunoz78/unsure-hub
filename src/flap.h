@@ -335,6 +335,11 @@ typedef struct {
         int64_t give_up_ms;     // 0 until it was sent for the last time
     } sent;
     bool refuses;           // the flap left the latest command unacknowledged
+    struct {                    // the latest change that failed, told until asked again or changed
+        char lock[64], access[64];      // why, "" = none
+        int lock_was, access_was;       // the mode and access then
+        int slot;               // pet of that access
+    } failure;
     int refused_pet;        // set while publishing a pet whose access could not be changed
     int curfew_sent, curfew_applied;    // lock mode of the hub curfew, -1 = none yet
     int64_t curfew_retry_ms;
@@ -571,6 +576,19 @@ int flap_reported_lock(const flap_t *f);
 // Sets what a pet may do (FLAP_ACCESS_*). Like a lock mode, it waits for a command in flight;
 // only the latest wish of each is kept.
 void flap_request_access(flap_t *f, int slot, int access, int64_t now_ms);
+// How far a change asked for has come, until the flap confirms it: a flap delivers what it still
+// has waiting before that, which may take a minute.
+typedef enum {
+    FLAP_CHANGE_NONE, FLAP_CHANGE_WAITING,      // for the command in flight
+    FLAP_CHANGE_SENDING, FLAP_CHANGE_RECEIVED
+} flap_change_t;
+// Of the access of a pet, set in *to: FLAP_ACCESS_*, -1 for the removal of its chip.
+flap_change_t flap_access_change(const flap_t *f, int slot, int *to);
+flap_change_t flap_lock_change(const flap_t *f, int *to);       // to: FLAP_LOCK_*
+const char *flap_change_name(flap_change_t change);     // "waiting", "sending", "received", or NULL
+// Why the latest change failed, NULL if it did not.
+const char *flap_access_failure(const flap_t *f, int slot);
+const char *flap_lock_failure(const flap_t *f);
 // Removes the chip of a pet from the memory of the flap, as the official hub does when a pet
 // is deleted there; the pet stays configured here. The value it writes is deduced, see
 // REC_DELETED in record.h.

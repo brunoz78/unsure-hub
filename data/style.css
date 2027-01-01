@@ -857,6 +857,16 @@ details details {
     padding: 16px
 }
 
+.change {
+    margin: 8px 0;
+    color: var(--muted);
+    font-size: .875rem
+}
+
+.change.failed {
+    color: var(--red)
+}
+
 .pet-head {
     display: flex;
     justify-content: space-between;

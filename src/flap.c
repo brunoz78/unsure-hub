@@ -778,6 +778,8 @@ static void fail_cmd(flap_t *f, const char *reason, int target)
     const char *name = tgt >= 0 ? flap_lock_name(tgt) : "unknown";
     f->pending_target = -1;
     snprintf(f->cmd_status, sizeof f->cmd_status, "failed: %s", reason);
+    snprintf(f->failure.lock, sizeof f->failure.lock, "%s", reason);
+    f->failure.lock_was = f->st.lock_mode;
     flog(f, "LOCK COMMAND FAILED (%s): %s - flap remains %s", name, reason, flap_lock_name(f->st.lock_mode));
     if (f->ops.command_failed) f->ops.command_failed(f->ops.ctx, name, reason);
     publish(f, FLAP_PUB_LOCK, 0);
@@ -948,6 +950,9 @@ static void report_pet_failure(flap_t *f, int slot, uint8_t access, const char *
     flap_pet_name(f, slot, pet, sizeof pet);
     snprintf(target, sizeof target, "%s %s", pet, access_name(access));
     snprintf(f->cmd_status, sizeof f->cmd_status, "failed: %s", reason);
+    snprintf(f->failure.access, sizeof f->failure.access, "%s", reason);
+    f->failure.slot = slot;
+    f->failure.access_was = flap_pet_access(f, slot);
     flog(f, "ACCESS COMMAND FAILED (%s): %s", target, reason);
     if (f->ops.command_failed) f->ops.command_failed(f->ops.ctx, target, reason);
     publish(f, FLAP_PUB_LOCK, 0);
@@ -2199,6 +2204,7 @@ void flap_request_access(flap_t *f, int slot, int mode, int64_t now_ms)
 {
     if (!flap_pet_known(f, slot) || mode < 0 || mode >= FLAP_ACCESS_COUNT) return;
     f->waiting.access[slot - 1] = 0;
+    if (f->failure.slot == slot) f->failure.access[0] = '\0';
     // no access waits for the removal of the same chip
     bool may_wait = !(f->pending_pet == slot && f->pending_access == REC_DELETED);
     if (!request_chip(f, slot, ACCESS_VALUES[mode], may_wait, now_ms)) return;
@@ -2206,6 +2212,51 @@ void flap_request_access(flap_t *f, int slot, int mode, int64_t now_ms)
     f->waiting.access_until_ms[slot - 1] = now_ms + FLAP_WAIT_MS;
     flog(f, "ACCESS: slot %d %s waits for the command in flight", slot, flap_access_name(mode));
     show_waiting(f, BUSY);
+}
+
+flap_change_t flap_access_change(const flap_t *f, int slot, int *to)
+{
+    if (slot < 1 || slot > FLAP_MAX_PETS) return FLAP_CHANGE_NONE;
+    if (f->waiting.access[slot - 1]) {      // the latest wish
+        *to = f->waiting.access[slot - 1] - 1;
+        return FLAP_CHANGE_WAITING;
+    }
+    if (f->pending_pet != slot) return FLAP_CHANGE_NONE;
+    *to = access_of_value(f->pending_access);
+    return f->sent.acked ? FLAP_CHANGE_RECEIVED : FLAP_CHANGE_SENDING;
+}
+
+flap_change_t flap_lock_change(const flap_t *f, int *to)
+{
+    if (f->waiting.lock) {
+        *to = f->waiting.mode;
+        return FLAP_CHANGE_WAITING;
+    }
+    if (f->pending_target < 0) return FLAP_CHANGE_NONE;
+    *to = f->pending_target;
+    return f->sent.acked ? FLAP_CHANGE_RECEIVED : FLAP_CHANGE_SENDING;
+}
+
+const char *flap_change_name(flap_change_t change)
+{
+    switch (change) {
+    case FLAP_CHANGE_WAITING:  return "waiting";
+    case FLAP_CHANGE_SENDING:  return "sending";
+    case FLAP_CHANGE_RECEIVED: return "received";
+    default:                   return NULL;
+    }
+}
+
+const char *flap_access_failure(const flap_t *f, int slot)
+{
+    if (!f->failure.access[0] || f->failure.slot != slot) return NULL;
+    // changed since: it was confirmed late
+    return flap_pet_access(f, slot) == f->failure.access_was ? f->failure.access : NULL;
+}
+
+const char *flap_lock_failure(const flap_t *f)
+{
+    return f->failure.lock[0] && f->st.lock_mode == f->failure.lock_was ? f->failure.lock : NULL;
 }
 
 void flap_refuse_removal(flap_t *f, int slot, const char *reason)
@@ -2217,6 +2268,7 @@ void flap_request_removal(flap_t *f, int slot, int64_t now_ms)
 {
     if (!flap_pet_known(f, slot)) return;
     f->waiting.access[slot - 1] = 0;
+    if (f->failure.slot == slot) f->failure.access[0] = '\0';
     request_chip(f, slot, REC_DELETED, false, now_ms);
 }
 
@@ -2378,6 +2430,7 @@ void flap_command_progress(flap_t *f, bool acked)
 void flap_request_lock(flap_t *f, int mode, int64_t now_ms)
 {
     if (mode < 0 || mode >= FLAP_LOCK_COUNT) return;
+    f->failure.lock[0] = '\0';
     if (f->clock.step) clock_abort(f, "a lock command takes priority");
     if (f->schedule.step) {
         if (mode == FLAP_LOCK_CURFEW) {
@@ -2416,6 +2469,7 @@ void flap_request_lock(flap_t *f, int mode, int64_t now_ms)
     }
     f->pending_target = mode;
     f->pending_deadline_ms = now_ms + FLAP_CMD_TIMEOUT_MS;
+    memset(&f->sent, 0, sizeof f->sent);
     snprintf(f->cmd_status, sizeof f->cmd_status, "sending %s", flap_lock_name(mode));
     if (!f->ops.send_lock || !f->ops.send_lock(f->ops.ctx, mode)) {
         fail_cmd(f, "session key not set on the radio", mode);

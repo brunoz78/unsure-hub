@@ -349,6 +349,20 @@ static void add_opt_string(cJSON *o, const char *key, const char *value)
     else cJSON_AddNullToObject(o, key);
 }
 
+// A change on its way to the flap, null without one, and why the latest one failed.
+static void add_change(cJSON *o, const char *key, flap_change_t change, const char *to,
+                       const char *failed_key, const char *failure)
+{
+    if (change == FLAP_CHANGE_NONE) {
+        cJSON_AddNullToObject(o, key);
+    } else {
+        cJSON *c = cJSON_AddObjectToObject(o, key);
+        add_opt_string(c, "to", to);
+        cJSON_AddStringToObject(c, "step", flap_change_name(change));
+    }
+    add_opt_string(o, failed_key, failure);
+}
+
 static void add_hhmm(cJSON *o, const char *key, unsigned minutes)
 {
     char text[6];
@@ -510,6 +524,9 @@ static void send_status(json_stream_t *js, const bridge_status_t *s)
     cJSON_AddBoolToObject(clock, "record_confirmed", rec_confirmed);
     cJSON_AddStringToObject(o, "lock_mode", flap_lock_name(flap_reported_lock(f)));
     cJSON_AddStringToObject(o, "flap_mode", flap_lock_name(f->st.lock_mode));
+    int to = -1;
+    flap_change_t change = flap_lock_change(f, &to);
+    add_change(o, "lock_change", change, to < 0 ? NULL : flap_lock_name(to), "lock_failed", flap_lock_failure(f));
     cJSON_AddStringToObject(o, "command_status", f->cmd_status);
     cJSON_AddBoolToObject(o, "refuses_commands", flap_refuses_commands(f));
     char key_assign[96];
@@ -616,6 +633,10 @@ static void send_status(json_stream_t *js, const bridge_status_t *s)
         add_opt_string(pet, "chip", chip);
         int access = flap_pet_access(f, i + 1);
         add_opt_string(pet, "access", access < 0 ? NULL : flap_access_name(access));
+        int wanted = -1;
+        flap_change_t step = flap_access_change(f, i + 1, &wanted);
+        add_change(pet, "change", step, wanted < 0 ? NULL : flap_access_name(wanted),
+                   "change_failed", flap_access_failure(f, i + 1));
         cJSON_AddItemToArray(pets, pet);
     }
     json_flush(js);

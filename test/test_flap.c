@@ -1743,6 +1743,94 @@ static flap_t make_two_pets(uint8_t chip_1[REC_TARGET_LEN])
     return f;
 }
 
+// What the page shows of a change asked for, until the flap confirms it.
+static void test_change_of_access_is_followed(void)
+{
+    uint8_t chip_1[REC_TARGET_LEN];
+    flap_t f = make_two_pets(chip_1);
+    int to = 99;
+    CHECK(flap_access_change(&f, 2, &to) == FLAP_CHANGE_NONE && !flap_access_failure(&f, 2));
+    flap_request_access(&f, 2, FLAP_ACCESS_INDOOR, 10000);
+    CHECK(flap_access_change(&f, 2, &to) == FLAP_CHANGE_SENDING && to == FLAP_ACCESS_INDOOR);
+    CHECK(flap_access_change(&f, 1, &to) == FLAP_CHANGE_NONE);
+    flap_command_progress(&f, false);
+    CHECK(flap_access_change(&f, 2, &to) == FLAP_CHANGE_SENDING);
+    flap_command_progress(&f, true);
+    CHECK(flap_access_change(&f, 2, &to) == FLAP_CHANGE_RECEIVED && to == FLAP_ACCESS_INDOOR);
+
+    // one which waits for it, and the latest wish for a pet whose command is on its way
+    flap_request_access(&f, 1, FLAP_ACCESS_LOCKED, 11000);
+    CHECK(flap_access_change(&f, 1, &to) == FLAP_CHANGE_WAITING && to == FLAP_ACCESS_LOCKED);
+    flap_request_access(&f, 2, FLAP_ACCESS_KEEP_OUT, 12000);
+    CHECK(flap_access_change(&f, 2, &to) == FLAP_CHANGE_WAITING && to == FLAP_ACCESS_KEEP_OUT);
+    flap_request_access(&f, 2, FLAP_ACCESS_INDOOR, 13000);
+    CHECK(flap_access_change(&f, 2, &to) == FLAP_CHANGE_RECEIVED && to == FLAP_ACCESS_INDOOR);
+
+    confirm_access(&f, CHIP_2, REC_INDOOR, 6, 15000);
+    CHECK(flap_access_change(&f, 2, &to) == FLAP_CHANGE_NONE && !flap_access_failure(&f, 2));
+    flap_tick(&f, utc_at(UTC + 16), 16000);
+    CHECK(flap_access_change(&f, 1, &to) == FLAP_CHANGE_SENDING);      // not yet received itself
+    confirm_access(&f, chip_1, REC_LOCKED, 5, 20000);
+
+    flap_request_removal(&f, 2, 30000);
+    CHECK(flap_access_change(&f, 2, &to) == FLAP_CHANGE_SENDING && to == -1);
+}
+
+static void test_failed_change_of_access_is_told(void)
+{
+    uint8_t chip_1[REC_TARGET_LEN];
+    flap_t f = make_two_pets(chip_1);
+    int to;
+    flap_request_access(&f, 2, FLAP_ACCESS_INDOOR, 10000);
+    flap_tick(&f, utc_at(UTC + 100), 10000 + FLAP_REC_TIMEOUT_MS);
+    CHECK(flap_access_change(&f, 2, &to) == FLAP_CHANGE_NONE);
+    CHECK(flap_access_failure(&f, 2) && strstr(flap_access_failure(&f, 2), "timeout") && !flap_access_failure(&f, 1));
+    // confirmed late after all
+    confirm_access(&f, CHIP_2, REC_INDOOR, 6, 110000);
+    CHECK(!flap_access_failure(&f, 2));
+    // asking again leaves it behind
+    flap_request_access(&f, 2, FLAP_ACCESS_OUTDOOR, 120000);
+    flap_tick(&f, utc_at(UTC + 220), 120000 + FLAP_REC_TIMEOUT_MS);
+    CHECK(flap_access_failure(&f, 2));
+    flap_request_access(&f, 2, FLAP_ACCESS_OUTDOOR, 230000);
+    CHECK(!flap_access_failure(&f, 2) && flap_access_change(&f, 2, &to) == FLAP_CHANGE_SENDING);
+}
+
+static void test_change_of_lock_is_followed(void)
+{
+    uint8_t chip_1[REC_TARGET_LEN];
+    flap_t f = make_two_pets(chip_1);
+    int to = 99;
+    CHECK(flap_lock_change(&f, &to) == FLAP_CHANGE_NONE && !flap_lock_failure(&f));
+    flap_request_access(&f, 2, FLAP_ACCESS_INDOOR, 10000);
+    flap_request_lock(&f, FLAP_LOCK_LOCKED, 11000);
+    CHECK(flap_lock_change(&f, &to) == FLAP_CHANGE_WAITING && to == FLAP_LOCK_LOCKED);
+    flap_command_progress(&f, true);
+    confirm_access(&f, CHIP_2, REC_INDOOR, 6, 15000);
+    flap_tick(&f, utc_at(UTC + 16), 16000);
+    CHECK(flap_lock_change(&f, &to) == FLAP_CHANGE_SENDING && to == FLAP_LOCK_LOCKED);
+    flap_command_progress(&f, true);
+    CHECK(flap_lock_change(&f, &to) == FLAP_CHANGE_RECEIVED);
+    confirm(&f, REC_LOCKED, UTC + 20, 20000);
+    CHECK(flap_lock_change(&f, &to) == FLAP_CHANGE_NONE && !flap_lock_failure(&f));
+
+    flap_request_lock(&f, FLAP_LOCK_UNLOCKED, 30000);
+    CHECK(flap_lock_change(&f, &to) == FLAP_CHANGE_SENDING);
+    flap_tick(&f, utc_at(UTC + 120), 30000 + FLAP_REC_TIMEOUT_MS);
+    CHECK(flap_lock_change(&f, &to) == FLAP_CHANGE_NONE && flap_lock_failure(&f));
+    CHECK(!strncmp(flap_lock_failure(&f), "timeout", 7));
+    flap_request_lock(&f, FLAP_LOCK_UNLOCKED, 130000);
+    CHECK(!flap_lock_failure(&f));
+
+    // a flap without records: a command received before says nothing about the next
+    flap_t r = make(true, false);
+    flap_request_lock(&r, FLAP_LOCK_LOCKED, 0);
+    flap_command_progress(&r, true);
+    CHECK(flap_lock_change(&r, &to) == FLAP_CHANGE_RECEIVED && to == FLAP_LOCK_LOCKED);
+    flap_request_lock(&r, FLAP_LOCK_UNLOCKED, 5000);
+    CHECK(flap_lock_change(&r, &to) == FLAP_CHANGE_SENDING && to == FLAP_LOCK_UNLOCKED);
+}
+
 // Requests made while another command is on its way are sent one after the other.
 static void test_requests_wait_for_the_command_in_flight(void)
 {
@@ -3360,6 +3448,9 @@ int main(void)
     test_records_curfew_not_applied_by_the_hub();
     test_curfew_offered();
     test_records_access_needs_the_place_of_the_chip();
+    test_change_of_access_is_followed();
+    test_failed_change_of_access_is_told();
+    test_change_of_lock_is_followed();
     test_requests_wait_for_the_command_in_flight();
     test_latest_waiting_request_wins();
     test_waiting_request_expires();
