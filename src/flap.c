@@ -1300,7 +1300,7 @@ static void adopt_curfew_from_reading(flap_t *f)
         f->cfg.extra[i].lock_min = used ? lo[i + 1] : 0;
         f->cfg.extra[i].unlock_min = used ? hi[i + 1] : 0;
     }
-    f->dirty = true;
+    f->cfg_dirty = true;    // the times live in cfg: persist them, or they are lost on reboot
     flog(f, "CURFEW: %d window%s from the flap shown in the hub's fields", count, count == 1 ? "" : "s");
 }
 

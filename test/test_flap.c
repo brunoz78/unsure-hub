@@ -3084,6 +3084,7 @@ static void test_curfew_read_fills_fields(void)
     curfew_record_push(entries, raw);
     flap_handle_frame(&f, raw, sizeof raw, utc_at(UTC + 5), 5000);
     CHECK(f.cfg.fallback_lock_min == 1 && f.cfg.fallback_unlock_min == 2);
+    CHECK(!f.cfg_dirty);    // nothing adopted, so nothing to save
 
     // a full, sure reading fills the upper fields with the flap's windows, in local time
     f.deep.key.valid = 1;
@@ -3098,6 +3099,7 @@ static void test_curfew_read_fills_fields(void)
     CHECK(f.cfg.extra[0].on && f.cfg.extra[0].lock_min == 22 * 60 + 30 &&
           f.cfg.extra[0].unlock_min == 22 * 60 + 35);
     CHECK(!f.cfg.extra[1].on && !f.cfg.extra[2].on);
+    CHECK(f.cfg_dirty);    // the adopted times must be persisted, or they are lost on reboot
 }
 
 int main(void)
