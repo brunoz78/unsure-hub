@@ -1,0 +1,475 @@
+# Home Assistant view for the cat flap (German texts), see README.md in this folder.
+# Needs the custom card button-card (HACS). Replace the names Lilli and Rocky
+# and the pictures /local/images/*.jpg with your own; pets are numbered 1 to 8.
+title: Katzentörli
+path: katzentoerli
+icon: mdi:door-sliding-lock
+type: sections
+max_columns: 3
+sections:
+  - type: grid
+    cards:
+      - type: heading
+        heading: Wer ist zu Hause?
+        icon: mdi:cat
+      - type: custom:button-card
+        entity: sensor.catflap_pet_1
+        name: Lilli
+        layout: vertical
+        show_name: true
+        show_state: true
+        show_icon: false
+        show_entity_picture: true
+        entity_picture: /local/images/lilli.jpg
+        size: 100%
+        grid_options:
+          columns: 6
+          rows: auto
+        tap_action:
+          action: more-info
+        state_display: '[[[ var d = entity.state == ''Draussen''; if (!d && entity.state != ''Drinnen'') return ''Hub nicht erreichbar''; var t = entity.attributes.since; return (d ? ''🌿 Draussen'' : ''🏠 Drinnen'') + (t ? '' seit '' + t.slice(0, 5) : ''''); ]]]'
+        styles:
+          card:
+            - border-radius: 14px
+            - padding: 4px
+            - min-height: 130px
+          name:
+            - font-weight: bold
+            - font-size: 26px
+            - padding: 4px 0 2px
+          state:
+            - font-size: 15px
+            - font-weight: bold
+            - white-space: normal
+          entity_picture:
+            - border-radius: 12px
+        state:
+          - value: Drinnen
+            styles:
+              card:
+                - background-color: rgba(76,175,80,0.2)
+                - border: '2px solid #4caf50'
+          - value: Draussen
+            styles:
+              card:
+                - background-color: rgba(244,67,54,0.2)
+                - border: '2px solid #f44336'
+      - type: custom:button-card
+        entity: sensor.catflap_pet_2
+        name: Rocky
+        layout: vertical
+        show_name: true
+        show_state: true
+        show_icon: false
+        show_entity_picture: true
+        entity_picture: /local/images/rocky.jpg
+        size: 100%
+        grid_options:
+          columns: 6
+          rows: auto
+        tap_action:
+          action: more-info
+        state_display: '[[[ var d = entity.state == ''Draussen''; if (!d && entity.state != ''Drinnen'') return ''Hub nicht erreichbar''; var t = entity.attributes.since; return (d ? ''🌿 Draussen'' : ''🏠 Drinnen'') + (t ? '' seit '' + t.slice(0, 5) : ''''); ]]]'
+        styles:
+          card:
+            - border-radius: 14px
+            - padding: 4px
+            - min-height: 130px
+          name:
+            - font-weight: bold
+            - font-size: 26px
+            - padding: 4px 0 2px
+          state:
+            - font-size: 15px
+            - font-weight: bold
+            - white-space: normal
+          entity_picture:
+            - border-radius: 12px
+        state:
+          - value: Drinnen
+            styles:
+              card:
+                - background-color: rgba(76,175,80,0.2)
+                - border: '2px solid #4caf50'
+          - value: Draussen
+            styles:
+              card:
+                - background-color: rgba(244,67,54,0.2)
+                - border: '2px solid #f44336'
+      - type: custom:button-card
+        entity: select.catflap_pet_1_location
+        name: '[[[ return entity.state == ''Drinnen'' ? ''🚪 Austragen'' : ''🏠 Eintragen''; ]]]'
+        icon: '[[[ return entity.state == ''Drinnen'' ? ''mdi:home-export-outline'' : ''mdi:home-import-outline''; ]]]'
+        show_name: true
+        show_icon: true
+        show_state: false
+        size: 28px
+        grid_options:
+          columns: 6
+          rows: auto
+        tap_action:
+          action: perform-action
+          perform_action: select.select_option
+          target:
+            entity_id: select.catflap_pet_1_location
+          data:
+            option: '[[[ return entity.state == ''Drinnen'' ? ''Draussen'' : ''Drinnen''; ]]]'
+        styles:
+          card:
+            - border-radius: 10px
+            - padding: 8px
+          name:
+            - font-size: 13px
+            - font-weight: bold
+        state:
+          - value: Drinnen
+            styles:
+              card:
+                - background-color: rgba(255,152,0,0.25)
+              name:
+                - color: '#ff9800'
+              icon:
+                - color: '#ff9800'
+          - value: Draussen
+            styles:
+              card:
+                - background-color: rgba(76,175,80,0.25)
+              name:
+                - color: '#4caf50'
+              icon:
+                - color: '#4caf50'
+      - type: custom:button-card
+        entity: select.catflap_pet_2_location
+        name: '[[[ return entity.state == ''Drinnen'' ? ''🚪 Austragen'' : ''🏠 Eintragen''; ]]]'
+        icon: '[[[ return entity.state == ''Drinnen'' ? ''mdi:home-export-outline'' : ''mdi:home-import-outline''; ]]]'
+        show_name: true
+        show_icon: true
+        show_state: false
+        size: 28px
+        grid_options:
+          columns: 6
+          rows: auto
+        tap_action:
+          action: perform-action
+          perform_action: select.select_option
+          target:
+            entity_id: select.catflap_pet_2_location
+          data:
+            option: '[[[ return entity.state == ''Drinnen'' ? ''Draussen'' : ''Drinnen''; ]]]'
+        styles:
+          card:
+            - border-radius: 10px
+            - padding: 8px
+          name:
+            - font-size: 13px
+            - font-weight: bold
+        state:
+          - value: Drinnen
+            styles:
+              card:
+                - background-color: rgba(255,152,0,0.25)
+              name:
+                - color: '#ff9800'
+              icon:
+                - color: '#ff9800'
+          - value: Draussen
+            styles:
+              card:
+                - background-color: rgba(76,175,80,0.25)
+              name:
+                - color: '#4caf50'
+              icon:
+                - color: '#4caf50'
+      - type: tile
+        entity: switch.catflap_pet_1_indoor
+        name: 'Lilli: Nur Wohnung'
+        hide_state: true
+        vertical: false
+        grid_options:
+          columns: 6
+          rows: 2
+        features:
+          - type: toggle
+        color: orange
+      - type: tile
+        entity: switch.catflap_pet_2_indoor
+        name: 'Rocky: Nur Wohnung'
+        hide_state: true
+        vertical: false
+        grid_options:
+          columns: 6
+          rows: 2
+        features:
+          - type: toggle
+        color: orange
+  - type: grid
+    cards:
+      - type: heading
+        heading: Katzentörli
+        icon: mdi:door
+      - type: custom:button-card
+        entity: sensor.catflap_lock_mode
+        show_name: true
+        show_state: false
+        show_label: true
+        show_icon: true
+        size: 44px
+        layout: icon_name_state2nd
+        grid_options:
+          columns: 12
+          rows: auto
+        tap_action:
+          action: more-info
+        icon: '[[[ return {''Entsperrt'': ''mdi:lock-open-variant'', ''Katzen eingesperrt'': ''mdi:home-import-outline'', ''Katzen ausgesperrt'': ''mdi:home-export-outline'', ''Beidseitig gesperrt'': ''mdi:lock'', ''Ausgangssperre'': ''mdi:lock-clock''}[entity.state] || ''mdi:help-circle-outline''; ]]]'
+        name: '[[[ return [''unavailable'', ''unknown''].includes(entity.state) ? ''Hub nicht erreichbar'' : entity.state; ]]]'
+        label: '[[[ var c = entity.attributes.command_status || ''''; if (/^(sending|acked|transmitted|removing)/.test(c)) return ''⏳ Befehl wird übertragen …''; if (c.startsWith(''failed'')) return ''⚠️ Letzter Befehl hat nicht geklappt''; return {''Entsperrt'': ''Angelernte Tiere kommen hinein und hinaus'', ''Katzen eingesperrt'': ''Tiere kommen hinein, aber nicht hinaus'', ''Katzen ausgesperrt'': ''Tiere kommen hinaus, aber nicht hinein'', ''Beidseitig gesperrt'': ''Kein Tier kommt hindurch''}[entity.state] || ''''; ]]]'
+        styles:
+          card:
+            - border-radius: 14px
+            - padding: 14px
+          grid:
+            - grid-template-areas: '"i n" "i l"'
+            - grid-template-columns: 64px 1fr
+          name:
+            - font-size: 24px
+            - font-weight: bold
+            - justify-self: start
+          label:
+            - font-size: 14px
+            - justify-self: start
+            - white-space: normal
+            - text-align: left
+        state:
+          - value: Entsperrt
+            styles:
+              card:
+                - background-color: rgba(76,175,80,0.2)
+                - border: '2px solid #4caf50'
+              icon:
+                - color: '#4caf50'
+          - value: Katzen eingesperrt
+            styles:
+              card:
+                - background-color: rgba(255,152,0,0.2)
+                - border: '2px solid #ff9800'
+              icon:
+                - color: '#ff9800'
+          - value: Katzen ausgesperrt
+            styles:
+              card:
+                - background-color: rgba(255,152,0,0.2)
+                - border: '2px solid #ff9800'
+              icon:
+                - color: '#ff9800'
+          - value: Ausgangssperre
+            styles:
+              card:
+                - background-color: rgba(255,152,0,0.2)
+                - border: '2px solid #ff9800'
+              icon:
+                - color: '#ff9800'
+          - value: Beidseitig gesperrt
+            styles:
+              card:
+                - background-color: rgba(244,67,54,0.2)
+                - border: '2px solid #f44336'
+              icon:
+                - color: '#f44336'
+      - type: custom:button-card
+        entity: sensor.catflap_lock_mode
+        name: Entsperren
+        icon: mdi:lock-open-variant
+        show_state: false
+        size: 30px
+        grid_options:
+          columns: 6
+          rows: auto
+        tap_action:
+          action: perform-action
+          perform_action: select.select_option
+          target:
+            entity_id: select.catflap_lock_mode
+          data:
+            option: Entsperrt
+        styles:
+          card:
+            - border-radius: 10px
+            - padding: 12px 8px
+          name:
+            - font-size: 15px
+            - font-weight: bold
+        state:
+          - value: Entsperrt
+            styles:
+              card:
+                - background-color: var(--primary-color)
+              name:
+                - color: white
+              icon:
+                - color: white
+      - type: custom:button-card
+        entity: sensor.catflap_lock_mode
+        name: Beidseitig sperren
+        icon: mdi:lock
+        show_state: false
+        size: 30px
+        grid_options:
+          columns: 6
+          rows: auto
+        tap_action:
+          action: perform-action
+          perform_action: select.select_option
+          target:
+            entity_id: select.catflap_lock_mode
+          data:
+            option: Beidseitig gesperrt
+          confirmation:
+            text: '[[[ var d = [[''sensor.catflap_pet_1'', ''Lilli''], [''sensor.catflap_pet_2'', ''Rocky'']].filter(p => states[p[0]] && states[p[0]].state == ''Draussen'').map(p => p[1]).join('' und ''); return ''Katzentörli wirklich beidseitig sperren? Keine Katze kommt mehr hinein oder hinaus.'' + (d ? '' Achtung, draussen: '' + d + ''.'' : ''''); ]]]'
+        styles:
+          card:
+            - border-radius: 10px
+            - padding: 12px 8px
+          name:
+            - font-size: 15px
+            - font-weight: bold
+        state:
+          - value: Beidseitig gesperrt
+            styles:
+              card:
+                - background-color: var(--primary-color)
+              name:
+                - color: white
+              icon:
+                - color: white
+      - type: custom:button-card
+        entity: sensor.catflap_lock_mode
+        name: Katzen einsperren
+        icon: mdi:home-import-outline
+        show_state: false
+        size: 30px
+        grid_options:
+          columns: 6
+          rows: auto
+        tap_action:
+          action: perform-action
+          perform_action: select.select_option
+          target:
+            entity_id: select.catflap_lock_mode
+          data:
+            option: Katzen eingesperrt
+          confirmation:
+            text: Katzen wirklich einsperren? Die Katzen kommen nach Hause, aber nicht mehr hinaus.
+        styles:
+          card:
+            - border-radius: 10px
+            - padding: 12px 8px
+          name:
+            - font-size: 15px
+            - font-weight: bold
+        state:
+          - value: Katzen eingesperrt
+            styles:
+              card:
+                - background-color: var(--primary-color)
+              name:
+                - color: white
+              icon:
+                - color: white
+      - type: custom:button-card
+        entity: sensor.catflap_lock_mode
+        name: Katzen aussperren
+        icon: mdi:home-export-outline
+        show_state: false
+        size: 30px
+        grid_options:
+          columns: 6
+          rows: auto
+        tap_action:
+          action: perform-action
+          perform_action: select.select_option
+          target:
+            entity_id: select.catflap_lock_mode
+          data:
+            option: Katzen ausgesperrt
+          confirmation:
+            text: '[[[ var d = [[''sensor.catflap_pet_1'', ''Lilli''], [''sensor.catflap_pet_2'', ''Rocky'']].filter(p => states[p[0]] && states[p[0]].state == ''Draussen'').map(p => p[1]).join('' und ''); return ''Katzen wirklich aussperren? Die Katzen kommen hinaus, aber nicht mehr nach Hause.'' + (d ? '' Achtung, draussen: '' + d + ''.'' : ''''); ]]]'
+        styles:
+          card:
+            - border-radius: 10px
+            - padding: 12px 8px
+          name:
+            - font-size: 15px
+            - font-weight: bold
+        state:
+          - value: Katzen ausgesperrt
+            styles:
+              card:
+                - background-color: var(--primary-color)
+              name:
+                - color: white
+              icon:
+                - color: white
+  - type: grid
+    cards:
+      - type: heading
+        heading: Zustand
+        icon: mdi:heart-pulse
+      - type: tile
+        entity: sensor.catflap_last_event
+        name: Letztes Ereignis
+        color: blue
+        grid_options:
+          columns: 12
+          rows: 1
+      - type: custom:button-card
+        entity: sensor.catflap_signal
+        show_state: false
+        size: 24px
+        layout: icon_name
+        grid_options:
+          columns: 12
+          rows: auto
+        tap_action:
+          action: more-info
+        name: '[[[ if (entity.state == ''unavailable'') return ''Hub nicht erreichbar''; return isNaN(parseInt(entity.state)) ? ''Klappe nicht verbunden'' : ''Klappe verbunden''; ]]]'
+        icon: '[[[ return isNaN(parseInt(entity.state)) ? ''mdi:lan-disconnect'' : ''mdi:lan-connect''; ]]]'
+        styles:
+          card:
+            - border-radius: 12px
+            - padding: 12px
+            - background-color: '[[[ return isNaN(parseInt(entity.state)) ? ''rgba(244,67,54,0.2)'' : ''rgba(76,175,80,0.2)''; ]]]'
+          grid:
+            - grid-template-columns: 40px 1fr
+          name:
+            - justify-self: start
+            - font-weight: bold
+          icon:
+            - color: '[[[ return isNaN(parseInt(entity.state)) ? ''#f44336'' : ''#4caf50''; ]]]'
+      - type: tile
+        entity: sensor.catflap_battery_level
+        name: Batterie
+        color: green
+        grid_options:
+          columns: 6
+          rows: 1
+      - type: tile
+        entity: sensor.catflap_battery
+        name: Spannung
+        color: green
+        grid_options:
+          columns: 6
+          rows: 1
+      - type: tile
+        entity: sensor.catflap_signal
+        name: Signal Klappe
+        color: blue
+        grid_options:
+          columns: 6
+          rows: 1
+      - type: tile
+        entity: sensor.catflap_wifi_signal
+        name: WLAN Hub
+        color: blue
+        grid_options:
+          columns: 6
+          rows: 1

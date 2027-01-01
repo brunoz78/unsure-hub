@@ -277,6 +277,23 @@ Unter **Katzen verwalten** wird jede Katze benannt. **Katze löschen** löscht s
 
 Topics, Nutzdaten, Entitäten und Befehle beschreibt [`MQTT_HOME_ASSISTANT.md`](MQTT_HOME_ASSISTANT.md) (englisch). Ein Beispiel für einen Dashboard-Abschnitt und optionale Automationen liegen in [`homeassistant/`](homeassistant/README.md).
 
+<a id="ha-dashboard"></a>
+
+### Dashboard für Home Assistant
+
+<p align="center">
+  <img src="docs/images/homeassistant.png" width="820" alt="Ansicht in Home Assistant: zwei Katzen mit Foto und Aufenthaltsort, Verriegelung mit vier Knöpfen, letztes Ereignis, Verbindung, Batterie und Signalstärken">
+</p>
+
+Den YAML-Code dieser Ansicht enthält [`homeassistant/dashboard-view.yaml`](homeassistant/dashboard-view.yaml). Die Ansicht zeigt, wer zu Hause ist, stellt Verriegelung und **Nur Wohnung** und korrigiert mit **Austragen** / **Eintragen** den Aufenthaltsort. Vor dem Sperren fragt sie nach. Beim beidseitigen Sperren und beim Aussperren warnt sie, wenn eine Katze draussen ist.
+
+1. In HACS die Karte [button-card](https://github.com/custom-cards/button-card) installieren.
+2. Die Fotos der Katzen in Home Assistant unter `config/www/images/` ablegen. Der Code erwartet `lilli.jpg` und `rocky.jpg`. Wurde der Ordner `www` dabei neu angelegt, Home Assistant neu starten.
+3. Im Dashboard eine neue Ansicht anlegen, in ihren Einstellungen über das Menü mit den drei Punkten den YAML-Editor öffnen und den ganzen Inhalt der Datei einfügen.
+4. Die Namen Lilli und Rocky und die Dateinamen der Fotos durch die eigenen ersetzen. Die Nummer in `catflap_pet_1` ist die Nummer der Katze im Hub.
+
+Die Schalter **Nur Wohnung** gibt es nur bei einer [Klappe mit Records](#command-key). Bei anderen Klappen die beiden Karten mit `switch.catflap_pet_…_indoor` weglassen.
+
 ---
 
 <a id="updates-ueber-wlan"></a>
@@ -444,7 +461,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I src src/ha_text.c src/flap.c src/record.
 | `src/debug_log.c`, `src/status_led.c` | Log der Statusseite, Status-LED |
 | `data/` | Weboberfläche, auf eigener SPIFFS-Partition |
 | `test/` | Tests der reinen C-Module, laufen auf dem Computer |
-| `homeassistant/` | Dashboard-Abschnitt und Automationen mit Installationshinweisen |
+| `homeassistant/` | Dashboard-Ansicht, Dashboard-Abschnitt und Automationen mit Installationshinweisen |
 | `MQTT_HOME_ASSISTANT.md` | MQTT-Topics, Entitäten und Befehle für Home Assistant |
 | `docs/PROTOCOL.md` | Protokollreferenz |
 | `tools/wlan_update.py` | Firmware und Webseiten über WLAN übertragen, ohne PlatformIO |

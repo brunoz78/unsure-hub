@@ -267,6 +267,23 @@ Each pet is named under **Manage pets**. **Delete pet** deletes it in the hub, w
 
 The topics, the payloads, the entities and the commands are described in [`MQTT_HOME_ASSISTANT.md`](MQTT_HOME_ASSISTANT.md). An example dashboard section and optional automations are in [`homeassistant/`](homeassistant/README.md).
 
+<a id="ha-dashboard"></a>
+
+### Dashboard for Home Assistant
+
+<p align="center">
+  <img src="docs/images/homeassistant.png" width="820" alt="View in Home Assistant: two pets with photo and location, the lock with four buttons, last event, connection, battery and signal strengths">
+</p>
+
+The YAML code of this view is in [`homeassistant/dashboard-view.yaml`](homeassistant/dashboard-view.yaml), with German texts. The view shows who is at home, sets the lock and **Nur Wohnung** (indoor only), and corrects the location with **Austragen** / **Eintragen** (mark as out / in). It asks before locking. Before locking both ways or keeping the pets out, it warns if a pet is outside.
+
+1. Install the card [button-card](https://github.com/custom-cards/button-card) in HACS.
+2. Put the photos of the pets into `config/www/images/` of Home Assistant. The code expects `lilli.jpg` and `rocky.jpg`. If you had to create the folder `www`, restart Home Assistant.
+3. Add a view to the dashboard, open the YAML editor from the three-dot menu of its settings and paste the whole content of the file.
+4. Replace the names Lilli and Rocky and the file names of the photos with your own. The number in `catflap_pet_1` is the number of the pet in the hub. When translating the texts, keep the states the hub sends (such as `Drinnen` or `Entsperrt`).
+
+The switches **Nur Wohnung** exist only for a [flap using records](#command-key). For other flaps leave out the two cards with `switch.catflap_pet_…_indoor`.
+
 ---
 
 ## Wireless Updates (OTA)
@@ -427,7 +444,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I src src/flap.c src/record.c src/surenet_
 | `src/debug_log.c`, `src/status_led.c` | debug log of the status page, status LED |
 | `data/` | web interface, on its own SPIFFS partition |
 | `test/` | tests of the plain C modules, run on the computer |
-| `homeassistant/` | dashboard section and automations, with their installation notes |
+| `homeassistant/` | dashboard view, dashboard section and automations, with their installation notes |
 | `MQTT_HOME_ASSISTANT.md` | MQTT topics, Home Assistant entities and commands |
 | `docs/PROTOCOL.md` | protocol reference |
 | `tools/wlan_update.py` | sends the firmware and the web pages over Wi-Fi, without PlatformIO |

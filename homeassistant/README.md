@@ -2,6 +2,10 @@
 
 The hub creates its entities in Home Assistant by itself, with MQTT Discovery (see [`MQTT_HOME_ASSISTANT.md`](../MQTT_HOME_ASSISTANT.md)). The files of this folder are optional.
 
+## Dashboard view
+
+[`dashboard-view.yaml`](dashboard-view.yaml) is a whole view with photos of the pets, the lock buttons and the state of the flap, in German. It needs the custom card button-card. The [main README](../README.en.md#ha-dashboard) shows it and tells how to install it.
+
 ## Dashboard section
 
 [`dashboard-card.yaml`](dashboard-card.yaml) is a section with the location of the first two pets and the lists correcting it, the lock mode, the curfew, the battery and the last event.
