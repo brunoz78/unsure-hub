@@ -2962,6 +2962,47 @@ static void test_curfew_status_is_not_stale(void)
     CHECK(!f.curfew_resolve.status[0] && !f.curfew_write.status[0]);
 }
 
+// A curfew reading keeps asking across the flap's next check-ins rather than giving up after the
+// first minute: a flap using records goes quiet between brief radio windows, so a single attempt
+// seldom lands. It tries for ten minutes, then fails.
+static void test_curfew_read_keeps_trying(void)
+{
+    flap_t f = make_records(true);
+    f.utc = UTC;
+    rec_curfew_entry_t entries[4] = {
+        { .start_hour = 21, .start_min = 0, .end_hour = 5, .end_min = 0, .on = true },
+    };
+
+    spy.backgrounds = 0;
+    flap_read_curfew(&f, 1000);
+    CHECK(f.curfew_read.pending && spy.backgrounds == 1 && strstr(f.curfew_read.status, "reading"));
+
+    // the minute passes with no answer: it does not fail, it asks again
+    flap_tick(&f, utc_at(UTC + 70), 1000 + 61000);
+    CHECK(f.curfew_read.pending && spy.backgrounds == 2 && !strstr(f.curfew_read.status, "failed"));
+
+    // and once more
+    flap_tick(&f, utc_at(UTC + 140), 1000 + 2 * 61000);
+    CHECK(f.curfew_read.pending && spy.backgrounds == 3);
+
+    // the flap answers during one of the windows: the reading is kept and the retrying stops
+    uint8_t raw[80];
+    curfew_memory_report(entries, raw);
+    flap_handle_frame(&f, raw, sizeof raw, utc_at(UTC + 150), 1000 + 2 * 61000 + 5000);
+    CHECK(f.curfew_read.got && !f.curfew_read.pending && !f.curfew_read.queued);
+    CHECK(!f.curfew_read.status[0] && f.curfew_read.deadline_ms == 0);
+
+    // with no answer for the whole ten-minute window, it finally gives up
+    flap_t g = make_records(true);
+    g.utc = UTC;
+    spy.backgrounds = 0;
+    flap_read_curfew(&g, 0);
+    for (int i = 1; i <= 12; i++) flap_tick(&g, utc_at(UTC + 70 * i), (int64_t)i * 61000);
+    CHECK(!g.curfew_read.pending && !g.curfew_read.queued);
+    CHECK(strstr(g.curfew_read.status, "ten minutes"));
+    CHECK(spy.backgrounds >= 9 && spy.backgrounds <= 11);
+}
+
 int main(void)
 {
     test_learns_key_and_pushes_after_parity();
@@ -2978,6 +3019,7 @@ int main(void)
     test_resolve_curfew_key();
     test_chained_curfew_write();
     test_curfew_status_is_not_stale();
+    test_curfew_read_keeps_trying();
     test_records_curfew_other_windows();
     test_command_status_failures();
     test_curfew_written_into_the_flap();

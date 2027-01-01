@@ -27,6 +27,7 @@
 #define FLAP_ACK_WAIT_MS     10000      // for its acknowledgement after the last of them
 #define FLAP_WAIT_MS         120000     // longest wait of a request for the command in flight
 #define FLAP_CURFEW_RETRY_MS 60000     // after a lock change of the curfew which failed
+#define FLAP_CURFEW_READ_MS  600000    // keep re-asking a curfew reading this long before giving up
 #define FLAP_PENDING_FRAMES  8          // commands and reports kept for a key learnt later
 // reading the memory of a flap using records
 #define FLAP_LIST_WAIT_MS    20000     // after the flap connects
@@ -371,6 +372,7 @@ typedef struct {
         uint8_t reach[4];        // rec_read_curfew's reach for each
         bool pending;            // "Read the curfew from the flap" sent, its answer not in yet
         bool queued;             // another command was in the way: retried once it clears (flap_tick)
+        int64_t deadline_ms;     // keep asking across the flap's check-ins until this, then give up
         char status[80];         // of that request: empty once got, so the table speaks for it
     } curfew_read;
     struct {                    // extending the deep key into a curfew record's entries, from

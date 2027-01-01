@@ -1217,6 +1217,10 @@ static bool flap_busy_briefly(const flap_t *f)
 static void read_curfew(flap_t *f, int64_t now_ms)
 {
     f->curfew_read.queued = false;
+    // a flap using records answers only in its own brief radio windows, so one attempt seldom
+    // lands: keep asking across its check-ins until this window is up (flap_tick re-queues each
+    // time an attempt goes unanswered). The window is set once, when the reading first starts.
+    if (f->curfew_read.deadline_ms <= now_ms) f->curfew_read.deadline_ms = now_ms + FLAP_CURFEW_READ_MS;
     if (flap_busy_briefly(f)) {
         f->curfew_read.queued = true;
         snprintf(f->curfew_read.status, sizeof f->curfew_read.status,
@@ -1299,6 +1303,8 @@ static void probe_curfew(flap_t *f, const uint8_t *b, size_t n)
     if (!rec_read_curfew(k, reach, b, n, f->curfew_read.entries, f->curfew_read.reach)) return;
     f->curfew_read.got = true;
     f->curfew_read.pending = false;
+    f->curfew_read.queued = false;
+    f->curfew_read.deadline_ms = 0;     // answered: stop the retrying across the flap's check-ins
     f->curfew_read.status[0] = '\0';
     f->dirty = true;
     char line[200] = "";
@@ -1888,9 +1894,14 @@ void flap_note_session_open(flap_t *f, const uint8_t *b, size_t n)
     if (n < 4 || n > sizeof f->session_open.bytes) return;
     if (f->session_open.pending && f->session_open.hdr[0] == b[2] && f->session_open.hdr[1] == b[3]) return;
     if (f->session_open.hdr[0] != b[2] || f->session_open.hdr[1] != b[3]) {
-        // read or written in the session before: not to be shown as if it were of this one
+        // read or written in the session before: not to be shown as if it were of this one. A
+        // reading still being retried cannot carry over either -- its command key was that
+        // session's -- so abandon it rather than keep asking with a key the flap no longer knows.
         f->curfew_read.got = false;
-        if (!f->curfew_read.pending && !f->curfew_read.queued) f->curfew_read.status[0] = '\0';
+        f->curfew_read.pending = false;
+        f->curfew_read.queued = false;
+        f->curfew_read.deadline_ms = 0;
+        f->curfew_read.status[0] = '\0';
         if (!f->curfew_resolve.pending && !f->curfew_resolve.queued) f->curfew_resolve.status[0] = '\0';
         forget_curfew_write(f);
         f->dirty = true;
@@ -2403,7 +2414,16 @@ void flap_tick(flap_t *f, flap_time_t t, int64_t now_ms)
         }
         if (f->curfew_read.pending) {
             f->curfew_read.pending = false;
-            snprintf(f->curfew_read.status, sizeof f->curfew_read.status, "failed: no answer from the flap");
+            if (now_ms < f->curfew_read.deadline_ms) {
+                // still within the window: ask again at the flap's next check-in (flap_tick below)
+                f->curfew_read.queued = true;
+                snprintf(f->curfew_read.status, sizeof f->curfew_read.status,
+                         "the flap has not answered yet, still trying...");
+            } else {
+                f->curfew_read.deadline_ms = 0;
+                snprintf(f->curfew_read.status, sizeof f->curfew_read.status,
+                         "failed: no answer from the flap in ten minutes");
+            }
         }
     }
     if (f->time_set.pending && now_ms >= f->time_set.deadline_ms) {

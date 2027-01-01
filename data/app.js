@@ -30,6 +30,8 @@ const TEXTS_DE = {
     'acknowledged by the flap': 'von der Klappe bestätigt',
     // writing the curfew into a flap using records, and reading it back
     "reading the flap's memory...": 'liest den Speicher der Klappe …',
+    'the flap has not answered yet, still trying...': 'die Klappe hat noch nicht geantwortet, versucht es weiter …',
+    'no answer from the flap in ten minutes': 'in zehn Minuten keine Antwort der Klappe',
     'confirmed in the flap\'s memory': 'im Speicher der Klappe bestätigt',
     'acknowledged; the reading is too short to confirm it': 'bestätigt; die Rücklesung ist zu kurz, um es zu sichern',
     'acknowledged, but the flap\'s memory differs': 'bestätigt, aber der Speicher der Klappe weicht ab',
