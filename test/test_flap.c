@@ -3003,6 +3003,59 @@ static void test_curfew_read_keeps_trying(void)
     CHECK(spy.backgrounds >= 9 && spy.backgrounds <= 11);
 }
 
+// The flap replays its stored curfew record on its own, between requests: the curfew record comes
+// in as a report's first (only) record of type REC_CURFEW, with no state request asked.
+static void curfew_record_push(const rec_curfew_entry_t entries[4], uint8_t raw[80])
+{
+    rec_key_t zero = { .valid = 1 };
+    uint8_t cmd[REC_CURFEW_LEN];
+    rec_build_curfew(&zero, NULL, 1, UTC, entries, cmd);   // type at cmd[6], entries at cmd[22]
+    uint8_t plain[80] = { 0 };
+    plain[4] = 80 - 2;
+    plain[6] = 52;                                    // CURFEW_RECORD length: the first record
+    memcpy(plain + 7, cmd + 6, REC_CURFEW_LEN - 6);   // type 0x12 at plain[7], entries at plain[23]
+    raw[0] = 0x01;
+    raw[1] = 0x55;
+    memcpy(raw + 2, HDR, 2);
+    for (size_t i = 4; i < 80; i++) raw[i] = (uint8_t)(plain[i] ^ key((int)i));
+    raw[5] = 0x42;
+}
+
+// A curfew record the flap sends by itself, with nothing asked of it, is taken in all the same --
+// the Sure hub simply hears it. The active "read" button (flap_read_curfew) still works; this just
+// also catches an unasked record, so one passive check-in is enough.
+static void test_curfew_read_passive(void)
+{
+    flap_t f = make_records(true);
+    f.utc = UTC;
+    // a deep key reaching the whole record, as a solved session would have
+    f.deep.key.valid = 1;
+    memcpy(f.deep.key.hdr, HDR, 2);
+    f.deep.key.raw5 = 0x42;
+    for (int i = 0; i < REC_DEEP_KEY_LEN; i++) f.deep.key.k[i] = key(i);
+    f.deep.key.reach = REC_DEEP_KEY_LEN;
+
+    rec_curfew_entry_t entries[4] = {
+        { .start_hour = 21, .start_min = 0, .end_hour = 5, .end_min = 30, .on = true },
+        { .start_hour = 2, .start_min = 15, .end_hour = 2, .end_min = 45, .on = false },
+    };
+
+    // nothing is being read: no active request, no retry pending
+    CHECK(!f.curfew_read.got && !f.curfew_read.pending && !f.probe.pending);
+
+    // the flap sends its curfew record unasked: it is taken in, reach and entries as read
+    uint8_t raw[80];
+    curfew_record_push(entries, raw);
+    flap_handle_frame(&f, raw, sizeof raw, utc_at(UTC + 5), 5000);
+    CHECK(f.curfew_read.got && !f.curfew_read.pending && !f.curfew_read.queued);
+    for (int i = 0; i < 4; i++) {
+        CHECK(f.curfew_read.reach[i] == 9);
+        CHECK(f.curfew_read.entries[i].on == entries[i].on);
+        CHECK(f.curfew_read.entries[i].start_min == entries[i].start_min);
+        CHECK(f.curfew_read.entries[i].end_min == entries[i].end_min);
+    }
+}
+
 int main(void)
 {
     test_learns_key_and_pushes_after_parity();
@@ -3020,6 +3073,7 @@ int main(void)
     test_chained_curfew_write();
     test_curfew_status_is_not_stale();
     test_curfew_read_keeps_trying();
+    test_curfew_read_passive();
     test_records_curfew_other_windows();
     test_command_status_failures();
     test_curfew_written_into_the_flap();

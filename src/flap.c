@@ -1258,40 +1258,14 @@ static bool describe_report(const flap_t *f, const uint8_t *b, size_t n, uint8_t
 
 static bool same_window(const rec_curfew_entry_t *a, const rec_curfew_entry_t *b);
 
-// The curfew record of a report answering a state request of type REC_CURFEW, decoded as far
-// as the command key reaches, or further with a deep key already solved (rec_solve_further)
-// for this same session -- usually nothing of it either way, both falling short of byte 35.
-static void probe_curfew(flap_t *f, const uint8_t *b, size_t n)
+// Reads a curfew record out of a report -- whether it answers a state request or the flap sent it
+// on its own -- decoded as far as the command key reaches, or further with a deep key already
+// solved for this same session. Takes the reading in and stops any retry. Does nothing (the last
+// reading stays) if no curfew record turns up within what the key reaches.
+static void apply_curfew_reading(flap_t *f, const uint8_t *b, size_t n)
 {
     const rec_key_t *key = &f->st.records.key;
     bool deep_matches = f->deep.key.valid && f->deep.key.hdr[0] == key->hdr[0] && f->deep.key.hdr[1] == key->hdr[1];
-    if (f->curfew_resolve.pending) {
-        f->curfew_resolve.pending = false;
-        // jumps straight to the entries over whatever lies before them, unread -- no capture
-        // needed; only a command long enough to reach them (rec_extend_curfew_key) grows
-        // reach itself, which this never touches
-        int added = rec_jump_curfew_key(&f->deep.key, key, b, n, f->curfew_resolve.entries, f->utc);
-        if (added == 0 && deep_matches && !f->deep.key.entries_known) added = rec_extend_curfew_key(&f->deep.key, b, n, f->curfew_resolve.entries);
-        rec_curfew_entry_t found_entries[4];
-        uint8_t found_reach[4];
-        bool found = rec_read_curfew(key->k, REC_KEY_LEN, b, n, found_entries, found_reach);
-        if (added > 0) {
-            snprintf(f->curfew_resolve.status, sizeof f->curfew_resolve.status,
-                     "solved %d more byte%s of the entries", added, added == 1 ? "" : "s");
-        } else if (added < 0) {
-            snprintf(f->curfew_resolve.status, sizeof f->curfew_resolve.status,
-                     "failed: disagreed with what the flap already confirmed -- wrong table?");
-        } else if (found) {
-            snprintf(f->curfew_resolve.status, sizeof f->curfew_resolve.status,
-                     "failed: nothing more to solve from this reading");
-        } else {
-            snprintf(f->curfew_resolve.status, sizeof f->curfew_resolve.status,
-                     "failed: no curfew record found in this reading");
-        }
-        flog(f, "CURFEW KEY: %s", f->curfew_resolve.status);
-        f->dirty = true;
-        deep_matches = f->deep.key.valid && f->deep.key.hdr[0] == key->hdr[0] && f->deep.key.hdr[1] == key->hdr[1];
-    }
     const uint8_t *k = key->k;
     size_t reach = REC_KEY_LEN;
     if (deep_matches) {
@@ -1336,6 +1310,42 @@ static void probe_curfew(flap_t *f, const uint8_t *b, size_t n)
                  : same ? "confirmed in the flap's memory" : "acknowledged, but the flap's memory differs");
         flog(f, "CURFEW WRITE: %s", f->curfew_write.status);
     }
+}
+
+// The curfew record of a report answering a state request of type REC_CURFEW, decoded as far
+// as the command key reaches, or further with a deep key already solved (rec_solve_further)
+// for this same session -- usually nothing of it either way, both falling short of byte 35.
+static void probe_curfew(flap_t *f, const uint8_t *b, size_t n)
+{
+    const rec_key_t *key = &f->st.records.key;
+    bool deep_matches = f->deep.key.valid && f->deep.key.hdr[0] == key->hdr[0] && f->deep.key.hdr[1] == key->hdr[1];
+    if (f->curfew_resolve.pending) {
+        f->curfew_resolve.pending = false;
+        // jumps straight to the entries over whatever lies before them, unread -- no capture
+        // needed; only a command long enough to reach them (rec_extend_curfew_key) grows
+        // reach itself, which this never touches
+        int added = rec_jump_curfew_key(&f->deep.key, key, b, n, f->curfew_resolve.entries, f->utc);
+        if (added == 0 && deep_matches && !f->deep.key.entries_known) added = rec_extend_curfew_key(&f->deep.key, b, n, f->curfew_resolve.entries);
+        rec_curfew_entry_t found_entries[4];
+        uint8_t found_reach[4];
+        bool found = rec_read_curfew(key->k, REC_KEY_LEN, b, n, found_entries, found_reach);
+        if (added > 0) {
+            snprintf(f->curfew_resolve.status, sizeof f->curfew_resolve.status,
+                     "solved %d more byte%s of the entries", added, added == 1 ? "" : "s");
+        } else if (added < 0) {
+            snprintf(f->curfew_resolve.status, sizeof f->curfew_resolve.status,
+                     "failed: disagreed with what the flap already confirmed -- wrong table?");
+        } else if (found) {
+            snprintf(f->curfew_resolve.status, sizeof f->curfew_resolve.status,
+                     "failed: nothing more to solve from this reading");
+        } else {
+            snprintf(f->curfew_resolve.status, sizeof f->curfew_resolve.status,
+                     "failed: no curfew record found in this reading");
+        }
+        flog(f, "CURFEW KEY: %s", f->curfew_resolve.status);
+        f->dirty = true;
+    }
+    apply_curfew_reading(f, b, n);
 }
 
 // Logs a report heard while a state was asked for, and acknowledges its record.
@@ -4057,6 +4067,14 @@ void flap_handle_frame(flap_t *f, const uint8_t *b, size_t n, flap_time_t t, int
         // a pet was added with the button of the flap, which then reports its chip: reading the
         // memory gives its place and access, and adds it as a pet
         flog(f, "CHIPS: a pet was added at the flap");
+        flap_connected(f, now_ms);
+        return;
+    }
+    if (rec_report_type(&f->st.records.key, b, n) == REC_CURFEW) {
+        // the flap replays its stored curfew record on its own (resync); the Sure hub simply hears
+        // it. Take the reading without having asked -- the active "read" button (flap_read_curfew)
+        // still works, this just also catches an unasked record, so a passive check-in is enough.
+        apply_curfew_reading(f, b, n);
         flap_connected(f, now_ms);
         return;
     }
