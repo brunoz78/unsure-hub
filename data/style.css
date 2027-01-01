@@ -356,6 +356,12 @@ h2 .muted {
     gap: 16px
 }
 
+/* beside two cards, not one, where there is room for two columns */
+#view-diagnostics .stack {
+    grid-row: span 2;
+    align-content: start
+}
+
 .card details .field {
     margin-top: 6px
 }
@@ -778,6 +784,59 @@ details details {
     margin: 0;
     font-weight: 550;
     overflow-wrap: anywhere
+}
+
+.info-grid .full {
+    grid-column: 1 / -1
+}
+
+.info-grid dd small {
+    display: block;
+    font-weight: 400
+}
+
+/* a button with what it does below it */
+.action {
+    margin-top: 16px
+}
+
+.action .controls {
+    margin: 0
+}
+
+.action small {
+    display: block;
+    margin-top: 6px
+}
+
+/* ---- the addresses heard ---- */
+
+.heard {
+    margin-top: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow-wrap: anywhere
+}
+
+.heard-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0 12px
+}
+
+.heard-head strong {
+    display: inline-block
+}
+
+.heard-head strong::first-letter {
+    text-transform: uppercase
+}
+
+.heard form {
+    margin-top: 8px
 }
 
 /* ---- the pets ---- */
