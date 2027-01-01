@@ -536,6 +536,7 @@ bool flap_state_size_ok(size_t size)
 {
     // the state only grows at its end: one size per earlier layout
     return size == sizeof(flap_state_t) ||
+           size == offsetof(flap_state_t, deep_master) ||    // before the assigned master was kept
            size == offsetof(flap_state_t, learnt) + FLAP_LEARNT_KEYS_V1 * sizeof(rec_key_t) ||
            size == offsetof(flap_state_t, learnt) ||
            size == offsetof(flap_state_t, hub_curfew) ||
@@ -558,6 +559,18 @@ void flap_init(flap_t *f, const flap_cfg_t *cfg, const flap_ops_t *ops, const fl
         // the hub no longer applies a curfew by radio to a flap using records (it keeps its curfew
         // in its own memory); retire any stored flag so a saved one cannot switch the old path on
         f->st.hub_curfew = 0;
+        // rebuild the deep key from the saved master of the assigned session, so a records flap's
+        // curfew windows decode again after a restart (the deep key itself is never saved); only
+        // while the saved master still belongs to the current command key's session
+        if (f->st.deep_master_valid && f->st.records.key.valid &&
+            f->st.records.key.hdr[0] == f->st.deep_master_hdr[0] &&
+            f->st.records.key.hdr[1] == f->st.deep_master_hdr[1]) {
+            rec_deep_key_from_master(&f->deep.key, f->st.deep_master, f->st.deep_master_hdr,
+                                     f->st.deep_master_raw5);
+            f->deep.type = 0;
+            snprintf(f->deep.status, sizeof f->deep.status,
+                     "aus dem gespeicherten Schlüssel wiederhergestellt");
+        }
     } else {
         f->st.version = FLAP_STATE_VERSION;
         f->st.active = -1;
@@ -3810,6 +3823,11 @@ static void assign_install(flap_t *f, const rec_key_t *key)
     rec_deep_key_from_master(&f->deep.key, f->assign.master, key->hdr, key->raw5);
     f->deep.type = 0;                   // not decoded from a captured command
     snprintf(f->deep.status, sizeof f->deep.status, "aus dem vergebenen Schlüssel abgeleitet");
+    // keep the master so the deep key can be rebuilt after a restart (it is never saved itself)
+    memcpy(f->st.deep_master, f->assign.master, 16);
+    memcpy(f->st.deep_master_hdr, key->hdr, 2);
+    f->st.deep_master_raw5 = key->raw5;
+    f->st.deep_master_valid = true;
     assign_prove_session(f, key);
     f->dirty = true;
     f->assign.phase = FLAP_ASSIGN_IDLE;

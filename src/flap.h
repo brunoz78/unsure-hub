@@ -233,6 +233,13 @@ typedef struct {
     // command keys the keysearch learnt, by session: a flap goes back to a session it used
     // before (after a battery change), whose key is the same; checked before it is used again
     rec_key_t learnt[FLAP_LEARNT_KEYS]; // states saved before it existed end here
+    // the 16-byte master of an assigned session. The deep key (which reaches a flap's curfew
+    // windows) is never saved, but it is deterministic from this master, so it is rebuilt from
+    // here on boot -- only while deep_master_hdr still matches the command key's session.
+    uint8_t deep_master[16];            // states saved before it existed end here
+    uint8_t deep_master_hdr[2];
+    uint8_t deep_master_raw5;
+    bool deep_master_valid;
 } flap_state_t;
 
 typedef struct {

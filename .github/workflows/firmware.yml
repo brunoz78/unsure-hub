@@ -45,6 +45,12 @@ jobs:
           gcc -std=gnu11 -Wall -Wextra -Werror -I src \
             src/ha_text.c src/flap.c src/record.c src/surenet_key.c test/test_ha_text.c -lm -o /tmp/test_ha_text
           /tmp/test_ha_text
+          gcc -std=gnu11 -Wall -Wextra -Werror -I src \
+            src/flap.c src/record.c src/surenet_key.c test/test_assign.c -lm -o /tmp/test_assign
+          /tmp/test_assign
+          gcc -std=gnu11 -Wall -Wextra -Werror -I src \
+            src/surenet_key.c test/test_surenet_key.c -lm -o /tmp/test_surenet_key
+          /tmp/test_surenet_key
 
   build-firmware:
     runs-on: ubuntu-latest

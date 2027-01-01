@@ -2701,7 +2701,8 @@ static void test_states_of_earlier_firmwares_load(void)
     CHECK(flap_state_size_ok(808));     // before the hub curfew
     CHECK(flap_state_size_ok(812));     // before the keys learnt by session
     CHECK(flap_state_size_ok(1068));    // with eight of them
-    CHECK(flap_state_size_ok(1836) && sizeof(flap_state_t) == 1836);
+    CHECK(flap_state_size_ok(1836));    // before the assigned master was kept
+    CHECK(flap_state_size_ok(1856) && sizeof(flap_state_t) == 1856);
     CHECK(!flap_state_size_ok(0) && !flap_state_size_ok(706) && !flap_state_size_ok(816));
 }
 

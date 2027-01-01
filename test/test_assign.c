@@ -216,12 +216,51 @@ static void test_assign_times_out_without_confirmation(void)
     CHECK(strstr(st, "fehlgeschlagen"));
 }
 
+// The deep key is rebuilt from the saved master on the next boot, so a records flap's curfew
+// windows still decode after a restart without assigning the key again.
+static void test_deep_key_restored_after_restart(void)
+{
+    flap_cfg_t cfg = { 0 };
+    flap_ops_t ops = make_ops();
+    flap_t f;
+    flap_init(&f, &cfg, &ops, NULL);
+
+    uint8_t master[16];
+    for (int i = 0; i < 16; i++) master[i] = (uint8_t)(0x31 + i);
+    flap_assign_key(&f, master, 1000);
+    flap_background_acked(&f);
+    const uint8_t hdr[2] = { 0x77, 0x04 };
+    uint8_t plain[46], frame[46];
+    size_t n = make_setting_report(plain, sizeof plain);
+    seal_report(master, hdr, 0x2b, 0x55, plain, n, frame);
+    flap_time_t t = { 0 };
+    flap_handle_frame(&f, frame, n, t, 3000);
+    CHECK(f.deep.key.valid && f.deep.key.reach == REC_DEEP_KEY_LEN);   // the live deep key
+
+    // "reboot": a fresh flap loading the saved state rebuilds the deep key from the saved master
+    flap_t g;
+    flap_init(&g, &cfg, &ops, &f.st);
+    CHECK(g.st.records.key.valid && g.st.records.key.hdr[0] == 0x77 && g.st.records.key.hdr[1] == 0x04);
+    CHECK(g.deep.key.valid && g.deep.key.reach == REC_DEEP_KEY_LEN);
+    CHECK(g.deep.key.hdr[0] == 0x77 && g.deep.key.hdr[1] == 0x04);
+    CHECK(rec_curfew_entry_verified(&g.st.records.key, &g.deep.key, 3));
+    CHECK(flap_curfew_offered(&g, false));        // the curfew menu is offered again
+
+    // an old saved state (no master) still loads, just without a deep key, as before
+    flap_state_t old = f.st;
+    old.deep_master_valid = false;
+    flap_t h;
+    flap_init(&h, &cfg, &ops, &old);
+    CHECK(h.st.records.key.valid && !h.deep.key.valid);
+}
+
 int main(void)
 {
     test_key_from_master_decodes_report();
     test_wrong_master_is_rejected();
     test_deep_key_from_master_reaches_curfew();
     test_assign_installs_on_confirming_report();
+    test_deep_key_restored_after_restart();
     test_assign_times_out_without_confirmation();
     printf("all assign tests passed\n");
     return 0;
