@@ -3699,13 +3699,46 @@ static bool assign_send(flap_t *f)
     return f->ops.send_probe(f->ops.ctx, frame, sizeof frame);
 }
 
+// Sets the session of an assigned key up as verified and proven outright. We dictated the key, so
+// the whole keystream -- including the clock bytes k[11]/k[12] -- is known for certain; the
+// even/odd-hour clock dance the keysearch needs (it learns k[11] together with the flap's hour and
+// must see two hours to tell the offset apart) is not needed here. Installing the radio key this
+// way (flap_sync_key) unblocks the register-based clock sync and the lock commands, which a freshly
+// searched, not-yet-verified session cannot do. A later report whose time does not line up is then
+// read as the flap's own clock being wrong (observe_clock_key's session_proven branch sets
+// clock.flap_wrong), never as the key being wrong -- which we know it is not, so it is never revoked.
+static void assign_prove_session(flap_t *f, const rec_key_t *key)
+{
+    uint8_t ks[REC_KEY_LEN];
+    sn_keystream(ks, REC_KEY_LEN, f->assign.master);
+    int idx = find_session(f, key->hdr);
+    flap_session_t *s = &f->st.sessions[idx];
+    for (int i = 4; i < REC_KEY_LEN; i++) set_k(s, i, ks[i - 2]);
+    uint8_t chk = 0x2C;                 // a 12-byte report has XOR(plain[4..11]) == 0x2C (solve_k10)
+    for (int i = 4; i <= 11; i++) chk ^= s->k[i];
+    s->chk12 = chk;
+    s->has_chk12 = true;
+    s->hours = 0xFFFFFFu;               // proven outright: k[11] is certain, not inferred from hours
+    s->verified = true;
+    f->st.active = (int8_t)idx;
+    f->dirty = true;
+    flap_sync_key(f);                   // push the key to the radio now that the session is verified
+}
+
 // Installs a key confirmed against a report as the command key of the session, exactly as the
-// keysearch does on success, and ends the assignment.
+// keysearch does on success, and ends the assignment. Because the hub dictated the key it also
+// installs the deep key from the same master (so the longer records -- a report's curfew entries --
+// decode at once) and marks the session verified and proven, which a searched key only becomes
+// over time; a re-key is then immediately as capable as a session matured through normal use.
 static void assign_install(flap_t *f, const rec_key_t *key)
 {
     f->st.records.key = *key;
     ks_remember(f, key);
     f->ks.state = KS_DONE;              // nothing left to search for this session
+    rec_deep_key_from_master(&f->deep.key, f->assign.master, key->hdr, key->raw5);
+    f->deep.type = 0;                   // not decoded from a captured command
+    snprintf(f->deep.status, sizeof f->deep.status, "aus dem vergebenen Schlüssel abgeleitet");
+    assign_prove_session(f, key);
     f->dirty = true;
     f->assign.phase = FLAP_ASSIGN_IDLE;
     f->assign.deadline_ms = 0;

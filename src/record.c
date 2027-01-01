@@ -877,6 +877,22 @@ void rec_key_from_master(rec_key_t *key, const uint8_t master[16], const uint8_t
     for (int i = 4; i < REC_KEY_LEN; i++) key->k[i] = ks[i - 2];
 }
 
+void rec_deep_key_from_master(rec_deep_key_t *key, const uint8_t master[16], const uint8_t hdr[2], uint8_t raw5)
+{
+    memset(key, 0, sizeof *key);
+    key->valid = 1;
+    key->hdr[0] = hdr[0];
+    key->hdr[1] = hdr[1];
+    key->raw5 = raw5;
+    key->number = 0x0400;
+    // the same keystream and alignment as the command key (key->k[i] enciphers frame byte i,
+    // i.e. keystream[i-2]), carried out to the full REC_DEEP_KEY_LEN the master can produce
+    uint8_t ks[REC_DEEP_KEY_LEN];
+    sn_keystream(ks, REC_DEEP_KEY_LEN, master);
+    for (int i = 4; i < REC_DEEP_KEY_LEN; i++) key->k[i] = ks[i - 2];
+    key->reach = REC_DEEP_KEY_LEN;      // bytes 4..REC_DEEP_KEY_LEN-1 of k are all known
+}
+
 bool rec_key_fits(const rec_key_t *key, const uint8_t *b, size_t n)
 {
     if (!key->valid || n <= REC_SETTING_LEN || n > 127 || b[0] != 0x01) return false;

@@ -81,10 +81,15 @@ static void test_wrong_master_is_rejected(void)
 static uint8_t probe[64];       // the last frame the hub queued as a background probe
 static size_t probe_n;
 static int probe_count;
+static uint8_t set_key_hdr[2], set_key_k[8], set_key_chk12;     // the radio key the hub installed
+static int set_key_count;
 static void lg(void *c, const char *m) { (void)c; (void)m; }
 static void pub(void *c, flap_pub_t w, int s) { (void)c; (void)w; (void)s; }
 static bool send_probe(void *c, const uint8_t *fr, size_t n) {
     (void)c; memcpy(probe, fr, n); probe_n = n; probe_count++; return true;
+}
+static void sk(void *c, const uint8_t hdr[2], const uint8_t k4_11[8], uint8_t chk12) {
+    (void)c; memcpy(set_key_hdr, hdr, 2); memcpy(set_key_k, k4_11, 8); set_key_chk12 = chk12; set_key_count++;
 }
 
 static flap_ops_t make_ops(void)
@@ -93,7 +98,32 @@ static flap_ops_t make_ops(void)
     ops.publish = pub;
     ops.log = lg;
     ops.send_probe = send_probe;
+    ops.set_key = sk;
     return ops;
+}
+
+// The deep key derived from an assigned master reaches a report's curfew entries, which the
+// command key alone never does.
+static void test_deep_key_from_master_reaches_curfew(void)
+{
+    uint8_t master[16];
+    for (int i = 0; i < 16; i++) master[i] = (uint8_t)(0x31 + i);
+    const uint8_t hdr[2] = { 0x77, 0x04 };
+    rec_key_t key;
+    rec_key_from_master(&key, master, hdr, 0x2b);
+    rec_deep_key_t deep;
+    rec_deep_key_from_master(&deep, master, hdr, 0x2b);
+
+    CHECK(deep.valid && deep.hdr[0] == 0x77 && deep.hdr[1] == 0x04 && deep.raw5 == 0x2b);
+    CHECK(deep.reach == REC_DEEP_KEY_LEN);
+    uint8_t ks[REC_DEEP_KEY_LEN];
+    sn_keystream(ks, sizeof ks, master);
+    for (int i = 4; i < REC_DEEP_KEY_LEN; i++) CHECK(deep.k[i] == ks[i - 2]);    // incl. well past the command key
+    for (int i = 4; i < REC_KEY_LEN; i++) CHECK(deep.k[i] == key.k[i]);          // overlaps the command key
+    for (int n = 0; n < 4; n++) CHECK(rec_curfew_entry_verified(&key, &deep, n));
+    bool any = false;
+    for (int n = 0; n < 4; n++) any |= rec_curfew_entry_verified(&key, NULL, n);
+    CHECK(!any);
 }
 
 static void test_assign_installs_on_confirming_report(void)
@@ -103,6 +133,7 @@ static void test_assign_installs_on_confirming_report(void)
     flap_t f;
     flap_init(&f, &cfg, &ops, NULL);
     probe_count = 0;
+    set_key_count = 0;
 
     uint8_t master[16];
     for (int i = 0; i < 16; i++) master[i] = (uint8_t)(0x31 + i);
@@ -131,6 +162,24 @@ static void test_assign_installs_on_confirming_report(void)
     // the installed key reads the flap's reports
     rec_setting_t s;
     CHECK(rec_read_report(&f.st.records.key, frame, n, &s));
+
+    // we dictated the key, so the session is verified and proven outright -- no even/odd-hour
+    // clock dance needed, unlike a searched key
+    CHECK(flap_key_verified(&f));
+    CHECK(flap_key_proven(&f));
+    // the deep key was derived from the master and reaches a report's curfew entries
+    CHECK(f.deep.key.valid && f.deep.key.reach == REC_DEEP_KEY_LEN);
+    CHECK(f.deep.key.hdr[0] == 0x77 && f.deep.key.hdr[1] == 0x04);
+    CHECK(rec_curfew_entry_verified(&f.st.records.key, &f.deep.key, 3));
+    // the radio key was installed (so the register-based clock sync and lock commands work)
+    CHECK(set_key_count >= 1);
+    CHECK(set_key_hdr[0] == 0x77 && set_key_hdr[1] == 0x04);
+    uint8_t ks[REC_KEY_LEN];
+    sn_keystream(ks, sizeof ks, master);
+    for (int i = 4; i <= 11; i++) CHECK(set_key_k[i - 4] == ks[i - 2]);
+    uint8_t chk = 0x2c;
+    for (int i = 4; i <= 11; i++) chk ^= ks[i - 2];
+    CHECK(set_key_chk12 == chk);
 }
 
 static void test_assign_times_out_without_confirmation(void)
@@ -171,6 +220,7 @@ int main(void)
 {
     test_key_from_master_decodes_report();
     test_wrong_master_is_rejected();
+    test_deep_key_from_master_reaches_curfew();
     test_assign_installs_on_confirming_report();
     test_assign_times_out_without_confirmation();
     printf("all assign tests passed\n");

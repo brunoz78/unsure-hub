@@ -305,6 +305,12 @@ void rec_to_hex(const uint8_t *b, size_t n, char *out);
 // one that master itself drives (sn_keystream), aligned so key->k[i] enciphers frame byte i.
 // key->number starts at 0x0400, as a freshly searched key does.
 void rec_key_from_master(rec_key_t *key, const uint8_t master[16], const uint8_t hdr[2], uint8_t raw5);
+// A deep key from the same 16 byte master the hub assigned to the flap: the whole keystream the
+// master drives reaches as far as anything this hub decodes (a curfew command, a report's curfew
+// entries), so reach is set to the maximum REC_DEEP_KEY_LEN at once -- no capture to solve it from
+// is needed, unlike rec_solve_further, because the hub itself dictated the key. entries_known stays
+// zero: reach already covers the entries, so no jump past an unread gap is required.
+void rec_deep_key_from_master(rec_deep_key_t *key, const uint8_t master[16], const uint8_t hdr[2], uint8_t raw5);
 // Whether key decrypts b (n bytes) to a plausible report of its session: byte 0 is 0x01, the
 // session header matches, the decrypted total length equals the frame length, the first record's
 // length fits inside it, and its type is one the flap is known to send. A wrong key passes this
