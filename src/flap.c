@@ -2145,6 +2145,10 @@ static bool clock_write(flap_t *f, uint16_t reg, uint8_t value, int64_t now_ms)
 // The minute is written first: the flap cannot roll over to the next hour right after.
 static void clock_tick(flap_t *f, flap_time_t t, int64_t now_ms)
 {
+    // A flap using records keeps its clock over records (see flap_set_time / the KS_CLOCK step), not
+    // the registers written below; those writes it never acknowledges, so attempting them only times
+    // out and retries. Leave its clock to the record path, as flap_write_curfew leaves its curfew.
+    if (f->st.records.key.valid) return;
     if (f->clock.step) {
         if (!f->clock.acked) {
             if (now_ms >= f->clock.deadline_ms) clock_abort(f, "no answer from the flap");

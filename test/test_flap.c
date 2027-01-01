@@ -681,6 +681,20 @@ static void test_clock_sync_failures(void)
     CHECK(spy.failures == 1);
 }
 
+// A flap using records keeps its clock over records, not the registers clock_tick writes. Even an
+// assigned key (a verified session alongside the records key) must not make the hub write the clock
+// registers, which such a flap never acknowledges -- the radio attempt would only repeat and time out.
+static void test_records_flap_skips_register_clock(void)
+{
+    flap_t f = proven();
+    f.st.records.key.valid = 1;                      // same flap now recognised as using records
+    int64_t ms = 100000000;
+    flap_tick(&f, at(10, 20, 10), ms);              // a time that would trigger a register write
+    CHECK(spy.writes == 0 && !f.clock.step && !f.clock.synced);
+    flap_tick(&f, at(11, 20, 10), ms + FLAP_CLOCK_PERIOD_MS);    // and still none a period later
+    CHECK(spy.writes == 0);
+}
+
 static void test_rename_and_unnamed_pets(void)
 {
     flap_t f = make(true, false);
@@ -3046,6 +3060,7 @@ int main(void)
     test_clock_sync_sequence();
     test_clock_sync_on_dst_and_wrong_flap_clock();
     test_clock_sync_failures();
+    test_records_flap_skips_register_clock();
     test_rename_and_unnamed_pets();
     test_long_report_needs_a_chip_number_and_a_direction();
     test_long_report_labelled_when_coming_in();
