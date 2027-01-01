@@ -809,7 +809,10 @@ bool rec_read_answer(const rec_key_t *key, const uint8_t *b, size_t n, uint16_t 
 bool rec_read_ack_of(const rec_key_t *key, const uint8_t *b, size_t n, uint16_t number, uint8_t type)
 {
     uint8_t p[REC_KEY_LEN] = { 0 };
-    if (n != REC_BARE_ACK_LEN || !open_report(key, b, n, p)) return false;
+    // at least a bare ack: the flap may follow the acknowledgement with another record in the same
+    // report (a passage of a pet standing at the flap), making it longer; the ack is still its
+    // first record, at bytes 6..15, which the command key reaches whatever follows it
+    if (n < REC_BARE_ACK_LEN || !open_report(key, b, n, p)) return false;
     return p[6] == ACK_RECORD && p[7] == TYPE_ACK && !p[8] && p[9] == (uint8_t)number &&
            p[10] == (uint8_t)(number >> 8) && p[15] == type;
 }

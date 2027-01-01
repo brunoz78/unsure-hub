@@ -314,6 +314,15 @@ static void test_list_request_answer_and_ack(void)
     q[15] = 0x01;       // acknowledges a request, not a setting
     seal(bare, 19, q, false);
     CHECK(!rec_read_ack(&key, bare, 19, 0x0cfd));
+    // the ack may ride a longer report when the flap piggybacks another record: it is the first
+    // record, and must still be read (captured 2027-01-01: a curfew write acked in a 30-byte
+    // report, the acknowledgement followed by a passage of the pet standing at the flap)
+    uint8_t big[30], g[30] = { [4] = 28, [5] = 0x91, [6] = 11, [9] = 0xfd, [10] = 0x0c, [15] = REC_CURFEW,
+                               [18] = 10, [19] = REC_PASSAGE };
+    seal(big, 30, g, false);
+    CHECK(rec_read_ack_of(&key, big, 30, 0x0cfd, REC_CURFEW));
+    CHECK(!rec_read_ack_of(&key, big, 30, 0x0cfc, REC_CURFEW));   // a different command number
+    CHECK(!rec_read_ack_of(&key, big, 30, 0x0cfd, 0x11));          // a different record type
     CHECK(rec_report_type(&key, a, 38) == 0x00);
     CHECK(rec_report_type(&key, c.r, 69) == 0x11);
 

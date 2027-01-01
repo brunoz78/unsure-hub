@@ -329,12 +329,29 @@ function showCurfew(s, ready) {
     const canWrite = byHub && write && Array.isArray(write.verified) && write.verified.some(Boolean);
     document.getElementById('curfew-flap').hidden = !canWrite;
     if (canWrite) {
+        // the curfew can now be stored in the flap, so the "hub only" warning and mark no longer
+        // apply; they stay for the fallback where only the hub keeps the curfew (no deep key)
+        document.getElementById('curfew-warning').hidden = true;
+        setText('curfew-mark', '');
         setText('curfew-flap-note', L('Schreibt die Fenster oben als eigene Ausgangssperre in die Klappe (Zeiten in UTC, wie die übrige Ausgangssperre). Sie gilt dann auch bei Ausfall von Hub, Strom oder Funk.',
             'Writes the windows above into the flap as its own curfew (times in UTC, like the rest of the curfew). It then holds even if the hub, its power or the radio fails.'));
         document.getElementById('curfew-flap-write').textContent = L('Zeiten in die Klappe schreiben', 'Write the times to the flap');
         document.getElementById('curfew-flap-read').textContent = L('Aus der Klappe lesen', 'Read from the flap');
         const status = de(write.status) || de(s.curfew_read_status) || '';
         setText('curfew-flap-status', status);
+        // what "Aus der Klappe lesen" last found the flap holding, so the read has a visible result
+        const memory = document.getElementById('curfew-flap-memory');
+        const mem = s.curfew_memory;
+        if (Array.isArray(mem)) {
+            const hhmm = t => t ? `${String(t.hour).padStart(2, '0')}:${String(t.minute).padStart(2, '0')}` : '??:??';
+            const on = mem.filter(w => w.on && w.reach >= 9).map(w => `${hhmm(w.start)}–${hhmm(w.end)}`);
+            const partial = mem.some(w => w.reach < 9);
+            memory.textContent = L('In der Klappe: ', 'In the flap: ')
+                + (on.length ? `${on.join(' · ')} ${L('(ein)', '(on)')}` : L('keine Sperre aktiv', 'no curfew on'))
+                + (partial ? L(' — teils nicht lesbar', ' — partly unreadable') : '');
+        } else {
+            memory.textContent = '';
+        }
     }
 }
 
