@@ -4255,7 +4255,8 @@ void flap_checkin(flap_t *f, const uint8_t *b, size_t n, flap_time_t t, int64_t 
 static void ack_report(flap_t *f, const uint8_t *b, size_t n, int64_t now_ms)
 {
     if (!flap_command_key_ready(f) || !f->utc || f->probe.pending) return;
-    if (!memcmp(f->ks.hdr, b + 2, 2) && f->ks.state != KS_DONE) return;   // the keysearch acknowledges its own
+    // the keysearch acknowledges its own, until it has the whole key and only sets the clock
+    if (!memcmp(f->ks.hdr, b + 2, 2) && f->ks.state != KS_DONE && f->ks.state != KS_CLOCK) return;
     const rec_key_t *key = &f->st.records.key;
     if (n < 19 || b[2] != key->hdr[0] || b[3] != key->hdr[1]) return;
     if ((uint8_t)(b[4] ^ key->k[4]) != (uint8_t)(n - 2)) return;

@@ -3326,6 +3326,22 @@ static void test_reading_still_acks_a_foreign_record(void)
     CHECK(spy.backgrounds >= 1);    // the flap's own record is acknowledged despite the reading
 }
 
+// After a restart of the hub, the key learnt before is checked and the clock of the flap is set. The
+// key is complete by then: a passage made meanwhile left without its acknowledgement blocked the
+// flap, which took no command any more (2027-01-01, 23:02:50).
+static void test_record_is_acknowledged_while_the_clock_is_set(void)
+{
+    flap_t f = make_records(true);
+    f.utc = UTC;
+    memcpy(f.ks.hdr, HDR, 2);
+    f.ks.state = 4;              // KS_CLOCK
+    f.ks.clock_utc = UTC;
+    spy.backgrounds = 0;
+    feed_passage(&f, 0x8c, LUNA, REC_STAYED_OUT, 5000);
+    CHECK(spy.backgrounds == 1);
+    check_background(&f, 0x00, 0x8c, REC_PASSAGE, 0, 0);
+}
+
 // Reading the chips takes minutes after every reconnect: a curfew reading does not wait for it.
 // It takes the radio at once, and the chips are read again only when the curfew is done with.
 static void test_curfew_read_goes_before_the_chips(void)
@@ -3517,6 +3533,7 @@ int main(void)
     test_curfew_read_fills_fields();
     test_curfew_read_keeps_the_windows_which_are_off();
     test_reading_still_acks_a_foreign_record();
+    test_record_is_acknowledged_while_the_clock_is_set();
     test_records_curfew_other_windows();
     test_command_status_failures();
     test_curfew_written_into_the_flap();
