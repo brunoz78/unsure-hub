@@ -790,6 +790,7 @@ static void op_log(void *ctx, const char *msg)
     snprintf(topic, sizeof topic, "%s/debug", g_cfg.mqtt_prefix);
     publish_raw(topic, msg, 0, false);
 }
+static int op_utc_offset(void *ctx) { (void)ctx; return bridge_utc_offset_min(); }
 
 // ---- pet names ----
 
@@ -1478,6 +1479,7 @@ void bridge_start(void)
         .sync_key = op_sync_key,
         .send_probe = op_send_probe,
         .log = op_log,
+        .utc_offset_min = op_utc_offset,
     };
     bool have = load_state(&s_saved);       // s_saved: a copy of its own would only take memory
     s_lock = xSemaphoreCreateMutex();

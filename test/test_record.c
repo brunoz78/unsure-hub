@@ -1,6 +1,6 @@
 // Host unit tests for src/record.c.
 //
-//   gcc -std=gnu11 -Wall -Wextra -Werror -I src src/record.c test/test_record.c -o test_record && ./test_record
+//   gcc -std=gnu11 -Wall -Wextra -Werror -I src src/record.c src/surenet_key.c test/test_record.c -o test_record && ./test_record
 #include "record.h"
 
 #include <stdio.h>

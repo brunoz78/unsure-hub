@@ -254,6 +254,9 @@ typedef struct {
     // The same in the background, sent at one check-in only.
     bool (*send_probe)(void *ctx, const uint8_t *frame, size_t n);
     void (*log)(void *ctx, const char *msg);
+    // Minutes local time is ahead of UTC right now (DST included); for showing a curfew read
+    // back from the flap (kept in UTC) in the hub's own fields. May be NULL (taken as 0).
+    int (*utc_offset_min)(void *ctx);
 } flap_ops_t;
 
 typedef struct {

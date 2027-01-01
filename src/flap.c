@@ -1258,6 +1258,39 @@ static bool describe_report(const flap_t *f, const uint8_t *b, size_t n, uint8_t
 
 static bool same_window(const rec_curfew_entry_t *a, const rec_curfew_entry_t *b);
 
+// Shows a curfew just read from the flap in the hub's own curfew fields (cfg), so the fields
+// always match what is really in the flap -- whether it was just written there or read back.
+// The flap keeps the times in UTC; the fields are local, so each window is shifted by the hub's
+// current UTC offset (DST included). Only a reading that decoded every entry (reach >= 9) is
+// taken, so a guessed time is never shown. The ON windows fill the fields in order (window 1 =
+// the first, the rest the extra windows); OFF windows (the flap's 12:00-12:05 placeholders) are
+// left out. Nothing is written back to the flap.
+static void adopt_curfew_from_reading(flap_t *f)
+{
+    for (int i = 0; i < 4; i++) if (f->curfew_read.reach[i] < 9) return;
+    int off = f->ops.utc_offset_min ? f->ops.utc_offset_min(f->ops.ctx) : 0;
+    uint16_t lo[4], hi[4];
+    int count = 0;
+    for (int i = 0; i < 4; i++) {
+        rec_curfew_entry_t e = f->curfew_read.entries[i];
+        if (!e.on) continue;
+        rec_curfew_shift(&e, off);      // UTC on the air -> local in the fields
+        lo[count] = (uint16_t)(e.start_hour * 60 + e.start_min);
+        hi[count] = (uint16_t)(e.end_hour * 60 + e.end_min);
+        count++;
+    }
+    f->cfg.fallback_lock_min = count ? lo[0] : 0;
+    f->cfg.fallback_unlock_min = count ? hi[0] : 0;
+    for (int i = 0; i < FLAP_CURFEW_EXTRA; i++) {
+        bool used = i + 1 < count;
+        f->cfg.extra[i].on = used;
+        f->cfg.extra[i].lock_min = used ? lo[i + 1] : 0;
+        f->cfg.extra[i].unlock_min = used ? hi[i + 1] : 0;
+    }
+    f->dirty = true;
+    flog(f, "CURFEW: %d window%s from the flap shown in the hub's fields", count, count == 1 ? "" : "s");
+}
+
 // Reads a curfew record out of a report -- whether it answers a state request or the flap sent it
 // on its own -- decoded as far as the command key reaches, or further with a deep key already
 // solved for this same session. Takes the reading in and stops any retry. Does nothing (the last
@@ -1310,6 +1343,7 @@ static void apply_curfew_reading(flap_t *f, const uint8_t *b, size_t n)
                  : same ? "confirmed in the flap's memory" : "acknowledged, but the flap's memory differs");
         flog(f, "CURFEW WRITE: %s", f->curfew_write.status);
     }
+    adopt_curfew_from_reading(f);
 }
 
 // The curfew record of a report answering a state request of type REC_CURFEW, decoded as far

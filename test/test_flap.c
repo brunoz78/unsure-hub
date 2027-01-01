@@ -1,6 +1,6 @@
 // Host unit tests for src/flap.c.
 //
-//   gcc -std=gnu11 -Wall -Wextra -Werror -I src src/flap.c src/record.c test/test_flap.c -lm -o test_flap && ./test_flap
+//   gcc -std=gnu11 -Wall -Wextra -Werror -I src src/flap.c src/record.c src/surenet_key.c test/test_flap.c -lm -o test_flap && ./test_flap
 #include "flap.h"
 
 #include <stdio.h>
@@ -22,6 +22,7 @@ static struct {
     bool lock_ok, write_ok;
     uint8_t k4_11[8], chk12;
     char reason[128];
+    int utc_offset;
 } spy;
 
 static void on_publish(void *ctx, flap_pub_t what, int slot)
@@ -58,6 +59,7 @@ static bool on_write(void *ctx, uint16_t reg, uint8_t val)
     return true;
 }
 static void on_revoke(void *ctx) { (void)ctx; spy.revoked++; }
+static int on_utc_offset(void *ctx) { (void)ctx; return spy.utc_offset; }
 static bool on_record(void *ctx, const uint8_t *frame, size_t n, bool background, bool readonly)
 {
     (void)ctx, (void)readonly;
@@ -77,6 +79,7 @@ static bool on_record(void *ctx, const uint8_t *frame, size_t n, bool background
 static const flap_ops_t OPS = {
     .publish = on_publish, .send_lock = on_lock, .set_key = on_key, .command_failed = on_failed,
     .write_register = on_write, .revoke_key = on_revoke, .send_record = on_record,
+    .utc_offset_min = on_utc_offset,
 };
 
 static flap_t make(bool preload, bool toggle)
@@ -3056,6 +3059,46 @@ static void test_curfew_read_passive(void)
     }
 }
 
+// A full, sure curfew reading is shown in the hub's own curfew fields (cfg), converted to
+// local time; a reading that does not reach every entry leaves the fields untouched.
+static void test_curfew_read_fills_fields(void)
+{
+    flap_t f = make_records(true);
+    f.utc = UTC;
+    // a recognisable starting point, so an adoption is visible
+    f.cfg.fallback_lock_min = 1;
+    f.cfg.fallback_unlock_min = 2;
+    memset(f.cfg.extra, 0, sizeof f.cfg.extra);
+    spy.utc_offset = 60;    // CET winter: local = UTC + 60 min
+
+    rec_curfew_entry_t entries[4] = {
+        { .start_hour = 20, .start_min = 0, .end_hour = 20, .end_min = 5, .on = true },
+        { .start_hour = 21, .start_min = 30, .end_hour = 21, .end_min = 35, .on = true },
+        { .start_hour = 12, .start_min = 0, .end_hour = 12, .end_min = 5, .on = false },
+        { .start_hour = 12, .start_min = 0, .end_hour = 12, .end_min = 5, .on = false },
+    };
+
+    // a reading that does not reach every entry (no deep key) must not touch the fields
+    uint8_t raw[80];
+    curfew_record_push(entries, raw);
+    flap_handle_frame(&f, raw, sizeof raw, utc_at(UTC + 5), 5000);
+    CHECK(f.cfg.fallback_lock_min == 1 && f.cfg.fallback_unlock_min == 2);
+
+    // a full, sure reading fills the upper fields with the flap's windows, in local time
+    f.deep.key.valid = 1;
+    memcpy(f.deep.key.hdr, HDR, 2);
+    f.deep.key.raw5 = 0x42;
+    for (int i = 0; i < REC_DEEP_KEY_LEN; i++) f.deep.key.k[i] = key(i);
+    f.deep.key.reach = REC_DEEP_KEY_LEN;
+    curfew_record_push(entries, raw);
+    flap_handle_frame(&f, raw, sizeof raw, utc_at(UTC + 10), 10000);
+    CHECK(f.curfew_read.got);
+    CHECK(f.cfg.fallback_lock_min == 21 * 60 && f.cfg.fallback_unlock_min == 21 * 60 + 5);
+    CHECK(f.cfg.extra[0].on && f.cfg.extra[0].lock_min == 22 * 60 + 30 &&
+          f.cfg.extra[0].unlock_min == 22 * 60 + 35);
+    CHECK(!f.cfg.extra[1].on && !f.cfg.extra[2].on);
+}
+
 int main(void)
 {
     test_learns_key_and_pushes_after_parity();
@@ -3074,6 +3117,7 @@ int main(void)
     test_curfew_status_is_not_stale();
     test_curfew_read_keeps_trying();
     test_curfew_read_passive();
+    test_curfew_read_fills_fields();
     test_records_curfew_other_windows();
     test_command_status_failures();
     test_curfew_written_into_the_flap();
