@@ -634,10 +634,8 @@ static void reply_checkin(const uint8_t *dst, uint8_t type)
     hub_tx(1, false, dst, out, 3, false);
 }
 
-// Delivers a queued command on any frame the flap sends while awake -- its periodic 0x08
-// check-in, or the 0x0a resync it streams while it has something to exchange. The Sure hub
-// answers both the same way: keep it awake with 0x09, then send the command. Returns true if a
-// command was sent, so the caller does not also send a bare stay-awake or sleep reply.
+// Delivers a queued command as the answer to a check-in (0x08). Returns true if a command was
+// sent, so the caller does not also send a bare stay-awake or sleep reply.
 static bool serve_command(const uint8_t *src)
 {
     uint8_t txpkt[64];
@@ -751,14 +749,11 @@ static void hub_handle(const rxf_t *r)
         if (was_waiting && !background) bridge_on_tx(true);
         else if (was_waiting) bridge_on_background_ack();
     } else if (p[0] == 0x0a && n > 1) {
-        // A records flap streams 0x0a resync frames (interspersed with its 0x01 data reports)
-        // while it has something to exchange, and pulls a queued command out on them just as on
-        // a 0x08 check-in -- the Sure hub answers every one. This hub used only to log the
-        // resync and stay silent, so a command waiting for a records flap was never delivered
-        // and the flap kept resyncing for good. Serve the command here too; otherwise
-        // acknowledge with 0x0a so the flap settles back into its periodic check-ins.
+        // How a records flap ends an exchange: it follows each of its reports, and the flap does not
+        // listen after it. Of 10 commands sent here none was acknowledged, against 12 of 15 sent on
+        // a check-in, where the official hub sends all of its own. A command waits for that.
         dev_ctr = p[1];
-        if (!serve_command(src)) reply_checkin(src, 0x0a);
+        reply_checkin(src, 0x0a);
         hub_log("resync ", p, n);
     } else {
         hub_log("unknown ", p, n);
