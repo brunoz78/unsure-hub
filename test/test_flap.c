@@ -3220,6 +3220,48 @@ static void test_queued_curfew_write_goes_before_the_chips(void)
     CHECK(f.curfew_write.pending && !f.curfew_write.queued && !f.list.step && f.list.wanted);
 }
 
+// The flap has answered a curfew reading: the radio is free again at once, not after the minute
+// other state requests stay open for, so new times can be saved right away.
+static void test_curfew_written_right_after_it_is_read(void)
+{
+    flap_t f = make_records(true);
+    rec_curfew_entry_t entries[4] = {
+        { .start_hour = 21, .start_min = 0, .end_hour = 5, .end_min = 0, .on = true },
+    };
+    flap_read_curfew(&f, 1000);
+    // a record which is not the curfew does not end it, and is acknowledged
+    feed_place(&f, 0x0185, TAG, REC_OUTDOOR, 3, 5000);
+    CHECK(f.probe.pending && f.curfew_read.pending);
+    check_background(&f, 0x00, 0x0185, 0x11, 0, 0);
+    uint8_t raw[80];
+    curfew_memory_report(entries, raw);
+    flap_handle_frame(&f, raw, sizeof raw, utc_at(UTC + 10), 10000);
+    CHECK(f.curfew_read.got && !f.probe.pending);
+    flap_write_curfew_memory(&f, entries, 11000);
+    CHECK(f.curfew_write.pending && !f.curfew_write.queued && spy.records == 1);
+}
+
+// A curfew reading the flap did not answer is asked again after half a minute: the answers seen
+// took 10 to 20 s. An answer to the first request still counts.
+static void test_curfew_read_asks_again_soon(void)
+{
+    flap_t f = make_records(true);
+    rec_curfew_entry_t entries[4] = {
+        { .start_hour = 21, .start_min = 0, .end_hour = 5, .end_min = 0, .on = true },
+    };
+    flap_read_curfew(&f, 1000);
+    flap_tick(&f, utc_at(UTC + 29), 1000 + FLAP_CURFEW_ANSWER_MS - 1);
+    CHECK(spy.backgrounds == 1);
+    flap_tick(&f, utc_at(UTC + 30), 1000 + FLAP_CURFEW_ANSWER_MS);
+    CHECK(spy.backgrounds == 2 && f.curfew_read.pending && f.st.records.key.number == 102);
+    uint8_t raw[80];
+    curfew_memory_report(entries, raw);
+    flap_handle_frame(&f, raw, sizeof raw, utc_at(UTC + 35), 35000);
+    CHECK(f.curfew_read.got && !f.curfew_read.pending);
+    flap_tick(&f, utc_at(UTC + 90), 90000);
+    CHECK(spy.backgrounds == 2);
+}
+
 int main(void)
 {
     test_learns_key_and_pushes_after_parity();
@@ -3241,6 +3283,8 @@ int main(void)
     test_queued_curfew_read_goes_before_the_chips();
     test_curfew_write_goes_before_the_chips();
     test_queued_curfew_write_goes_before_the_chips();
+    test_curfew_written_right_after_it_is_read();
+    test_curfew_read_asks_again_soon();
     test_curfew_read_passive();
     test_curfew_read_fills_fields();
     test_reading_still_acks_a_foreign_record();

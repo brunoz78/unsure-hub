@@ -1255,6 +1255,7 @@ static void read_curfew(flap_t *f, int64_t now_ms)
         snprintf(f->curfew_read.status, sizeof f->curfew_read.status, "failed: another command is waiting");
         return;
     }
+    f->probe.deadline_ms = now_ms + FLAP_CURFEW_ANSWER_MS;
     f->curfew_read.pending = true;
     snprintf(f->curfew_read.status, sizeof f->curfew_read.status, "reading the flap's memory...");
 }
@@ -1318,8 +1319,8 @@ static void adopt_curfew_from_reading(flap_t *f)
 // Reads a curfew record out of a report -- whether it answers a state request or the flap sent it
 // on its own -- decoded as far as the command key reaches, or further with a deep key already
 // solved for this same session. Takes the reading in and stops any retry. Does nothing (the last
-// reading stays) if no curfew record turns up within what the key reaches.
-static void apply_curfew_reading(flap_t *f, const uint8_t *b, size_t n)
+// reading stays) and returns false if no curfew record turns up within what the key reaches.
+static bool apply_curfew_reading(flap_t *f, const uint8_t *b, size_t n)
 {
     const rec_key_t *key = &f->st.records.key;
     bool deep_matches = f->deep.key.valid && f->deep.key.hdr[0] == key->hdr[0] && f->deep.key.hdr[1] == key->hdr[1];
@@ -1331,7 +1332,7 @@ static void apply_curfew_reading(flap_t *f, const uint8_t *b, size_t n)
         size_t entries_reach = (size_t)f->deep.key.entries_at + f->deep.key.entries_known;
         if (f->deep.key.entries_known && entries_reach > reach) reach = entries_reach;
     }
-    if (!rec_read_curfew(k, reach, b, n, f->curfew_read.entries, f->curfew_read.reach)) return;
+    if (!rec_read_curfew(k, reach, b, n, f->curfew_read.entries, f->curfew_read.reach)) return false;
     f->curfew_read.got = true;
     f->curfew_read.pending = false;
     f->curfew_read.queued = false;
@@ -1368,12 +1369,13 @@ static void apply_curfew_reading(flap_t *f, const uint8_t *b, size_t n)
         flog(f, "CURFEW WRITE: %s", f->curfew_write.status);
     }
     adopt_curfew_from_reading(f);
+    return true;
 }
 
 // The curfew record of a report answering a state request of type REC_CURFEW, decoded as far
 // as the command key reaches, or further with a deep key already solved (rec_solve_further)
 // for this same session -- usually nothing of it either way, both falling short of byte 35.
-static void probe_curfew(flap_t *f, const uint8_t *b, size_t n)
+static bool probe_curfew(flap_t *f, const uint8_t *b, size_t n)
 {
     const rec_key_t *key = &f->st.records.key;
     bool deep_matches = f->deep.key.valid && f->deep.key.hdr[0] == key->hdr[0] && f->deep.key.hdr[1] == key->hdr[1];
@@ -1403,7 +1405,7 @@ static void probe_curfew(flap_t *f, const uint8_t *b, size_t n)
         flog(f, "CURFEW KEY: %s", f->curfew_resolve.status);
         f->dirty = true;
     }
-    apply_curfew_reading(f, b, n);
+    return apply_curfew_reading(f, b, n);
 }
 
 // Logs a report heard while a state was asked for, and acknowledges its record.
@@ -1413,7 +1415,8 @@ static void probe_report(flap_t *f, const uint8_t *b, size_t n, int64_t now_ms)
     char text[160];
     if (!describe_report(f, b, n, p, text, sizeof text)) return;
     flog(f, "STATE: %s", text);
-    if (f->probe.type == REC_CURFEW) probe_curfew(f, b, n);
+    // the curfew is a single record: once it is there, nothing more is waited for
+    if (f->probe.type == REC_CURFEW && probe_curfew(f, b, n)) f->probe.pending = false;
     uint16_t record = (uint16_t)(p[10] << 8 | p[9]);
     if (p[7] == 0 || record == f->probe.acked || !f->utc) return;     // an acknowledgement needs none
     uint8_t frame[REC_ACK_LEN];
@@ -4111,9 +4114,10 @@ void flap_handle_frame(flap_t *f, const uint8_t *b, size_t n, flap_time_t t, int
     assign_on_report(f, b, n);      // an assigned key, confirmed here, is installed before decoding
     ks_report(f, b, n, t);
     flap_session_t *s = learn_key(f, b, n, t);
-    if (f->probe.pending) probe_report(f, b, n, now_ms);
+    bool probed = f->probe.pending;
+    if (probed) probe_report(f, b, n, now_ms);
     if (list_report(f, b, n, now_ms, t)) return;    // a reading acknowledges its own records here
-    ack_report(f, b, n, now_ms);                    // the flap's other records, reading or not
+    if (!probed) ack_report(f, b, n, now_ms);       // the flap's other records, reading or not
     if (f->list.step && now_ms >= f->list.shown_ms) {
         // the flap answers a reading with something else: tell what, at most every 5 s
         uint8_t p[REC_KEY_LEN] = { 0 };
