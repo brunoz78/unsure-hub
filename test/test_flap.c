@@ -3121,6 +3121,53 @@ static void test_reading_still_acks_a_foreign_record(void)
     CHECK(spy.backgrounds >= 1);    // the flap's own record is acknowledged despite the reading
 }
 
+// Reading the chips takes minutes after every reconnect: a curfew reading does not wait for it.
+// It takes the radio at once, and the chips are read again only when the curfew is done with.
+static void test_curfew_read_goes_before_the_chips(void)
+{
+    flap_t f = make_records(true);
+    rec_curfew_entry_t entries[4] = {
+        { .start_hour = 21, .start_min = 0, .end_hour = 5, .end_min = 0, .on = true },
+    };
+    flap_read_chips(&f, 0);
+    feed_answer(&f, 101, 0x0183, 10000);
+    feed_place(&f, 0x0184, MILO_TARGET, REC_OUTDOOR, 1, 20000);
+    flap_read_curfew(&f, 25000);
+    CHECK(f.curfew_read.pending && !f.curfew_read.queued && !f.list.step && f.list.wanted);
+    check_background(&f, 0x01, 102, REC_CURFEW, 0x00, 0xff);
+
+    // the places the flap still had to send are acknowledged, so that it gets to the answer
+    feed_place(&f, 0x0185, TAG, REC_OUTDOOR, 3, 30000);
+    check_background(&f, 0x00, 0x0185, 0x11, 0, 0);
+
+    // the chips wait as long as the curfew is being read, its second attempt included
+    flap_tick(&f, utc_at(UTC + 72), 25000 + FLAP_LIST_STEP_MS + 2000);
+    CHECK(f.curfew_read.pending && !f.list.step && f.list.wanted);
+    flap_tick(&f, utc_at(UTC + 86), 25000 + 61000);
+    CHECK(f.curfew_read.pending && !f.list.step);
+
+    // once it is read they start over
+    uint8_t raw[80];
+    curfew_memory_report(entries, raw);
+    flap_handle_frame(&f, raw, sizeof raw, utc_at(UTC + 90), 90000);
+    CHECK(f.curfew_read.got && !f.curfew_read.pending);
+    flap_tick(&f, utc_at(UTC + 200), 200000);
+    CHECK(f.list.step == 1);
+}
+
+// A curfew reading that waited for another command does not then wait for the chips too.
+static void test_queued_curfew_read_goes_before_the_chips(void)
+{
+    flap_t f = make_records(true);
+    flap_read_chips(&f, 0);
+    f.time_set.pending = true;
+    f.time_set.deadline_ms = 30000;
+    flap_read_curfew(&f, 10000);
+    CHECK(f.curfew_read.queued && f.list.step);     // in vain now: the chips go on
+    flap_tick(&f, utc_at(UTC + 30), 30000);
+    CHECK(f.curfew_read.pending && !f.curfew_read.queued && !f.list.step && f.list.wanted);
+}
+
 int main(void)
 {
     test_learns_key_and_pushes_after_parity();
@@ -3138,6 +3185,8 @@ int main(void)
     test_chained_curfew_write();
     test_curfew_status_is_not_stale();
     test_curfew_read_keeps_trying();
+    test_curfew_read_goes_before_the_chips();
+    test_queued_curfew_read_goes_before_the_chips();
     test_curfew_read_passive();
     test_curfew_read_fills_fields();
     test_reading_still_acks_a_foreign_record();

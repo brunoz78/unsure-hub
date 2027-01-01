@@ -980,6 +980,7 @@ static const char *list_start(flap_t *f, int64_t now_ms)
     if (!flap_command_key_ready(f)) return "no command key for the session of the flap";
     if (!f->utc) return "the clock is not synchronised";
     if (f->pending_target >= 0 || f->pending_pet) return "another command is waiting";
+    if (f->curfew_read.pending || f->curfew_read.queued) return "the curfew is being read first";
     rec_key_t *key = &f->st.records.key;
     uint16_t number = (uint16_t)(key->number + 1);
     uint8_t frame[REC_REQUEST_LEN];
@@ -1219,12 +1220,18 @@ bool flap_request_state(flap_t *f, uint8_t type, int64_t now_ms)
 // Whether a command to the flap is in flight right now: a reason to retry shortly rather than
 // fail for good, unlike flap_command_key_ready or the clock being unset, which do not clear on
 // their own -- see flap_read_curfew, flap_resolve_curfew_key and flap_write_curfew_memory's own
-// queue, each retried by flap_tick once this turns false. A chip read (f->list.step) is the
-// common real-world case: it runs for a few minutes after every reconnect.
-static bool flap_busy_briefly(const flap_t *f)
+// queue, each retried by flap_tick once this turns false.
+static bool flap_command_in_flight(const flap_t *f)
 {
     return f->pending_target >= 0 || f->pending_pet || f->time_set.pending || f->probe.pending ||
-           f->curfew_write.pending || f->list.step;
+           f->curfew_write.pending;
+}
+
+// The same for what also waits for a chip read, which runs for minutes after every reconnect. A
+// curfew reading does not: it interrupts the chips (read_curfew).
+static bool flap_busy_briefly(const flap_t *f)
+{
+    return flap_command_in_flight(f) || f->list.step;
 }
 
 static void read_curfew(flap_t *f, int64_t now_ms)
@@ -1234,12 +1241,15 @@ static void read_curfew(flap_t *f, int64_t now_ms)
     // lands: keep asking across its check-ins until this window is up (flap_tick re-queues each
     // time an attempt goes unanswered). The window is set once, when the reading first starts.
     if (f->curfew_read.deadline_ms <= now_ms) f->curfew_read.deadline_ms = now_ms + FLAP_CURFEW_READ_MS;
-    if (flap_busy_briefly(f)) {
+    if (flap_command_in_flight(f)) {
         f->curfew_read.queued = true;
         snprintf(f->curfew_read.status, sizeof f->curfew_read.status,
                  "queued: another command is in the way, retrying once it is done");
         return;
     }
+    // somebody waits for the curfew, nobody for the chips: they are read again afterwards, and
+    // what the flap still sends of them is acknowledged by probe_report
+    list_interrupt(f, now_ms);
     if (!flap_request_state(f, REC_CURFEW, now_ms)) {
         snprintf(f->curfew_read.status, sizeof f->curfew_read.status, "failed: another command is waiting");
         return;
@@ -2495,7 +2505,7 @@ void flap_tick(flap_t *f, flap_time_t t, int64_t now_ms)
     }
     waiting_tick(f, now_ms);
     // whatever was in the way of a queued curfew read, resolve or write may have just cleared above
-    if (f->curfew_read.queued && !flap_busy_briefly(f)) {
+    if (f->curfew_read.queued && !flap_command_in_flight(f)) {
         read_curfew(f, now_ms);
     }
     if (f->curfew_resolve.queued && !flap_busy_briefly(f)) {

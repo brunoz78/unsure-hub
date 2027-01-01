@@ -48,6 +48,7 @@ const TEXTS_DE = {
     'the clock is not synchronised': 'die Uhr des Hubs ist nicht gestellt',
     'the key is searched again': 'der Schlüssel wird neu gesucht',
     'another command is waiting': 'ein anderer Befehl ist noch unterwegs',
+    'the curfew is being read first': 'zuerst wird die Ausgangssperre gelesen',
     'a lock command takes priority': 'ein Befehl zur Verriegelung hat Vorrang',
     'waiting for key verification': 'der Schlüssel ist noch nicht geprüft',
     'session key not set on the radio': 'der Sitzungsschlüssel fehlt im Funkteil',
