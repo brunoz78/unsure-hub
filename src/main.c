@@ -634,6 +634,41 @@ static void reply_checkin(const uint8_t *dst, uint8_t type)
     hub_tx(1, false, dst, out, 3, false);
 }
 
+// Delivers a queued command on any frame the flap sends while awake -- its periodic 0x08
+// check-in, or the 0x0a resync it streams while it has something to exchange. The Sure hub
+// answers both the same way: keep it awake with 0x09, then send the command. Returns true if a
+// command was sent, so the caller does not also send a bare stay-awake or sleep reply.
+static bool serve_command(const uint8_t *src)
+{
+    uint8_t txpkt[64];
+    int txlen = 0;
+    bool direct = false, background = false;
+    taskENTER_CRITICAL(&cmd_mux);
+    if (cmd_retries > 0 && cmd_len > 0) {
+        txlen = cmd_len;
+        memcpy(txpkt, cmd_buf, txlen);
+        direct = cmd_direct;
+        background = cmd_background;
+        cmd_retries--;
+        cmd_waiting_ack = true;
+    }
+    taskEXIT_CRITICAL(&cmd_mux);
+    if (txlen <= 0) return false;
+    if (direct) {
+        txpkt[1] = hub_txseq++;
+        hub_tx(1, false, src, txpkt, txlen, false);
+    } else {
+        reply_checkin(src, 0x09);
+        vTaskDelay(pdMS_TO_TICKS(COMMAND_DELAY_MS));
+        txpkt[1] = hub_txseq++;
+        hub_tx(1, true, src, txpkt, txlen, false);
+    }
+    hub_log("txcmd ", txpkt, txlen);
+    capture_note("txcmd ", txpkt, (size_t)txlen);
+    if (!direct || !background) bridge_on_tx(false);
+    return true;
+}
+
 static void hub_handle(const rxf_t *r)
 {
     last_rssi = r->rssi;
@@ -683,40 +718,8 @@ static void hub_handle(const rxf_t *r)
         if (!previous || last_beacon_us - previous > RECONNECT_US) bridge_on_connect();
         bridge_on_checkin(p, n);
         dev_online = true;
-        uint8_t txpkt[64];
-        int txlen = 0;
-        bool direct = false, background = false;
-        taskENTER_CRITICAL(&cmd_mux);
-        if (cmd_retries > 0 && cmd_len > 0) {
-            txlen = cmd_len;
-            memcpy(txpkt, cmd_buf, txlen);
-            direct = cmd_direct;
-            background = cmd_background;
-            cmd_retries--;
-            cmd_waiting_ack = true;
-        }
-        taskEXIT_CRITICAL(&cmd_mux);
-
-        if (txlen > 0 && direct) {
-            txpkt[1] = hub_txseq++;
-            hub_tx(1, false, src, txpkt, txlen, false);
-            hub_log("online ", p, n);
-            hub_log("txcmd ", txpkt, txlen);
-            capture_note("txcmd ", txpkt, (size_t)txlen);
-            if (!background) bridge_on_tx(false);
-        } else if (txlen > 0) {
-            reply_checkin(src, 0x09);
-            hub_log("online ", p, n);
-            vTaskDelay(pdMS_TO_TICKS(COMMAND_DELAY_MS));
-            txpkt[1] = hub_txseq++;
-            hub_tx(1, true, src, txpkt, txlen, false);
-            hub_log("txcmd ", txpkt, txlen);
-            capture_note("txcmd ", txpkt, (size_t)txlen);
-            bridge_on_tx(false);
-        } else {
-            reply_checkin(src, (p[2] & 1) ? 0x09 : 0x0a);
-            hub_log("online ", p, n);
-        }
+        if (!serve_command(src)) reply_checkin(src, (p[2] & 1) ? 0x09 : 0x0a);
+        hub_log("online ", p, n);
     } else if (p[0] == 0x01 && dev_online && n > 2) { // Flap Data Frame
         dev_ctr = p[1];
         out[0] = 0x02;
@@ -748,13 +751,14 @@ static void hub_handle(const rxf_t *r)
         if (was_waiting && !background) bridge_on_tx(true);
         else if (was_waiting) bridge_on_background_ack();
     } else if (p[0] == 0x0a && n > 1) {
-        // The flap fell out of its session and keeps asking to resync. The hub used only to
-        // log this and stay silent, so the flap never settled back into its 0x08 check-ins and
-        // stopped acknowledging commands. Answer it the way every exchange is closed -- 0x0a,
-        // "acknowledged, sleep" -- so it re-aligns and resumes normal check-ins, where a queued
-        // command is delivered as usual.
+        // A records flap streams 0x0a resync frames (interspersed with its 0x01 data reports)
+        // while it has something to exchange, and pulls a queued command out on them just as on
+        // a 0x08 check-in -- the Sure hub answers every one. This hub used only to log the
+        // resync and stay silent, so a command waiting for a records flap was never delivered
+        // and the flap kept resyncing for good. Serve the command here too; otherwise
+        // acknowledge with 0x0a so the flap settles back into its periodic check-ins.
         dev_ctr = p[1];
-        reply_checkin(src, 0x0a);
+        if (!serve_command(src)) reply_checkin(src, 0x0a);
         hub_log("resync ", p, n);
     } else {
         hub_log("unknown ", p, n);
