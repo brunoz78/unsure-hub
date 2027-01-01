@@ -22,7 +22,7 @@ No cloud account, no official SureFlap Hub, no companion server, no TLS hacks, a
 - [Features](#features)
 - [Hardware](#hardware-required--compatibility)
 - [What was tested](#tests)
-- [Quick start](#quick-start)
+- [Installation](#installation)
 - [Home Assistant and MQTT](#home-assistant-and-mqtt)
 - [Wireless updates](#wireless-updates-ota)
 - [Flap clock](#flap-clock)
@@ -114,7 +114,7 @@ Checked from 2026-12-30 on with the FireBeetle 2 ESP32-C5 and a flap using recor
 
 ---
 
-## Quick Start
+## Installation
 
 ### 1. Flash the ESP32-C5 over USB
 
@@ -360,7 +360,7 @@ The hub publishes the messages of its protocol decoding on the `sureflap/debug` 
   * no frame received: bring the ESP32 closer to the flap and press its settings button once (the green light shows the connection mode);
   * only `beaconreq`, or `start` repeated while failed transmissions increase: the flap probably does not hear the replies; bring the ESP32 closer to it.
 * **Flap takes no commands** (amber instead of green): the flap is connected, but did not acknowledge the last command. If neither restarting the hub nor changing the batteries helps, press **Search the key again** under **Diagnostics**, then move the door a few times. The hub forgets the command key and [works it out again](#command-key); it cannot send anything to the flap for up to 45 minutes, and the flap keeps its lock mode meanwhile. The pets and the settings are kept.
-* **Forgotten OTA password:** flash `sureflap_hub_merged.bin` [over USB](#quick-start) again and configure the hub anew. All settings and the flap state are lost.
+* **Forgotten OTA password:** flash `sureflap_hub_merged.bin` [over USB](#installation) again and configure the hub anew. All settings and the flap state are lost.
 * **Factory reset over Wi-Fi:** write `factory reset` in a text file and send it as a file system image with the OTA password: `python espota.py -i <hub address> -a <OTA password> -s -f reset.txt` (`espota.py` is in `.pio/packages/framework-arduinoespressif32/tools`). The hub erases all its settings and the flap state, command key included, then starts as on first use: the `SureFlap-hub` access point.
 * **Commands fail asking to capture the key in listening mode:** a flap using records has no command key yet, or has started a new session (batteries, pairing, another hub): **Key search** on the status page shows how far the hub is with [working it out](#command-key); it can also be captured in listening mode.
 * **Lock commands fail with `waiting for key verification`, or the log says `Holding key`:** by design, the hub waits to confirm the flap's clock across an even and an odd hour before enabling writes, so a wrong time zone or drifted clock can never flip a lock mode. Check the time zone setting, that the hub shows the right time, and that the flap clock matched it when pairing.
