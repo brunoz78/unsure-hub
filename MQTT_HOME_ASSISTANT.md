@@ -29,6 +29,7 @@ Everything below is relative to the topic prefix, `sureflap` by default (**Topic
 | `<prefix>/pet/<slot>/state`, `…/attrs` | published, retained | location of a pet, `<slot>` = 1–8 |
 | `<prefix>/pet/<slot>/name` | published, retained | name of a pet |
 | `<prefix>/pet/<slot>/access` | published, retained | what a pet may do, see [pet access](#pet-access) |
+| `<prefix>/pet/<slot>/indoor` | published, retained | `Indoor only` or `Unlocked`, for the switch: as asked for until the flap confirms it |
 | `<prefix>/pet/<slot>/access/available` | published, retained | `online` while that access can be set |
 | `<prefix>/event` | published, not retained | each passage of a pet |
 | `<prefix>/passage` | published, not retained | each record of a long report |
@@ -103,6 +104,7 @@ Each `state` topic holds a plain value, and the matching `attrs` topic a JSON ob
 | `text.catflap_pet_1_name` | the pet name (device page of the pet, *Configuration* section) |
 | `select.catflap_pet_1_location` | sets the location to `Drinnen` or `Draussen` |
 | `select.catflap_pet_1_access` | [pet access](#pet-access), for a flap using records |
+| `switch.catflap_pet_1_indoor` | *Nur Wohnung*: on sets that access to `Indoor only`, off to `Unlocked` |
 
 In this fork the entities have German names, and Home Assistant shows and expects German states: the discovery messages carry templates translating them (`src/ha_text.c`). The entity IDs, the topics and the payloads stay English. In automations, use the German states of the entities:
 

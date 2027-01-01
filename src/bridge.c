@@ -151,6 +151,26 @@ static cJSON *curfew_schedule_json(void)
     return o;
 }
 
+// Whether a pet is kept indoors, for its switch in Home Assistant: as asked for while the flap has not
+// confirmed it, or the switch would jump back. Published when it changes, or anyway with `always`.
+static void push_indoor(int slot, bool always)
+{
+    static uint8_t s_indoor[FLAP_MAX_PETS];     // as published: 0 not yet, 1 off, 2 on
+    if (!flap_pet_known(&s_flap, slot) || !(s_access & (1u << (slot - 1)))) {
+        s_indoor[slot - 1] = 0;
+        return;
+    }
+    int access = flap_pet_access(&s_flap, slot), to = -1;
+    if (flap_access_change(&s_flap, slot, &to) != FLAP_CHANGE_NONE && to >= 0) access = to;
+    if (access < 0) return;
+    bool indoor = access == FLAP_ACCESS_INDOOR;
+    if (!always && s_indoor[slot - 1] == 1 + indoor) return;
+    s_indoor[slot - 1] = (uint8_t)(1 + indoor);
+    char topic[24];
+    snprintf(topic, sizeof topic, "pet/%d/indoor", slot);
+    publish_sub(topic, flap_access_name(indoor ? FLAP_ACCESS_INDOOR : FLAP_ACCESS_OUTDOOR), true);
+}
+
 // Pet topics are numbered by pet slot, so that renaming a pet changes no identifier.
 static void push_pet(int slot)
 {
@@ -172,6 +192,7 @@ static void push_pet(int slot)
         }
         snprintf(topic, sizeof topic, "pet/%d/access/available", slot);
         publish_sub(topic, access >= 0 && flap_command_key_ready(&s_flap) ? "online" : "offline", true);
+        push_indoor(slot, true);
     }
     if (s_flap.st.location[slot - 1] == FLAP_LOC_UNKNOWN) return;
     snprintf(topic, sizeof topic, "pet/%d/state", slot);
@@ -464,11 +485,26 @@ static void publish_sensor(const char *object_id, const char *base, cJSON *o)
 }
 
 // The entities of a pet: location sensor, name and location setting, and the access list
-// for a flap using records.
+// and the switch keeping the pet indoors for a flap using records.
 static const struct { const char *component, *suffix; } PET_ENTITIES[] = {
     { "sensor", "" }, { "text", "_name" }, { "select", "_location" }, { "select", "_access" },
+    { "switch", "_indoor" },
 };
 #define PET_ENTITY_COUNT (sizeof PET_ENTITIES / sizeof PET_ENTITIES[0])
+
+// Available while the hub is online and can set the access of this pet.
+static void add_access_availability(cJSON *o, int slot)
+{
+    char text[32];
+    cJSON *availability = cJSON_AddArrayToObject(o, "availability");
+    cJSON *hub = cJSON_CreateObject(), *pet = cJSON_CreateObject();
+    add_topic(hub, "topic", "status");
+    snprintf(text, sizeof text, "pet/%d/access/available", slot);
+    add_topic(pet, "topic", text);
+    cJSON_AddItemToArray(availability, hub);
+    cJSON_AddItemToArray(availability, pet);
+    cJSON_AddStringToObject(o, "availability_mode", "all");
+}
 
 static void announce_pet(int slot)
 {
@@ -508,7 +544,9 @@ static void announce_pet(int slot)
             snprintf(text, sizeof text, "pet/%d/location/set", slot);
             add_topic(choice, "command_topic", text);
             publish_entity(component, object_id, choice);
-        } else if (s_flap.st.records.key.valid) {
+        } else if (!s_flap.st.records.key.valid) {
+            break;
+        } else if (i == 3) {
             s_access |= 1u << (slot - 1);
             cJSON *list = entity("Recht", uid, eid, "mdi:home-lock");
             add_pet_device(list, slot, name);
@@ -517,20 +555,23 @@ static void announce_pet(int slot)
                 add_option(options, HA_TEXT_ACCESS, flap_access_name(access));
             }
             add_command_text(list, HA_TEXT_ACCESS);
-            // available while the hub is online and can set the access of this pet
-            cJSON *availability = cJSON_AddArrayToObject(list, "availability");
-            cJSON *hub = cJSON_CreateObject(), *pet = cJSON_CreateObject();
-            add_topic(hub, "topic", "status");
-            snprintf(text, sizeof text, "pet/%d/access/available", slot);
-            add_topic(pet, "topic", text);
-            cJSON_AddItemToArray(availability, hub);
-            cJSON_AddItemToArray(availability, pet);
-            cJSON_AddStringToObject(list, "availability_mode", "all");
+            add_access_availability(list, slot);
             snprintf(text, sizeof text, "pet/%d/access", slot);
             add_topic(list, "state_topic", text);
             snprintf(text, sizeof text, "pet/%d/access/set", slot);
             add_topic(list, "command_topic", text);
             publish_entity(component, object_id, list);
+        } else {
+            cJSON *indoor = entity("Nur Wohnung", uid, eid, "mdi:home-heart");
+            add_pet_device(indoor, slot, name);
+            cJSON_AddStringToObject(indoor, "payload_on", flap_access_name(FLAP_ACCESS_INDOOR));
+            cJSON_AddStringToObject(indoor, "payload_off", flap_access_name(FLAP_ACCESS_OUTDOOR));
+            add_access_availability(indoor, slot);
+            snprintf(text, sizeof text, "pet/%d/indoor", slot);
+            add_topic(indoor, "state_topic", text);
+            snprintf(text, sizeof text, "pet/%d/access/set", slot);
+            add_topic(indoor, "command_topic", text);
+            publish_entity(component, object_id, indoor);
         }
     }
 }
@@ -539,7 +580,7 @@ static void announce_pet(int slot)
 static void forget_pet(int slot)
 {
     // no retained state either: a new pet of the slot would show it
-    static const char *STATES[] = { "state", "attrs", "name", "access", "access/available" };
+    static const char *STATES[] = { "state", "attrs", "name", "access", "access/available", "indoor" };
     for (size_t i = 0; i < sizeof STATES / sizeof STATES[0]; i++) {
         char subtopic[32];
         snprintf(subtopic, sizeof subtopic, "pet/%d/%s", slot, STATES[i]);
@@ -1411,6 +1452,7 @@ static void bridge_task(void *arg)
         }
         flap_time_t t = flap_now();
         flap_tick(&s_flap, t, now_ms());
+        for (int slot = 1; slot <= FLAP_MAX_PETS; slot++) push_indoor(slot, false);
         // the access lists of the pets follow the key of the session
         if (flap_command_key_ready(&s_flap) != s_key_ready) {
             s_key_ready = !s_key_ready;
