@@ -173,6 +173,7 @@ typedef struct {
     bool applied;           // already moved its pet
     bool dir_read;          // the command key read its direction: no calibration is used
     int8_t dir;             // then as flap_passage_dir, -1 for a record without a chip
+    bool chip_read;         // `chip` is the number itself: the long key of the session read it
 } flap_passage_t;
 
 // The key of the chip bytes, per record position.

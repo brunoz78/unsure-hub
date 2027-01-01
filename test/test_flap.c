@@ -2607,6 +2607,71 @@ static void feed_passage(flap_t *f, int event, int chip, unsigned way, int64_t m
     feed_report(f, p, sizeof p, ms);
 }
 
+// The key assigned by the hub reaches every byte of a report.
+static void give_deep_key(flap_t *f)
+{
+    f->deep.key.valid = 1;
+    memcpy(f->deep.key.hdr, f->st.records.key.hdr, 2);
+    f->deep.key.raw5 = f->st.records.key.raw5;
+    for (int i = 0; i < REC_DEEP_KEY_LEN; i++) f->deep.key.k[i] = i < REC_KEY_LEN ? f->st.records.key.k[i] : 0x5a;
+    f->deep.key.reach = REC_DEEP_KEY_LEN;
+}
+
+// The record of place 1, and those of passages made meanwhile (chip and way of each).
+static void feed_place_and_passages(flap_t *f, unsigned record, const int (*passages)[2], int count, int64_t ms)
+{
+    uint8_t p[REC_LIST_LEN + 3 * 31] = { 0 };
+    p[6] = 18;
+    p[7] = 0x11;
+    p[9] = (uint8_t)record;
+    p[10] = (uint8_t)(record >> 8);
+    memcpy(p + 15, TAG, REC_TARGET_LEN);
+    p[22] = REC_OUTDOOR;
+    p[23] = 1;
+    for (int i = 0; i < count; i++) {
+        uint8_t *r = p + 25 + 31 * i;
+        r[0] = 30;
+        r[1] = REC_PASSAGE;
+        r[3] = (uint8_t)(record + 1 + i);
+        r[17] = (uint8_t)(passages[i][1] >> 8);
+        r[18] = (uint8_t)passages[i][1];
+        put_chip(r + 19, passages[i][0]);
+    }
+    feed_report(f, p, REC_LIST_LEN + 31 * (size_t)count, ms);
+}
+
+// The flap sends such a passage once: what is not read then is lost.
+static void test_passages_joined_to_a_chip_reading_count(void)
+{
+    flap_t f = make_records(true);
+    CHECK(flap_parse_chips(NUMBERS, &f.cfg));
+    give_deep_key(&f);
+    flap_read_chips(&f, 0);
+    feed_answer(&f, 101, 0x0183, 10000);
+    const int out[][2] = { { LUNA, REC_WENT_OUT } };
+    feed_place_and_passages(&f, 0x0184, out, 1, 20000);
+    check_background(&f, 0x00, 0x0184, 0x11, 0, 0);     // the reading goes on
+    CHECK(spy.events == 1 && f.st.location[0] == FLAP_LOC_OUTSIDE && f.st.last_event.slot == 1);
+    feed_place_and_passages(&f, 0x0184, out, 1, 26000);     // repeated: counts once
+    CHECK(spy.events == 1);
+
+    // two pets and a record without a chip between them
+    const int more[][2] = { { LUNA, REC_CAME_IN }, { BLANK, 0x0102 }, { MILO, REC_WENT_OUT } };
+    feed_place_and_passages(&f, 0x0190, more, 3, 40000);
+    CHECK(spy.events == 3 && f.st.location[0] == FLAP_LOC_INSIDE && f.st.location[1] == FLAP_LOC_OUTSIDE);
+
+    // a pet looking in stays where it was, as at 22:16 on 2027-01-01
+    const int look[][2] = { { MILO, REC_STAYED_OUT } };
+    feed_place_and_passages(&f, 0x0194, look, 1, 50000);
+    CHECK(spy.events == 4 && f.st.last_event.dir == FLAP_DIR_STAYED_OUT && f.st.location[1] == FLAP_LOC_OUTSIDE);
+
+    // the long key of another session reads nothing
+    f.deep.key.hdr[0] ^= 1;
+    const int in[][2] = { { MILO, REC_CAME_IN } };
+    feed_place_and_passages(&f, 0x0198, in, 1, 60000);
+    CHECK(spy.events == 4 && f.st.location[1] == FLAP_LOC_OUTSIDE);
+}
+
 static void test_records_passages_move_pets_without_calibration(void)
 {
     flap_t f = make_records(true);
@@ -3528,6 +3593,7 @@ int main(void)
     test_removal_heard_from_another_hub();
     test_pet_added_at_the_flap_makes_the_hub_read_its_memory();
     test_records_passages_move_pets_without_calibration();
+    test_passages_joined_to_a_chip_reading_count();
     test_records_read_direction_is_not_questioned();
     test_records_chip_key_is_that_of_the_record_without_chip();
     test_records_second_passage_of_a_report_is_not_read();

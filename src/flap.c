@@ -1169,8 +1169,6 @@ static bool list_report(flap_t *f, const uint8_t *b, size_t n, int64_t now_ms, f
         note_record_clock(f, &s, t);
         list_place(f, &s);
         if (s.place >= REC_PLACES) f->list.last = true;
-        // the key does not reach the records which follow
-        if (n > REC_LIST_LEN) flog(f, "CHIPS: a passage sent with place %u cannot be read", s.place);
     } else {
         return false;
     }
@@ -2750,6 +2748,10 @@ static int slot_of_number(const flap_t *f, const uint8_t number[FLAP_CHIP_LEN])
 
 bool flap_passage_number(const flap_t *f, const flap_passage_t *p, uint8_t number[FLAP_CHIP_LEN])
 {
+    if (p->chip_read) {
+        memcpy(number, p->chip, FLAP_CHIP_LEN);
+        return true;
+    }
     const flap_chip_key_t *k = &f->st.chip_key;
     if (memcmp(k->hdr, p->hdr, 2) || !(k->known & BIT_(p->pos))) return false;
     for (int i = 0; i < FLAP_CHIP_LEN; i++) number[i] = p->chip[i] ^ k->key[p->pos][i];
@@ -3198,6 +3200,52 @@ static bool passage_seen(const flap_t *f, const uint8_t *hdr, unsigned pos, cons
     return false;
 }
 
+static void log_passage(flap_t *f, const flap_passage_t *p)
+{
+    int slot = flap_passage_slot(f, p), dir = flap_passage_dir(f, p);
+    char who[12] = "no chip";
+    if (slot != FLAP_NOT_A_PET) snprintf(who, sizeof who, "pet %d", slot);
+    flog(f, "Passage %u (record %u): chip %02x%02x%02x%02x%02x%02x code %02x%02x, %s, %s",
+         (unsigned)p->id, p->pos + 1u, p->chip[0], p->chip[1], p->chip[2], p->chip[3], p->chip[4], p->chip[5],
+         p->code[0], p->code[1], who, dir < 0 ? "no direction" : flap_dir_name(dir));
+}
+
+// The passages made while the flap sends its memory follow the record of a place, and are not
+// sent again: only the long key of the session, known when the hub assigned it, reaches them.
+static void read_joined_passages(flap_t *f, const uint8_t *b, size_t n, flap_time_t t)
+{
+    rec_setting_t s;
+    if (n <= REC_LIST_LEN || !is_list_length(n) || !rec_read_report(&f->st.records.key, b, n, &s)) return;
+    const rec_deep_key_t *key = &f->deep.key;
+    bool known = key->valid && !memcmp(key->hdr, b + 2, 2);
+    for (size_t at = REC_LIST_LEN - 1, pos = FLAP_LONG_RECORDS; at + LONG_RECORD < n; at += LONG_RECORD, pos++) {
+        uint8_t r[LONG_RECORD];
+        if (!known || at + LONG_RECORD > key->reach) {
+            flog(f, "A passage sent with place %u cannot be read", s.place);
+            return;
+        }
+        for (size_t i = 0; i < LONG_RECORD; i++) r[i] = b[at + i] ^ key->k[at + i];
+        if (r[0] != LONG_RECORD - 1 || r[1] != REC_PASSAGE || r[2]) continue;
+        if (passage_seen(f, b + 2, (unsigned)pos, r + 3)) continue;
+        flap_passage_t *p = &f->passages[f->passage_id % FLAP_PASSAGES];
+        memset(p, 0, sizeof *p);
+        p->id = ++f->passage_id;
+        memcpy(p->hdr, b + 2, 2);
+        p->pos = (uint8_t)pos;      // after those of a report of passages: their keys do not apply
+        memcpy(p->stamp, r + 3, sizeof p->stamp);
+        memcpy(p->code, r + 17, sizeof p->code);
+        memcpy(p->chip, r + 19, FLAP_CHIP_LEN);
+        format_time(p->time, t);
+        p->chip_read = p->dir_read = true;
+        p->dir = dir_of_way((unsigned)(r[17] << 8 | r[18]));
+        log_passage(f, p);
+        int slot = flap_passage_slot(f, p);
+        if (slot == FLAP_NOT_A_PET) continue;
+        publish(f, FLAP_PUB_PASSAGE, slot);
+        apply_passage(f, p, t);
+    }
+}
+
 static void handle_long_report(flap_t *f, const uint8_t *b, size_t n, flap_time_t t)
 {
     size_t records = (n - LONG_HEADER - 1) / LONG_RECORD;
@@ -3239,12 +3287,8 @@ static void handle_long_report(flap_t *f, const uint8_t *b, size_t n, flap_time_
                 if (q->pos == pos && !memcmp(q->hdr, p->hdr, 2)) apply_passage(f, q, t);
             }
         }
-        int slot = flap_passage_slot(f, p), dir = flap_passage_dir(f, p);
-        char who[12] = "no chip";
-        if (slot != FLAP_NOT_A_PET) snprintf(who, sizeof who, "pet %d", slot);
-        flog(f, "Passage %u (record %u): chip %02x%02x%02x%02x%02x%02x code %02x%02x, %s, %s",
-             (unsigned)p->id, pos + 1u, p->chip[0], p->chip[1], p->chip[2], p->chip[3], p->chip[4], p->chip[5],
-             p->code[0], p->code[1], who, dir < 0 ? "no direction" : flap_dir_name(dir));
+        log_passage(f, p);
+        int slot = flap_passage_slot(f, p);
         // a record without a chip follows most passages and tells nothing of the pets: it is
         // kept to recognise its repetitions, and only goes to the log
         if (slot == FLAP_NOT_A_PET) continue;
@@ -4236,6 +4280,7 @@ void flap_handle_frame(flap_t *f, const uint8_t *b, size_t n, flap_time_t t, int
     flap_session_t *s = learn_key(f, b, n, t);
     bool probed = f->probe.pending;
     if (probed) probe_report(f, b, n, now_ms);
+    read_joined_passages(f, b, n, t);
     if (list_report(f, b, n, now_ms, t)) return;    // a reading acknowledges its own records here
     if (!probed) ack_report(f, b, n, now_ms);       // the flap's other records, reading or not
     if (f->list.step && now_ms >= f->list.shown_ms) {

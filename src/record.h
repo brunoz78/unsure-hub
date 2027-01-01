@@ -67,10 +67,10 @@ typedef struct {
 
 // A key reaching further than a setting's, for a command captured on purpose (a curfew, say)
 // or a curfew record's entries jumped straight to (rec_jump_curfew_key): never saved, since a
-// session does not survive a reboot any better once this is known. 71 is the most either way
-// ever reaches: a curfew command is 59 bytes long (indices 4..58), and the entries of a report
-// sit at 35..70 -- nothing decoded by this hub goes any further than that.
-#define REC_DEEP_KEY_LEN 71
+// session does not survive a reboot any better once this is known. A curfew needs 71 bytes of
+// it: its command is 59 bytes long (indices 4..58), and the entries of a report sit at 35..70.
+// A record of the memory of the flap followed by three passages is 119 bytes long.
+#define REC_DEEP_KEY_LEN 119
 typedef struct {
     uint8_t valid;
     uint8_t hdr[2];
