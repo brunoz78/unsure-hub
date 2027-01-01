@@ -52,6 +52,12 @@ int main(int argc, char **argv)
     translated(HA_TEXT_DIRECTION, "went out");
     distinct(HA_TEXT_LOCK, flap_lock_name, FLAP_LOCK_COUNT);
     distinct(HA_TEXT_ACCESS, flap_access_name, FLAP_ACCESS_COUNT);
+    // the names of the web page (data/app.js)
+    static const char *const LOCKS[][2] = { { "Unlocked", "Entsperrt" }, { "Keep In", "Katzen eingesperrt" },
+        { "Keep Out", "Katzen ausgesperrt" }, { "Locked", "Beidseitig gesperrt" } };
+    for (int i = 0; i < 4; i++) check(!strcmp(ha_text(HA_TEXT_LOCK, LOCKS[i][0]), LOCKS[i][1]), "not as on the page", LOCKS[i][0]);
+    check(!strcmp(ha_text(HA_TEXT_ACCESS, "Indoor only"), "Nur Wohnung"), "not as on the page", "Indoor only");
+
     check(!strcmp(ha_text(HA_TEXT_LOCK, "other"), "other"), "an unknown text changes", "other");
 
     check(ha_state_template(HA_TEXT_CURFEW, text, sizeof text), "template", "does not fit");

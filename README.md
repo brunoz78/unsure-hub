@@ -26,7 +26,7 @@ Kein Cloud-Konto, kein offizieller SureFlap-Hub, kein Begleitserver, keine TLS-T
 - [Home Assistant und MQTT](#home-assistant-und-mqtt)
 - [Updates über WLAN](#updates-ueber-wlan)
 - [Uhr der Klappe](#uhr-der-klappe)
-- [Ausgangssperre: nicht verwenden](#curfew)
+- [Ausgangssperre](#curfew)
 - [Fehlersuche](#fehlersuche)
 - [Zurück zum offiziellen Hub](#zurueck-zum-offiziellen-hub)
 - [Protokoll](#protokoll)
@@ -76,7 +76,7 @@ Einstellungen für WLAN, MQTT, Klappe und Uhr:
 * **Status-LED:** die RGB-LED auf dem Board. Grün: Klappe verbunden. Violett: verbunden, und eine Katze ist draussen. Orange blinkend: Hub wartet auf sie. Blau: [Mithörmodus](#mithoeren). Rot blinkend: kein WLAN.
 * **Mithörmodus:** Auf der Statusseite einschaltbar. Der Hub bleibt stumm und [protokolliert den Austausch der Klappe mit einem anderen Hub](#mithoeren).
 * **Klappen mit «Records»:** Mit einem Schlüssel, den der Hub [selbst ermittelt oder im Mithörmodus lernt](#command-key), lassen sich Verriegelungsmodus und die Rechte jeder Katze in Home Assistant oder auf der Weboberfläche setzen, Durchgänge verfolgen und die Batterie der Klappe ablesen. Beim Verbinden [liest der Hub die Chips der Klappe](#chips-der-klappe).
-* **Weboberfläche und Updates über WLAN:** Statusseite mit Funkprotokoll, Konfigurationsseite und Updates nach dem ArduinoOTA-Protokoll. Die Oberfläche gibt es auf Deutsch und Englisch, umschaltbar im Menü (jeder Browser merkt sich seine Wahl). Die Texte in Home Assistant sind deutsch. In den MQTT-Topics, in der API und im Log bleiben die englischen Namen: **Unlocked** heisst auf der Statusseite und in Home Assistant «Entriegelt» (als Recht einer Katze «Frei»), **Keep In** «Nur hinein», **Keep Out** «Nur hinaus», **Locked** «Verriegelt» (als Recht «Gesperrt»), **Indoor only** «Nur hinein» und **Curfew** «Ausgangssperre».
+* **Weboberfläche und Updates über WLAN:** Statusseite mit Funkprotokoll, Konfigurationsseite und Updates nach dem ArduinoOTA-Protokoll. Die Oberfläche gibt es auf Deutsch und Englisch, umschaltbar im Menü (jeder Browser merkt sich seine Wahl). Die Texte in Home Assistant sind deutsch. In den MQTT-Topics, in der API und im Log bleiben die englischen Namen: **Unlocked** heisst auf der Statusseite und in Home Assistant «Entsperrt» (als Recht einer Katze «Frei»), **Keep In** «Katzen eingesperrt», **Keep Out** «Katzen ausgesperrt» (als Recht «Nur hinaus»), **Locked** «Beidseitig gesperrt» (als Recht «Gesperrt»), **Indoor only** «Nur Wohnung» und **Curfew** «Ausgangssperre».
 
 ---
 
@@ -106,12 +106,12 @@ Geprüft am 30.12.2026 mit dem FireBeetle 2 ESP32-C5 und einer Klappe mit Record
 | Uhr der Klappe nach einem Batteriewechsel | wird automatisch neu gestellt |
 | **Entsperren** und **Beidseitig sperren** | mit einer Katze an der Klappe bestätigt |
 | Chips lesen, Katzen erkennen | funktioniert, auch wenn die Katze nicht hindurchgeht |
-| Home Assistant über MQTT | Anzeige sowie Umschalten auf **Verriegelt** und **Entriegelt** bestätigt |
+| Home Assistant über MQTT | Anzeige sowie Umschalten auf **Beidseitig gesperrt** und **Entsperrt** bestätigt |
 | Signalstärke der Klappe, auf der Statusseite und in Home Assistant | funktioniert |
 | WLAN-Signal des Hubs, auf der Statusseite und in Home Assistant | funktioniert |
 | Durchgang hinein und hinaus | funktioniert (31.12.2026) |
 | **Katzen einsperren**, **Katzen aussperren**, Rechte einzelner Katzen | von der Klappe bestätigt (31.12.2026), die Wirkung mit einer Katze noch nicht geprüft |
-| Ausgangssperre | **nicht verwenden**: In die Klappe geschriebene Zeiten übernahm sie nicht. Die Umschaltung durch den Hub ist mit einer Katze nicht geprüft und fällt mit dem Hub aus ([mehr](#curfew)) |
+| Ausgangssperre | Zeiten lesen und in der Klappe speichern bestätigt (2027-01-01). Ob sie zur Sperrzeit wirklich sperrt, ist noch **nicht geprüft** ([mehr](#curfew)) |
 
 > [!WARNING]
 > **Sicherheit der Katzen und Haftungsausschluss:** Dies ist ein unabhängiges, per Reverse Engineering entstandenes Open-Source-Projekt. Es steht **in keiner Verbindung zu Sure Petcare / SureFlap** und wird von dort weder unterstützt noch empfohlen (alle Produktnamen und Marken gehören ihren Inhabern). Softwarefehler, Funkstörungen oder Stromausfall können dazu führen, dass die Klappe eine Katze unerwartet ein- oder aussperrt. Prüfe das Verhalten der Verriegelung gründlich, bevor du dich darauf verlässt, verwende die [Ausgangssperre](#curfew) nicht, und verlass dich für das Wohl deiner Katze nie allein auf dieses Projekt.
@@ -325,14 +325,20 @@ Unbeaufsichtigtes Schreiben mit falschem Schlüssel würde die Uhr und damit den
 
 <a id="curfew"></a>
 
-## Ausgangssperre: nicht verwenden
+## Ausgangssperre
 
 > [!WARNING]
-> Eine verlässliche Ausgangssperre (Curfew) bietet dieser Hub nicht. Bei Klappen mit Records gibt es sie **nur im Hub, sie wird nicht in der Klappe gespeichert**. Darum ist sie dort ausgeblendet. Verlass dich nicht darauf, schon gar nicht während einer Abwesenheit.
+> Bei einer Klappe mit Records speichert die Klappe die Zeiten und bestätigt sie beim Rücklesen. Ob sie zur eingestellten Zeit auch wirklich sperrt, ist noch **nicht geprüft**. Kontrolliere das an deiner Klappe, bevor du dich darauf verlässt, schon gar nicht während einer Abwesenheit.
 
-* **In der Klappe gespeichert:** Bei der getesteten Klappe (mit Records) liessen sich die Zeiten lesen, aber nicht ändern. Zwei Schreibversuche am 2026-12-30 bestätigte sie nicht, und die Zeiten blieben unverändert. Die Weboberfläche bietet das nicht mehr an.
-* **Vom Hub gesteuert:** Der Hub schaltete zur eingestellten Zeit um, mit einer Katze ist das aber nicht geprüft. Fällt der Hub oder die Funkverbindung aus, bleibt die Klappe im letzten Modus: Eine Katze kommt dann vielleicht nicht mehr hinaus oder kann nachts hinaus. Wer sie trotzdem will, blendet sie in den Einstellungen mit **Ausgangssperre des Hubs anzeigen** ein, auf der Statusseite und in Home Assistant. Solange sie eingeschaltet ist, bleibt sie immer sichtbar.
-* **Registerbasierte Klappen:** Sie speichern ihre Ausgangssperre selbst, darum erscheint sie dort automatisch, sobald der Hub die Klappe erkannt hat. Der Code dafür stammt aus den Ursprungsprojekten und wurde hier nicht getestet.
+Zwischen **Sperrzeit** und **Entsperrzeit** sollen die Katzen herein-, aber nicht hinauskommen. Bei einer Klappe mit Records:
+
+* Die Zeiten stehen **in der Klappe**, nicht nur im Hub. Sie sollen darum auch bei einem Ausfall von Hub, Strom oder Funk gelten.
+* Es gibt vier Fenster, jedes mit eigenem Schalter. Ein ausgeschaltetes Fenster behält seine Zeiten. Sind alle aus, gibt es keine Ausgangssperre.
+* **Speichern** schreibt alle vier Fenster in die Klappe und liest sie zur Kontrolle zurück. Das dauert etwa eine halbe Minute, mit anderen Befehlen davor länger. Erst **im Speicher der Klappe bestätigt** heisst, dass sie angekommen sind.
+* **Aus der Klappe lesen** holt den aktuellen Stand, auch Zeiten, die ein anderer Hub gesetzt hat.
+* Nötig ist ein vom Hub vergebener Schlüssel. Ohne ihn erscheint die Ausgangssperre nicht.
+
+**Registerbasierte Klappen** speichern ihre Ausgangssperre ebenfalls selbst, mit einem einzigen Fenster. Sie erscheint, sobald der Hub die Klappe erkannt hat. Der Code dafür stammt aus den Ursprungsprojekten und wurde hier nicht getestet.
 
 ---
 

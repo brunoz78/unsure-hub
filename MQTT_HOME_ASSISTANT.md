@@ -108,8 +108,8 @@ In this fork the entities have German names, and Home Assistant shows and expect
 
 | Entity | Topic | Home Assistant |
 |---|---|---|
-| lock mode | `Unlocked`, `Keep In`, `Keep Out`, `Locked`, `Curfew`, `Unknown` | `Entriegelt`, `Nur hinein`, `Nur hinaus`, `Verriegelt`, `Ausgangssperre`, `Unbekannt` |
-| pet access | `Unlocked`, `Indoor only`, `Keep Out`, `Locked` | `Frei`, `Nur hinein`, `Nur hinaus`, `Gesperrt` |
+| lock mode | `Unlocked`, `Keep In`, `Keep Out`, `Locked`, `Curfew`, `Unknown` | `Entsperrt`, `Katzen eingesperrt`, `Katzen ausgesperrt`, `Beidseitig gesperrt`, `Ausgangssperre`, `Unbekannt` |
+| pet access | `Unlocked`, `Indoor only`, `Keep Out`, `Locked` | `Frei`, `Nur Wohnung`, `Nur hinaus`, `Gesperrt` |
 | location | `inside`, `outside` | `Drinnen`, `Draussen` |
 | curfew | `locked`, `open` | `Gesperrt`, `Offen` |
 | last event | `Luna in · 18:22` | `Luna kam herein · 18:22` |

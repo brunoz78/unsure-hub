@@ -26,7 +26,7 @@ No cloud account, no official SureFlap Hub, no companion server, no TLS hacks, a
 - [Home Assistant and MQTT](#home-assistant-and-mqtt)
 - [Wireless updates](#wireless-updates-ota)
 - [Flap clock](#flap-clock)
-- [Curfew: do not use](#curfew)
+- [Curfew](#curfew)
 - [Troubleshooting](#troubleshooting)
 - [Returning to the official hub](#returning-to-the-official-sureflap-hub)
 - [Protocol documentation](#protocol-documentation)
@@ -105,7 +105,7 @@ Checked on 2026-12-30 with the FireBeetle 2 ESP32-C5 and a flap using records (t
 | Signal strength of the flap, on the status page and in Home Assistant | works |
 | Passages in and out | works (2026-12-31) |
 | **Keep In**, **Keep Out**, access of single pets | acknowledged by the flap (2026-12-31), the effect on a pet not checked yet |
-| Curfew | **do not use**: the flap did not take over the times written into it. The switching by the hub was not checked with a pet, and stops when the hub does ([more](#curfew)) |
+| Curfew | reading the times and storing them in the flap confirmed (2027-01-01). Whether it really locks at the time set is **not checked** yet ([more](#curfew)) |
 
 > [!WARNING]
 > **Pet Safety & Disclaimer:** This is an independent, reverse-engineered open-source project and is **not affiliated with, endorsed by, or connected to Sure Petcare / SureFlap** (all product names and trademarks belong to their respective owners). Software bugs, RF interference, or power loss could cause a flap to lock a pet inside or outside unexpectedly. Always verify lock behavior thoroughly before relying on it, do not use the [curfew](#curfew), and never rely on this project as the sole safeguard for your pet's welfare.
@@ -313,14 +313,20 @@ An unattended write with a wrong key would corrupt the clock, and therefore the 
 
 <a id="curfew"></a>
 
-## Curfew: do not use
+## Curfew
 
 > [!WARNING]
-> This hub has no dependable curfew. For flaps using records there is one **in the hub only, it is not stored in the flap**, so it is hidden for them. Do not rely on it, least of all while you are away.
+> A flap using records stores the times and confirms them when they are read back. Whether it really locks at the time set is **not checked** yet. Check it at your flap before you rely on it, least of all while you are away.
 
-* **Stored in the flap:** on the flap tested (using records), the times could be read but not changed. It did not acknowledge two attempts to write them on 2026-12-30, and the times stayed the same. The web page no longer offers this.
-* **Applied by the hub:** the hub switched at the time set, but this was not checked with a pet. If the hub or the radio link fails, the flap stays in its last mode: a pet may then be unable to go out, or go out at night. To use it anyway, tick **Show the curfew of the hub** in the settings, which shows it on the status page and in Home Assistant. While it is on, it always stays visible.
-* **Register-based flaps:** they store their curfew themselves, so it shows up by itself once the hub has recognised the flap. The code comes from the original projects and was not tested here.
+Between the locking and the unlocking time, pets should be able to come in but not to go out. For a flap using records:
+
+* The times are **in the flap**, not only in the hub, so they should also hold when the hub, the power or the radio fails.
+* There are four windows, each with a switch. A window switched off keeps its times. With all of them off there is no curfew.
+* **Save** writes all four windows into the flap and reads them back to check. This takes about half a minute, longer with other commands before it. Only **confirmed in the flap's memory** means that they have arrived.
+* **Read from the flap** gets the current state, including times set by another hub.
+* It needs a key assigned by the hub. Without one, the curfew is not shown.
+
+**Register-based flaps** also store their curfew themselves, with a single window. It shows up once the hub has recognised the flap. The code comes from the original projects and was not tested here.
 
 ---
 

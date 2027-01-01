@@ -6,12 +6,13 @@
 
 typedef struct { const char *english, *german; } pair_t;
 
+// The lock and the access read as on the web page (LOCK_DE and ACCESS_DE in data/app.js).
 static const pair_t LOCK[] = {
-    { "Unlocked", "Entriegelt" }, { "Keep In", "Nur hinein" }, { "Keep Out", "Nur hinaus" },
-    { "Locked", "Verriegelt" }, { "Curfew", "Ausgangssperre" }, { "Unknown", "Unbekannt" }, { 0 },
+    { "Unlocked", "Entsperrt" }, { "Keep In", "Katzen eingesperrt" }, { "Keep Out", "Katzen ausgesperrt" },
+    { "Locked", "Beidseitig gesperrt" }, { "Curfew", "Ausgangssperre" }, { "Unknown", "Unbekannt" }, { 0 },
 };
 static const pair_t ACCESS[] = {
-    { "Unlocked", "Frei" }, { "Indoor only", "Nur hinein" }, { "Keep Out", "Nur hinaus" },
+    { "Unlocked", "Frei" }, { "Indoor only", "Nur Wohnung" }, { "Keep Out", "Nur hinaus" },
     { "Locked", "Gesperrt" }, { 0 },
 };
 static const pair_t LOCATION[] = { { "inside", "Drinnen" }, { "outside", "Draussen" }, { 0 } };
