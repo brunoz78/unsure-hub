@@ -820,6 +820,8 @@ static void save_settings(void)
     flap_format_hhmm(s_flap.cfg.fallback_lock_min, g_cfg.cf_lock);
     flap_format_hhmm(s_flap.cfg.fallback_unlock_min, g_cfg.cf_unlock);
     flap_format_curfew_extra(&s_flap.cfg, g_cfg.cf_more, sizeof g_cfg.cf_more);
+    _Static_assert(sizeof g_cfg.cf_held == FLAP_CURFEW_HELD_TEXT, "size of cf_held");
+    flap_format_curfew_held(&s_flap.cfg, g_cfg.cf_held);
     cfg_save();
 }
 
@@ -1467,6 +1469,7 @@ void bridge_start(void)
     cfg.fallback_lock_min = flap_parse_hhmm(g_cfg.cf_lock, &minutes) ? minutes : 18 * 60 + 30;
     cfg.fallback_unlock_min = flap_parse_hhmm(g_cfg.cf_unlock, &minutes) ? minutes : 6 * 60;
     if (!flap_parse_curfew_extra(g_cfg.cf_more, &cfg)) ESP_LOGW(TAG, "invalid curfew windows '%s'", g_cfg.cf_more);
+    if (!flap_parse_curfew_held(g_cfg.cf_held, &cfg)) ESP_LOGW(TAG, "invalid windows of the flap '%s'", g_cfg.cf_held);
 
     static const flap_ops_t ops = {
         .publish = op_publish,

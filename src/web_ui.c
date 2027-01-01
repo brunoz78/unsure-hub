@@ -550,6 +550,22 @@ static void send_status(json_stream_t *js, const bridge_status_t *s)
         add_hhmm(w, "unlock_at", f->cfg.extra[i].unlock_min);
         cJSON_AddItemToArray(more, w);
     }
+    if (f->cfg.held_known) {    // the four windows of a flap using records, null when not used
+        cJSON *held = cJSON_AddArrayToObject(curfew, "windows");
+        for (int i = 0; i < FLAP_CURFEW_HELD; i++) {
+            if (!f->cfg.held[i].used) {
+                cJSON_AddItemToArray(held, cJSON_CreateNull());
+                continue;
+            }
+            cJSON *w = cJSON_CreateObject();
+            add_hhmm(w, "lock_at", f->cfg.held[i].lock_min);
+            add_hhmm(w, "unlock_at", f->cfg.held[i].unlock_min);
+            cJSON_AddBoolToObject(w, "on", f->cfg.held[i].on);
+            cJSON_AddItemToArray(held, w);
+        }
+    } else {
+        cJSON_AddNullToObject(curfew, "windows");
+    }
     if (f->st.curfew.valid) {    // the times the flap keeps itself
         cJSON *own = cJSON_AddObjectToObject(curfew, "flap");
         add_hhmm(own, "lock_at", f->st.curfew.lock_min);

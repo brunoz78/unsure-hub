@@ -455,6 +455,47 @@ bool flap_parse_curfew_extra(const char *spec, flap_cfg_t *cfg)
     return true;
 }
 
+void flap_format_curfew_held(const flap_cfg_t *cfg, char out[FLAP_CURFEW_HELD_TEXT])
+{
+    size_t n = 0;
+    out[0] = '\0';
+    if (!cfg->held_known) return;
+    for (int i = 0; i < FLAP_CURFEW_HELD; i++) {
+        if (i) out[n++] = ',';
+        out[n] = '\0';
+        if (!cfg->held[i].used) continue;
+        char from[6], to[6];
+        flap_format_hhmm(cfg->held[i].lock_min, from);
+        flap_format_hhmm(cfg->held[i].unlock_min, to);
+        n += (size_t)snprintf(out + n, FLAP_CURFEW_HELD_TEXT - n, "%s-%s%c", from, to, cfg->held[i].on ? '+' : '-');
+    }
+}
+
+bool flap_parse_curfew_held(const char *spec, flap_cfg_t *cfg)
+{
+    typeof(cfg->held) got;
+    memset(got, 0, sizeof got);
+    bool known = spec[0] != '\0';
+    for (int i = 0; known && i < FLAP_CURFEW_HELD; i++) {
+        size_t len = strcspn(spec, ",");
+        if (len) {
+            char from[6] = "", to[6] = "";
+            if (len != 12 || spec[5] != '-' || (spec[11] != '+' && spec[11] != '-')) return false;
+            memcpy(from, spec, 5);
+            memcpy(to, spec + 6, 5);
+            if (!flap_parse_hhmm(from, &got[i].lock_min) || !flap_parse_hhmm(to, &got[i].unlock_min)) return false;
+            got[i].used = true;
+            got[i].on = spec[11] == '+';
+        }
+        spec += len;
+        if ((i + 1 < FLAP_CURFEW_HELD) != (*spec == ',')) return false;
+        if (*spec) spec++;
+    }
+    memcpy(cfg->held, got, sizeof got);
+    cfg->held_known = known;
+    return true;
+}
+
 void flap_format_hhmm(unsigned minutes, char out[6])
 {
     snprintf(out, 6, "%02u:%02u", minutes / 60u % 24u, minutes % 60u);
@@ -1297,7 +1338,8 @@ static bool same_window(const rec_curfew_entry_t *a, const rec_curfew_entry_t *b
 // current UTC offset (DST included). Only a reading that decoded every entry (reach >= 9) is
 // taken, so a guessed time is never shown. The ON windows fill the fields in order (window 1 =
 // the first, the rest the extra windows); OFF windows (the flap's 12:00-12:05 placeholders) are
-// left out. Nothing is written back to the flap.
+// left out. All four are kept in their places too, with their switch, for the page (cfg.held).
+// Nothing is written back to the flap.
 static void adopt_curfew_from_reading(flap_t *f)
 {
     for (int i = 0; i < 4; i++) if (f->curfew_read.reach[i] < 9) return;
@@ -1306,8 +1348,16 @@ static void adopt_curfew_from_reading(flap_t *f)
     int count = 0;
     for (int i = 0; i < 4; i++) {
         rec_curfew_entry_t e = f->curfew_read.entries[i];
-        if (!e.on) continue;
+        bool placeholder = !e.on && e.start_hour == 12 && e.start_min == 0 && e.end_hour == 12 && e.end_min == 5;
         rec_curfew_shift(&e, off);      // UTC on the air -> local in the fields
+        memset(&f->cfg.held[i], 0, sizeof f->cfg.held[i]);
+        if (!placeholder) {
+            f->cfg.held[i].lock_min = (uint16_t)(e.start_hour * 60 + e.start_min);
+            f->cfg.held[i].unlock_min = (uint16_t)(e.end_hour * 60 + e.end_min);
+            f->cfg.held[i].used = true;
+            f->cfg.held[i].on = e.on;
+        }
+        if (!e.on) continue;
         lo[count] = (uint16_t)(e.start_hour * 60 + e.start_min);
         hi[count] = (uint16_t)(e.end_hour * 60 + e.end_min);
         count++;
@@ -1320,6 +1370,7 @@ static void adopt_curfew_from_reading(flap_t *f)
         f->cfg.extra[i].lock_min = used ? lo[i + 1] : 0;
         f->cfg.extra[i].unlock_min = used ? hi[i + 1] : 0;
     }
+    f->cfg.held_known = true;
     f->cfg_dirty = true;    // the times live in cfg: persist them, or they are lost on reboot
     flog(f, "CURFEW: %d window%s from the flap shown in the hub's fields", count, count == 1 ? "" : "s");
 }

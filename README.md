@@ -55,7 +55,7 @@ Unter **Katzen** steht zu jeder Katze, ob sie drinnen oder draussen ist, ob die 
   <img src="docs/images/phone-dark-de.png" width="260" alt="Statusseite auf dem Handy, dunkle Darstellung">
 </p>
 
-Die Darstellung folgt dem Gerät oder wird im Menü gewählt: **Hell**, **Dunkel**, **Bunt** oder **Auto**. Jeder Browser merkt sich seine Wahl. Bevor der Hub die Klappe auf **Nur hinein**, **Nur hinaus** oder **Verriegelt** stellt, fragt die Seite nach.
+Die Darstellung folgt dem Gerät oder wird im Menü gewählt: **Hell**, **Dunkel**, **Bunt** oder **Auto**. Jeder Browser merkt sich seine Wahl. Bevor der Hub die Katzen ein- oder aussperrt oder die Klappe beidseitig sperrt, fragt die Seite nach.
 
 Einstellungen für WLAN, MQTT, Klappe und Uhr:
 
@@ -104,13 +104,13 @@ Geprüft am 30.12.2026 mit dem FireBeetle 2 ESP32-C5 und einer Klappe mit Record
 | Zurücksetzen der Klappe (Zahnrad rund 10 Sekunden drücken) | löscht die Katzen und die Zeiten der Ausgangssperre in der Klappe, Sitzung und Schlüssel blieben erhalten |
 | Katzen danach neu anlernen | funktioniert, der Hub erkennt sie wieder und zeigt sie als angelernt |
 | Uhr der Klappe nach einem Batteriewechsel | wird automatisch neu gestellt |
-| **Entriegelt** und **Verriegelt** | mit einer Katze an der Klappe bestätigt |
+| **Entsperren** und **Beidseitig sperren** | mit einer Katze an der Klappe bestätigt |
 | Chips lesen, Katzen erkennen | funktioniert, auch wenn die Katze nicht hindurchgeht |
 | Home Assistant über MQTT | Anzeige sowie Umschalten auf **Verriegelt** und **Entriegelt** bestätigt |
 | Signalstärke der Klappe, auf der Statusseite und in Home Assistant | funktioniert |
 | WLAN-Signal des Hubs, auf der Statusseite und in Home Assistant | funktioniert |
 | Durchgang hinein und hinaus | funktioniert (31.12.2026) |
-| **Nur hinein**, **Nur hinaus**, Rechte einzelner Katzen | von der Klappe bestätigt (31.12.2026), die Wirkung mit einer Katze noch nicht geprüft |
+| **Katzen einsperren**, **Katzen aussperren**, Rechte einzelner Katzen | von der Klappe bestätigt (31.12.2026), die Wirkung mit einer Katze noch nicht geprüft |
 | Ausgangssperre | **nicht verwenden**: In die Klappe geschriebene Zeiten übernahm sie nicht. Die Umschaltung durch den Hub ist mit einer Katze nicht geprüft und fällt mit dem Hub aus ([mehr](#curfew)) |
 
 > [!WARNING]
@@ -227,7 +227,7 @@ Die Abfragen ändern keine Einstellung der Klappe, nur ihre Uhr wird gestellt. D
 Auf der Statusseite steht unter **Hub** bei **Befehlsschlüssel** nun `bereit`. Statusseite und Home Assistant können dann:
 
 * den Verriegelungsmodus **Unlocked**, **Keep In**, **Keep Out** und **Locked** setzen. Locked verhindert, dass Katzen von draussen hereinkommen; der Wert stammt von [PetHubLocal](https://github.com/plambrechtsen/pethublocal);
-* die Rechte jeder Katze setzen: **Unlocked**, **Indoor only**, **Keep Out** oder **Locked**, in der Liste **Recht** der Katze auf der Übersicht oder in Home Assistant. Die Listen sind ausgegraut, bis die Klappe gemeldet hat, wo sie den Chip speichert. **Keep Out** lässt die Katze hinaus, aber nicht wieder herein; **Locked** sperrt beide Richtungen. Achte darauf, wo die Katze gerade ist, sonst wird sie womöglich ausgesperrt.
+* die Rechte jeder Katze setzen: in Home Assistant **Unlocked**, **Indoor only**, **Keep Out** oder **Locked**, auf der Übersicht mit dem Schalter **Nur Wohnung** die ersten zwei. Schalter und Liste sind ausgegraut, bis die Klappe gemeldet hat, wo sie den Chip speichert. **Keep Out** lässt die Katze hinaus, aber nicht wieder herein; **Locked** sperrt beide Richtungen. Achte darauf, wo die Katze gerade ist, sonst wird sie womöglich ausgesperrt.
 
 Mit demselben Schlüssel liest der Hub aus den Meldungen die Richtung der [Durchgänge](#durchgaenge) und die Batteriespannung. Letztere sendet die Klappe selten (beobachtet: einmal in einer Nacht). Bis dahin, und auch ohne Schlüssel, stammt der Wert aus den regelmässigen Anmeldungen der Klappe, die ihn unverschlüsselt enthalten. Dieser Rohwert ist nicht bei jeder Klappe richtig umgerechnet (beobachtet: 6,02 V statt 5,55 V). Sobald eine Meldung die Spannung genannt hat, zeigt er darum nur noch, wie sie sich seither verändert.
 

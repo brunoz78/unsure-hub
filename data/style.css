@@ -543,6 +543,10 @@ h3 {
     line-height: 1.25
 }
 
+.mark-experimental:empty {
+    display: none
+}
+
 .segments {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
@@ -551,7 +555,12 @@ h3 {
 }
 
 .segments .btn {
-    padding: 10px 8px
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 8px;
+    line-height: 1.25
 }
 
 .command {
@@ -685,7 +694,7 @@ select {
     font: inherit
 }
 
-input[type=checkbox] {
+input[type=checkbox]:not(.switch) {
     width: 20px;
     height: 20px;
     min-height: 0;
@@ -855,6 +864,75 @@ details details {
     border: 1px solid var(--line);
     border-radius: 14px;
     padding: 16px
+}
+
+.indoor {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 14px
+}
+
+.indoor > div {
+    flex: 1;
+    min-width: 0
+}
+
+.indoor .muted {
+    font-size: .875rem
+}
+
+/* a checkbox, or a button with aria-checked */
+.switch {
+    appearance: none;
+    position: relative;
+    flex: none;
+    width: 52px;
+    height: 30px;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    border: 1px solid var(--field);
+    border-radius: 99px;
+    background: var(--soft);
+    cursor: pointer;
+    transition: background-color .18s, border-color .18s
+}
+
+/* the area to touch */
+.switch::after {
+    content: "";
+    position: absolute;
+    inset: -7px 0
+}
+
+.switch::before {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--field);
+    transition: transform .18s, background-color .18s
+}
+
+.switch:checked,
+.switch[aria-checked=true] {
+    border-color: var(--accent);
+    background: var(--accent)
+}
+
+.switch:checked::before,
+.switch[aria-checked=true]::before {
+    background: var(--on-accent);
+    transform: translateX(22px)
+}
+
+.switch:disabled {
+    opacity: .5;
+    cursor: default
 }
 
 .change {
@@ -1167,6 +1245,18 @@ a {
     /* the badges below the title */
     .topbar h1 {
         flex-basis: calc(100% - 56px)
+    }
+}
+
+@media (max-width: 480px) {
+    /* room for the times and the switch */
+    #curfew-table :is(th, td):first-child {
+        display: none
+    }
+
+    #curfew-table .window-on {
+        padding-right: 0;
+        text-align: right
     }
 }
 

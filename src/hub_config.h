@@ -29,6 +29,7 @@ typedef struct {
     bool curfew_shown;          // offer the curfew of the hub too (flap_curfew_offered)
     char cf_lock[6];            // curfew times, "HH:MM"
     char cf_unlock[6];
+    char cf_held[52];           // the four windows held by a flap using records (flap_format_curfew_held)
     char cf_more[40];           // other windows of the curfew of the hub, "HH:MM-HH:MM,,HH:MM-HH:MM"
     // Clock
     char tz[48];                // POSIX TZ string

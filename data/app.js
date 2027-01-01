@@ -10,9 +10,9 @@ if (!window.L) {
 // them: they are translated here, for display in German only. A text without a translation is shown
 // as it is.
 
-const LOCK_DE = {Unlocked: 'Entriegelt', 'Keep In': 'Nur hinein', 'Keep Out': 'Nur hinaus', Locked: 'Verriegelt',
+const LOCK_DE = {Unlocked: 'Entsperrt', 'Keep In': 'Katzen eingesperrt', 'Keep Out': 'Katzen ausgesperrt', Locked: 'Beidseitig gesperrt',
     Curfew: 'Ausgangssperre', Unknown: 'unbekannt'};
-const ACCESS_DE = {Unlocked: 'Frei', 'Indoor only': 'Nur hinein', 'Keep Out': 'Nur hinaus', Locked: 'Gesperrt'};
+const ACCESS_DE = {Unlocked: 'Frei', 'Indoor only': 'Nur Wohnung', 'Keep Out': 'Nur hinaus', Locked: 'Gesperrt'};
 const LOCATION_DE = {inside: 'drinnen', outside: 'draussen', unknown: 'unbekannt'};
 const DIRECTION_EN = {in: 'came in', out: 'went out'};
 const ROLE_DE = {flap: 'Klappe', hub: 'Hub', unknown: 'unbekannt'};
@@ -176,7 +176,6 @@ function positionForm(pet) {
         button('inside', L('Drinnen', 'Inside')), button('outside', L('Draussen', 'Outside')));
 }
 
-const ACCESS_NAMES = ['Unlocked', 'Indoor only', 'Keep Out', 'Locked'];
 
 // How far a change of the lock mode or of an access has come, until the flap confirms it.
 const CHANGE_STEPS = {
@@ -199,18 +198,27 @@ function changeNote(pet) {
     return note;
 }
 
-// The list changing what a flap using records lets a pet do, showing its current access, or the
-// one being set: it can be changed again once that is confirmed or failed.
+// The switch keeping a pet in the home: it comes in but cannot go out. Shows what a flap using
+// records lets the pet do, or what is being set: it can be changed again once that is confirmed or
+// failed. The flap also knows "Keep Out" and "Locked" for a pet, which are only shown here.
 function accessForm(pet, ready) {
     const known = pet.access !== null;
     const shown = pet.change?.to ?? pet.access;
-    const select = element('select', {name: 'access', required: true, disabled: !known || !ready || !!pet.change, ariaLabel: L(`Recht von ${pet.name}`, `Access of ${pet.name}`)},
-        ...ACCESS_NAMES.map(name => element('option', {value: name, selected: shown === name}, accessDe(name))));
-    const button = element('button', {type: 'submit', name: 'pet', value: pet.slot, disabled: !known || !ready || !!pet.change,
-        className: 'btn btn-light btn-small'}, L('Setzen', 'Set'));
-    button.dataset.pet = pet.name;
-    return element('form', {method: 'POST', action: '/command',
-        title: known ? '' : L('Die Klappe hat nicht gemeldet, wo sie diesen Chip speichert', 'The flap has not told where it keeps this chip')}, select, button);
+    const indoor = shown === 'Indoor only', other = known && !indoor && shown !== 'Unlocked';
+    const send = (value, attributes, ...children) => {
+        const button = element('button', {type: 'submit', name: 'access', value, disabled: !known || !ready || !!pet.change, ...attributes}, ...children);
+        button.dataset.pet = pet.name;
+        return button;
+    };
+    const toggle = send(indoor ? 'Unlocked' : 'Indoor only', {className: 'switch', role: 'switch', ariaChecked: String(indoor),
+        ariaLabel: L(`Nur Wohnung: ${pet.name}`, `Indoor only: ${pet.name}`)});
+    const text = !known ? L('unbekannt', 'unknown') : indoor ? L('Kommt herein, aber nicht hinaus', 'Comes in but cannot go out')
+        : other ? L(`Zurzeit: ${accessDe(shown)}`, `At present: ${shown}`) : L('Darf hinein und hinaus', 'May come in and go out');
+    return element('form', {method: 'POST', action: '/command', className: 'indoor',
+        title: known ? '' : L('Die Klappe hat nicht gemeldet, wo sie diesen Chip speichert', 'The flap has not told where it keeps this chip')},
+        element('input', {type: 'hidden', name: 'pet', value: pet.slot}),
+        element('div', {}, element('strong', {}, L('Nur Wohnung', 'Indoor only')), element('div', {className: 'muted'}, text)),
+        ...(other ? [send('Unlocked', {className: 'btn btn-light btn-small'}, L('Freigeben', 'Let through'))] : []), toggle);
 }
 
 // Takes the chip of a pet out of the memory of the flap.
@@ -266,7 +274,7 @@ function petCard(pet, s) {
     const card = element('div', {className: 'pet'}, petHead(pet));
     if (!key) return card;
     if (learned(pet, s) === 'no') card.append(learnedBadge('no'));
-    else card.append(label(L(`Recht${pet.access === null ? ': unbekannt' : ''}`, `Access${pet.access === null ? ': unknown' : ''}`)), accessForm(pet, key.ready), changeNote(pet));
+    else card.append(accessForm(pet, key.ready), changeNote(pet));
     return card;
 }
 
@@ -320,10 +328,14 @@ function showCurfew(s, ready) {
     // a flap using records keeps its curfew in its own memory (the buttons below), so it gets no
     // hub-side on/off and no "hub only" warning; only a register flap's native curfew is marked
     setText('curfew-mark', byHub ? '' : L('Experimentell', 'Experimental'));
-    // a window with the same time twice is never in: shown as empty
-    const windows = [lock_at !== unlock_at ? {lock_at, unlock_at} : null, ...(byHub ? more : [])];
+    // as the flap holds them; until they were read from it once, the times the hub knows. There, a
+    // window with the same time twice is never in: shown as empty
+    const windows = (byHub && s.curfew.windows)
+        || [lock_at !== unlock_at ? {lock_at, unlock_at} : null, ...(byHub ? more : [])].map(w => w && {...w, on: true});
     const form = document.getElementById('curfew-controls');
     form.hidden = false;
+    form.querySelectorAll('.window-on').forEach(cell => { cell.hidden = !byHub; });
+    form.querySelectorAll('.switch').forEach(input => { input.disabled = !byHub; });
     form.querySelectorAll('.more-window').forEach(row => {
         row.hidden = !byHub;
         row.querySelectorAll('input').forEach(input => { input.disabled = !byHub; });
@@ -336,13 +348,17 @@ function showCurfew(s, ready) {
         windows.forEach((w, i) => {
             form.elements[i ? `w${i}l` : 'lock_at'].value = w?.lock_at ?? '';
             form.elements[i ? `w${i}u` : 'unlock_at'].value = w?.unlock_at ?? '';
+            form.elements[`on${i}`].checked = !!w?.on;
+            form.elements[`on${i}`].dataset.empty = w ? '' : 'yes';
         });
+        document.getElementById('curfew-unsaved').hidden = true;
     }
     // the hub-side on/off belongs only to a flap keeping its curfew in registers; a flap using
     // records has it onboard (the buttons below), so it shows no hub switch and no on/off state
     document.getElementById('curfew-hub-controls').hidden = byHub;
     if (byHub) {
-        setText('curfew-summary', '');
+        const on = windows.some(w => w?.on);
+        setText('curfew-summary', L(`· ${on ? 'ein' : 'aus'}`, `· ${on ? 'on' : 'off'}`));
     } else {
         const button = document.getElementById('curfew-button');
         button.disabled = !ready && !enabled;
@@ -366,8 +382,8 @@ function showCurfew(s, ready) {
     const canWrite = byHub && write && Array.isArray(write.verified) && write.verified.some(Boolean);
     document.getElementById('curfew-flap').hidden = !canWrite;
     if (canWrite) {
-        setText('curfew-flap-note', L('«Zeiten speichern» schreibt die Fenster oben als eigene Ausgangssperre in die Klappe (Zeiten in UTC, wie die übrige Ausgangssperre). Sie gilt dann auch bei Ausfall von Hub, Strom oder Funk. «Aus der Klappe lesen» holt die gespeicherten Zeiten zurück in die Felder.',
-            '"Zeiten speichern" writes the windows above into the flap as its own curfew (times in UTC, like the rest of the curfew). It then holds even if the hub, its power or the radio fails. "Read from the flap" brings the stored times back into the fields.'));
+        setText('curfew-flap-note', L('Zwischen Sperrzeit und Entsperrzeit kommen die Katzen herein, aber nicht hinaus. «Speichern» schreibt die Fenster in die Klappe, sie gelten darum auch bei Ausfall von Hub, Strom oder Funk. «Aus der Klappe lesen» zeigt, was in der Klappe steht.',
+            'Between the two times the pets come in but cannot go out. "Save" writes the windows into the flap, so they hold even if the hub, its power or the radio fails. "Read from the flap" shows what the flap holds.'));
         document.getElementById('curfew-flap-read').textContent = L('Aus der Klappe lesen', 'Read from the flap');
         const status = de(write.status) || de(s.curfew_read_status) || '';
         setText('curfew-flap-status', status);
@@ -395,24 +411,32 @@ async function writeCurfewToFlap(action) {
     const body = new URLSearchParams({curfew_memory: action});
     if (action === 'write') {
         const rows = [['lock_at', 'unlock_at'], ['w1l', 'w1u'], ['w2l', 'w2u'], ['w3l', 'w3u']];
-        let any = false;
+        let any = false, wrong = 0;
         rows.forEach(([lock, unlock], i) => {
             const from = form.elements[lock].value, to = form.elements[unlock].value;
-            body.set(`ws${i}`, from);
-            body.set(`we${i}`, to);
-            if (from && to) { body.set(`wo${i}`, 'on'); any = true; }
+            const on = form.elements[`on${i}`].checked, whole = from && to;
+            if (on && (!whole || from === to)) wrong ||= i + 1;
+            // one which is off keeps its times in the flap
+            body.set(`ws${i}`, whole ? from : '');
+            body.set(`we${i}`, whole ? to : '');
+            if (on) { body.set(`wo${i}`, 'on'); any = true; }
         });
-        if (!any) {
-            alert(L('Mindestens ein Fenster mit zwei verschiedenen Zeiten angeben.', 'Give at least one window with two different times.'));
+        if (wrong) {
+            alert(L(`Fenster ${wrong} ist eingeschaltet und braucht zwei verschiedene Zeiten.`, `Window ${wrong} is on and takes two different times.`));
             return;
         }
+        if (!any && !confirm(L('Alle Fenster sind aus: Die Ausgangssperre gilt dann nicht mehr. Fortfahren?', 'All windows are off: the curfew then no longer applies. Continue?'))) return;
     }
     const status = document.getElementById('curfew-flap-status');
     status.textContent = L('sendet…', 'sending…');
     try {
         const response = await fetch('/command', {method: 'POST', body});
         if (!response.ok) status.textContent = `${L('Fehler', 'error')} ${response.status}`;
-        else refreshStatus();
+        else {
+            if (action === 'write') document.getElementById('curfew-unsaved').hidden = true;
+            else shownTimes = undefined;    // what the flap holds replaces what was typed
+            refreshStatus();
+        }
     } catch {
         status.textContent = L('Fehler beim Senden', 'could not send');
     }
@@ -426,7 +450,7 @@ document.getElementById('curfew-controls').addEventListener('submit', event => {
         writeCurfewToFlap('write');
         return;
     }
-    const inputs = [...event.target.querySelectorAll('#curfew-table input:enabled')];
+    const inputs = [...event.target.querySelectorAll('#curfew-table input[type=time]:enabled')];
     if (event.submitter?.value === 'off') {
         // alone, without the times: one left incomplete must not keep it from being turned off
         inputs.forEach(input => { input.disabled = true; });
@@ -448,9 +472,15 @@ document.getElementById('curfew-controls').addEventListener('submit', event => {
     event.preventDefault();
 });
 
-document.getElementById('curfew-table').addEventListener('click', event => {
-    if (!event.target.classList.contains('clear')) return;
-    event.target.closest('tr').querySelectorAll('input').forEach(input => { input.value = ''; });
+document.getElementById('curfew-table').addEventListener('input', event => {
+    if (!curfewByHub) return;
+    const [from, to, on] = event.target.closest('tr').querySelectorAll('input');
+    // times given to a window which had none are meant to apply
+    if (event.target !== on && on.dataset.empty && from.value && to.value) {
+        on.checked = true;
+        on.dataset.empty = '';
+    }
+    document.getElementById('curfew-unsaved').hidden = false;
 });
 
 // What each mode does, and the look of its icon.
@@ -931,11 +961,6 @@ for (const id of ['pets', 'pets-manage']) document.getElementById(id).addEventLi
             + 'can only use it again once added with the button of the flap. It is kept here.'))) {
         event.preventDefault();
         return;
-    }
-    const select = event.target.elements.access;
-    if ((select?.value === 'Keep Out' || select?.value === 'Locked')
-        && !confirm(L(`${accessDe(select.value)} für ${event.submitter.dataset.pet}: Die Katze könnte ausgesperrt werden. Fortfahren?`, `${accessDe(select.value)} for ${event.submitter.dataset.pet}: it may be shut outside. Continue?`))) {
-        event.preventDefault();
     }
 });
 document.getElementById('lock-controls').addEventListener('submit', event => {

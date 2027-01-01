@@ -15,6 +15,8 @@ const ICONS = {
     menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
     close: '<path d="M18 6 6 18M6 6l12 12"/>',
     home: '<path d="M4 11l8-7 8 7v9H4zM10 20v-6h4v6"/>',
+    tree: '<path d="M12 21v-9M12 16a6 6 0 0 1-5.6-8A5.6 5.6 0 0 1 12 3a5.6 5.6 0 0 1 5.6 5 6 6 0 0 1-5.6 8zM8 21h8"/>',
+    both: '<path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18Z"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5h.01"/>',
     down: '<path d="M12 3v11M8 10l4 4 4-4M4 20h16"/>',

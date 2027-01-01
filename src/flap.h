@@ -98,6 +98,8 @@ typedef enum {
 
 // Curfew windows of the hub besides the first one.
 #define FLAP_CURFEW_EXTRA 3
+#define FLAP_CURFEW_HELD 4
+#define FLAP_CURFEW_HELD_TEXT 52     // flap_format_curfew_held
 
 typedef struct {
     char pets[FLAP_MAX_PETS][FLAP_NAME_LEN];    // index = pet slot - 1, "" = not configured
@@ -109,6 +111,11 @@ typedef struct {
         uint16_t lock_min, unlock_min;          // the hub applies them with the first one, to a
         bool on;                                // flap using records (flap_set_curfew_extra)
     } extra[FLAP_CURFEW_EXTRA];
+    struct {                                    // the four windows a flap using records holds, as
+        uint16_t lock_min, unlock_min;          // last read from it, in local time
+        bool used, on;                          // not used: no times of its own
+    } held[FLAP_CURFEW_HELD];
+    bool held_known;                            // such a reading was taken in
     uint8_t numbers[FLAP_MAX_PETS][FLAP_CHIP_LEN];    // chip number of each slot, see flap_parse_chips
     uint8_t numbered;                           // bit slot-1 set = the slot has a chip number
     uint16_t home_country;                      // see flap_country_number, 0 = unknown
@@ -663,6 +670,11 @@ bool flap_set_curfew_extra(flap_t *f, const char *spec);
 // The same text for the windows of cfg, and the reverse for a text which is kept.
 void flap_format_curfew_extra(const flap_cfg_t *cfg, char *out, size_t size);
 bool flap_parse_curfew_extra(const char *spec, flap_cfg_t *cfg);
+// The windows held by the flap as a text which is kept: four of "HH:MM-HH:MM", followed by + when
+// on or - when off, or empty when not used; "" when none was read. The reverse leaves cfg as it is,
+// and returns false, if the text is not that.
+void flap_format_curfew_held(const flap_cfg_t *cfg, char out[FLAP_CURFEW_HELD_TEXT]);
+bool flap_parse_curfew_held(const char *spec, flap_cfg_t *cfg);
 // One window by number, 0 = the first one (the times of flap_set_curfew_times), 1 to 3 = the
 // others, as "HH:MM-HH:MM" or "" when not used (the first one only for a flap using records).
 // False, and nothing changed, if the text is not that.

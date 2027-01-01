@@ -3190,6 +3190,50 @@ static void test_curfew_read_fills_fields(void)
     CHECK(f.cfg_dirty);    // the adopted times must be persisted, or they are lost on reboot
 }
 
+// The four windows of such a reading are kept in their places with their switch, so that one
+// which is off keeps its times; the placeholder of a window never used shows none.
+static void test_curfew_read_keeps_the_windows_which_are_off(void)
+{
+    flap_t f = make_records(true);
+    f.utc = UTC;
+    spy.utc_offset = 60;
+    CHECK(!f.cfg.held_known);
+    rec_curfew_entry_t entries[4] = {
+        { .start_hour = 16, .start_min = 20, .end_hour = 2, .end_min = 0, .on = false },
+        { .start_hour = 23, .start_min = 30, .end_hour = 0, .end_min = 10, .on = true },
+        { .start_hour = 12, .start_min = 0, .end_hour = 12, .end_min = 5, .on = false },
+        { .start_hour = 12, .start_min = 0, .end_hour = 12, .end_min = 5, .on = true },
+    };
+    f.deep.key.valid = 1;
+    memcpy(f.deep.key.hdr, HDR, 2);
+    f.deep.key.raw5 = 0x42;
+    for (int i = 0; i < REC_DEEP_KEY_LEN; i++) f.deep.key.k[i] = key(i);
+    f.deep.key.reach = REC_DEEP_KEY_LEN;
+    uint8_t raw[80];
+    curfew_record_push(entries, raw);
+    flap_handle_frame(&f, raw, sizeof raw, utc_at(UTC + 10), 10000);
+    CHECK(f.cfg.held_known);
+    CHECK(f.cfg.held[0].used && !f.cfg.held[0].on);
+    CHECK(f.cfg.held[0].lock_min == 17 * 60 + 20 && f.cfg.held[0].unlock_min == 3 * 60);
+    CHECK(f.cfg.held[1].on && f.cfg.held[1].lock_min == 30 && f.cfg.held[1].unlock_min == 70);
+    CHECK(!f.cfg.held[2].used && f.cfg.held[3].used && f.cfg.held[3].on);
+
+    // kept over a restart
+    char text[FLAP_CURFEW_HELD_TEXT];
+    flap_format_curfew_held(&f.cfg, text);
+    CHECK(!strcmp(text, "17:20-03:00-,00:30-01:10+,,13:00-13:05+"));
+    flap_cfg_t cfg = { 0 };
+    CHECK(flap_parse_curfew_held(text, &cfg) && cfg.held_known);
+    CHECK(!memcmp(cfg.held, f.cfg.held, sizeof cfg.held));
+    CHECK(!flap_parse_curfew_held("17:20-03:00,,,", &cfg) && !flap_parse_curfew_held(",,", &cfg));
+    CHECK(!flap_parse_curfew_held(",,,,", &cfg) && !flap_parse_curfew_held("17:20-03:61+,,,", &cfg));
+    CHECK(cfg.held_known && cfg.held[0].used);      // left as it was
+    CHECK(flap_parse_curfew_held("", &cfg) && !cfg.held_known);
+    for (int i = 0; i < 4; i++) f.cfg.held[i].used = true;
+    flap_format_curfew_held(&f.cfg, text);
+    CHECK(strlen(text) == FLAP_CURFEW_HELD_TEXT - 1);
+}
+
 // A reading holds the flap's link (list.step). While it ran, the hub stopped acknowledging the
 // flap's own records, so a passage arriving mid-reading was never acknowledged: the flap resynced
 // that record for good and the reading never progressed -- a deadlock. The hub must keep
@@ -3398,6 +3442,7 @@ int main(void)
     test_curfew_read_waits_while_the_flap_talks();
     test_curfew_read_passive();
     test_curfew_read_fills_fields();
+    test_curfew_read_keeps_the_windows_which_are_off();
     test_reading_still_acks_a_foreign_record();
     test_records_curfew_other_windows();
     test_command_status_failures();

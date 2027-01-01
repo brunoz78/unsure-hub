@@ -33,10 +33,10 @@
             </div>
         </div>
         <form method="POST" action="/command" class="segments" id="lock-controls">
-            <button type="submit" class="btn btn-light" name="lock" value="Unlocked" disabled>Entriegelt</button>
-            <button type="submit" class="btn btn-light" name="lock" value="Keep In" disabled>Nur hinein</button>
-            <button type="submit" class="btn btn-light" name="lock" value="Keep Out" disabled>Nur hinaus</button>
-            <button type="submit" class="btn btn-light" name="lock" value="Locked" disabled>Verriegelt</button>
+            <button type="submit" class="btn btn-light" name="lock" value="Unlocked" disabled><svg class="icon" aria-hidden="true"><use href="#i-unlock"/></svg>Entsperren</button>
+            <button type="submit" class="btn btn-light" name="lock" value="Keep In" disabled><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>Katzen einsperren</button>
+            <button type="submit" class="btn btn-light" name="lock" value="Keep Out" disabled><svg class="icon" aria-hidden="true"><use href="#i-tree"/></svg>Katzen aussperren</button>
+            <button type="submit" class="btn btn-light" name="lock" value="Locked" disabled><svg class="icon" aria-hidden="true"><use href="#i-both"/></svg>Beidseitig sperren</button>
         </form>
         <div class="change failed" id="lock-failed" role="status" hidden></div>
         <p class="command muted" role="status">Letzter Befehl: <span id="command-status">-</span></p>
@@ -57,24 +57,25 @@
                 </div>
                 <div class="table-scroll" id="curfew-times">
                     <table class="pets" id="curfew-table">
-                        <thead><tr><th>Fenster</th><th>Von</th><th>Bis</th><th></th></tr></thead>
+                        <thead><tr><th>Fenster</th><th>Sperrzeit</th><th>Entsperrzeit</th><th class="window-on">Ein</th></tr></thead>
                         <tbody>
-                            <tr><td>1</td><td><input type="time" name="lock_at" required></td>
-                                <td><input type="time" name="unlock_at" required></td>
-                                <td><button type="button" class="btn btn-light btn-small clear" title="Dieses Fenster leeren">✕</button></td></tr>
-                            <tr class="more-window"><td>2</td><td><input type="time" name="w1l"></td>
-                                <td><input type="time" name="w1u"></td>
-                                <td><button type="button" class="btn btn-light btn-small clear" title="Dieses Fenster leeren">✕</button></td></tr>
-                            <tr class="more-window"><td>3</td><td><input type="time" name="w2l"></td>
-                                <td><input type="time" name="w2u"></td>
-                                <td><button type="button" class="btn btn-light btn-small clear" title="Dieses Fenster leeren">✕</button></td></tr>
-                            <tr class="more-window"><td>4</td><td><input type="time" name="w3l"></td>
-                                <td><input type="time" name="w3u"></td>
-                                <td><button type="button" class="btn btn-light btn-small clear" title="Dieses Fenster leeren">✕</button></td></tr>
+                            <tr><td>1</td><td><input type="time" name="lock_at" required aria-label="Sperrzeit"></td>
+                                <td><input type="time" name="unlock_at" required aria-label="Entsperrzeit"></td>
+                                <td class="window-on"><input type="checkbox" class="switch" role="switch" name="on0" disabled aria-label="Fenster ein"></td></tr>
+                            <tr class="more-window"><td>2</td><td><input type="time" name="w1l" aria-label="Sperrzeit"></td>
+                                <td><input type="time" name="w1u" aria-label="Entsperrzeit"></td>
+                                <td class="window-on"><input type="checkbox" class="switch" role="switch" name="on1" disabled aria-label="Fenster ein"></td></tr>
+                            <tr class="more-window"><td>3</td><td><input type="time" name="w2l" aria-label="Sperrzeit"></td>
+                                <td><input type="time" name="w2u" aria-label="Entsperrzeit"></td>
+                                <td class="window-on"><input type="checkbox" class="switch" role="switch" name="on2" disabled aria-label="Fenster ein"></td></tr>
+                            <tr class="more-window"><td>4</td><td><input type="time" name="w3l" aria-label="Sperrzeit"></td>
+                                <td><input type="time" name="w3u" aria-label="Entsperrzeit"></td>
+                                <td class="window-on"><input type="checkbox" class="switch" role="switch" name="on3" disabled aria-label="Fenster ein"></td></tr>
                         </tbody>
                     </table>
                 </div>
-                <div class="controls" id="curfew-save"><button type="submit" class="btn btn-light btn-small">Zeiten speichern</button></div>
+                <div class="controls" id="curfew-save"><button type="submit" class="btn btn-blue">Speichern</button>
+                    <span class="muted" id="curfew-unsaved" role="status" hidden>Noch nicht gespeichert</span></div>
             </form>
             <p class="muted" id="curfew-note" hidden></p>
             <div id="curfew-flap" hidden>
