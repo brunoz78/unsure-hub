@@ -34,9 +34,6 @@ const ENGLISH = {
     'Nichts seit dem Start des Hubs': 'Nothing since the hub started',
     'Ausgangssperre': 'Curfew',
     'Ausgangssperre:': 'Curfew:',
-    'Nur im Hub, nicht in der Klappe gespeichert': 'In the hub only, not stored in the flap',
-    'Der Hub stellt die Klappe in diesen Zeiten auf «Nur hinein» und danach wieder auf «Entriegelt». Fallen der Hub, sein Strom oder die Funkverbindung aus, bleibt die Klappe im letzten Modus: Eine Katze kommt dann vielleicht nicht mehr hinaus oder kann nachts hinaus. Verlass dich nicht darauf, wenn du weg bist.':
-        'During these times the hub sets the flap to “Keep In”, and afterwards back to “Unlocked”. If the hub, its power or the radio link fails, the flap stays in its last mode: a pet may then be unable to go out, or go out at night. Do not rely on it while you are away.',
     'Fenster': 'Window', 'Von': 'From', 'Bis': 'To',
     'Ausgangssperre einschalten': 'Enable curfew',
     'Dieses Fenster leeren': 'Empty this window',
@@ -94,9 +91,7 @@ const ENGLISH = {
     'Klappe meldet Austritte als Eintritte': 'The flap reports exits as entries',
     'Bei jeder Eintrittsmeldung zwischen drinnen und draussen wechseln (für Klappen, die Austritte als Eintritte melden)':
         'Toggle inside / outside on every entry report (for flaps that report exits as entries)',
-    'Ausgangssperre des Hubs anzeigen': 'Show the curfew of the hub',
-    'Fallen der Hub, sein Strom oder die Funkverbindung aus, bleibt die Klappe im letzten Modus: Eine Katze kommt dann vielleicht nicht mehr hinaus oder kann nachts hinaus. Verlass dich nicht darauf, wenn du weg bist.':
-        'If the hub, its power or the radio link fails, the flap stays in its last mode: a pet may then be unable to go out, or go out at night. Do not rely on it while you are away.',
+    'Ausgangssperre anzeigen': 'Show the curfew',
     'Uhr': 'Clock',
     'Zeitzone (POSIX)': 'Time zone (POSIX)', 'Muss zur Uhr der Klappe passen': 'Must match the clock of the flap',
     'Zeitserver': 'Time server',

@@ -1577,72 +1577,6 @@ static flap_time_t clock_at(int hour, int min)
     return t;
 }
 
-// make_records keeps the flap in from 18:30 to 06:00.
-static void test_records_curfew_applied_by_the_hub(void)
-{
-    flap_t f = make_records(true);
-    flap_tick(&f, clock_at(12, 0), 0);
-    CHECK(spy.records == 0 && !flap_curfew_enabled(&f));
-    flap_request_lock(&f, FLAP_LOCK_CURFEW, 0);      // as chosen in the lock modes
-    CHECK(flap_curfew_enabled(&f) && flap_reported_lock(&f) == FLAP_LOCK_CURFEW && spy.failures == 0);
-    flap_tick(&f, clock_at(12, 0), 100);             // outside the times: unlocked
-    CHECK(spy.records == 1 && sent_value(&f) == REC_UNLOCKED);
-    confirm(&f, REC_UNLOCKED, UTC + 5, 5000);
-    flap_tick(&f, clock_at(12, 1), 60000);
-    flap_tick(&f, clock_at(18, 29), 200000);
-    CHECK(spy.records == 1 && flap_reported_lock(&f) == FLAP_LOCK_CURFEW);
-
-    flap_tick(&f, clock_at(18, 30), 300000);
-    CHECK(spy.records == 2 && sent_value(&f) == REC_KEEP_IN);
-    // no answer: sent again once it is given up
-    flap_tick(&f, clock_at(18, 31), 300000 + FLAP_REC_TIMEOUT_MS - 1);
-    CHECK(spy.failures == 0 && spy.records == 2);
-    flap_tick(&f, clock_at(18, 31), 300000 + FLAP_REC_TIMEOUT_MS);
-    CHECK(spy.failures == 1);
-    CHECK(spy.records == 3 && sent_value(&f) == REC_KEEP_IN);
-    confirm(&f, REC_KEEP_IN, UTC + 400, 395000);
-    flap_tick(&f, clock_at(23, 0), 900000);
-    flap_tick(&f, clock_at(5, 59), 1000000);
-    CHECK(spy.records == 3 && f.st.lock_mode == FLAP_LOCK_KEEP_IN);
-    flap_tick(&f, clock_at(6, 0), 1100000);
-    CHECK(spy.records == 4 && sent_value(&f) == REC_UNLOCKED);
-    confirm(&f, REC_UNLOCKED, UTC + 1105, 1105000);
-
-    // kept after a restart, and applied again
-    flap_t g;
-    flap_init(&g, &f.cfg, &f.ops, &f.st);
-    CHECK(flap_curfew_enabled(&g));
-    flap_tick(&g, clock_at(20, 0), 0);
-    CHECK(spy.records == 5);
-}
-
-static void test_curfew_times_changed_while_running(void)
-{
-    flap_t f = make_records(true);
-    flap_request_curfew(&f, true, 0);
-    flap_tick(&f, clock_at(12, 0), 100);
-    confirm(&f, REC_UNLOCKED, UTC + 5, 5000);
-    flap_tick(&f, clock_at(12, 0), 6000);
-    CHECK(spy.records == 1);
-    f.cfg_dirty = false;
-    flap_set_curfew_times(&f, 11 * 60, 13 * 60);     // the present time is now inside
-    uint16_t lo, hi;
-    flap_curfew_window(&f, &lo, &hi);
-    CHECK(f.cfg_dirty && lo == 11 * 60 && hi == 13 * 60);
-    flap_tick(&f, clock_at(12, 0), 7000);
-    CHECK(spy.records == 2 && sent_value(&f) == REC_KEEP_IN);
-    flap_set_curfew_times(&f, 24 * 60, 0);           // refused
-    CHECK(f.cfg.fallback_lock_min == 11 * 60);
-    // times once reported by the flap do not replace those of the hub curfew
-    f.st.curfew.valid = true;
-    f.st.curfew.lock_min = 60;
-    flap_curfew_window(&f, &lo, &hi);
-    CHECK(lo == 11 * 60 && hi == 13 * 60);
-    // nothing to write into it: its curfew is that of the hub
-    flap_write_curfew(&f, 8000);
-    CHECK(!spy.writes && !f.schedule.step && spy.failures == 0);
-}
-
 static void test_records_have_no_curfew_but_that_of_the_hub(void)
 {
     flap_t f = make_records(true);
@@ -1709,53 +1643,46 @@ static void test_curfew_offered(void)
     f.st.sessions[1].verified = false;
     f.st.curfew.valid = true;
     CHECK(flap_curfew_offered(&f, false));
-    // a flap using records: on request, or while it is on, as it must not run unseen
+    // a flap using records keeps its curfew in its own memory: offered only once the assigned deep
+    // key reaches the windows (so the write button can appear), never by the checkbox or a stored
+    // hub-curfew flag, since the hub no longer applies a curfew by radio
     f.st.records.key.valid = true;
     CHECK(!flap_curfew_offered(&f, false));
-    CHECK(flap_curfew_offered(&f, true));
+    CHECK(!flap_curfew_offered(&f, true));
     f.st.hub_curfew = true;
-    CHECK(flap_curfew_offered(&f, false));
-    // with the assigned deep key reaching the curfew windows it is offered unasked, so the button
-    // that writes them into the flap's own memory appears without the hub curfew being turned on
-    f.st.hub_curfew = false;
     CHECK(!flap_curfew_offered(&f, false));
+    f.st.hub_curfew = false;
     f.deep.key.valid = 1;
     memcpy(f.deep.key.hdr, f.st.records.key.hdr, 2);
     f.deep.key.reach = REC_DEEP_KEY_LEN;
     CHECK(flap_curfew_entry_verified(&f, 0) && flap_curfew_offered(&f, false));
 }
 
-static void test_records_curfew_ends(void)
+static void test_records_curfew_not_applied_by_the_hub(void)
 {
-    // a lock mode chosen by hand ends it
+    // a flap using records keeps its curfew in its own memory: the hub no longer applies one by
+    // radio, so turning the curfew on is refused and nothing is sent to the flap
     flap_t f = make_records(true);
     flap_request_curfew(&f, true, 0);
-    flap_tick(&f, clock_at(20, 0), 100);
-    confirm(&f, REC_KEEP_IN, UTC + 5, 5000);
-    flap_request_lock(&f, FLAP_LOCK_KEEP_OUT, 10000);
-    CHECK(!flap_curfew_enabled(&f) && sent_value(&f) == REC_KEEP_OUT);
-    confirm(&f, REC_KEEP_OUT, UTC + 15, 15000);
-    flap_tick(&f, clock_at(21, 0), 100000);
-    CHECK(spy.records == 2 && flap_reported_lock(&f) == FLAP_LOCK_KEEP_OUT);
-
+    CHECK(!flap_curfew_enabled(&f) && !f.st.hub_curfew && spy.records == 0 && spy.failures == 1);
+    flap_request_lock(&f, FLAP_LOCK_CURFEW, 100);       // the same when chosen through the lock modes
+    CHECK(!flap_curfew_enabled(&f) && spy.records == 0 && spy.failures == 2);
     // turning it off unlocks the flap
-    flap_request_curfew(&f, true, 200000);
-    flap_tick(&f, clock_at(21, 0), 200100);
-    confirm(&f, REC_KEEP_IN, UTC + 205, 205000);
-    flap_request_curfew(&f, false, 210000);
-    CHECK(!flap_curfew_enabled(&f) && spy.records == 4 && sent_value(&f) == REC_UNLOCKED);
+    flap_request_curfew(&f, false, 200);
+    CHECK(spy.records == 1 && sent_value(&f) == REC_UNLOCKED);
 
-    // without the key of the session it cannot be turned on
+    // a stored hub-curfew flag is retired on restart, so an old one cannot switch the path back on
     flap_t g = make_records(true);
-    g.st.records.key.hdr[1] ^= 1;
-    flap_request_curfew(&g, true, 0);
-    CHECK(!flap_curfew_enabled(&g) && strstr(g.cmd_status, "new session"));
+    g.st.hub_curfew = 1;
+    flap_t h;
+    flap_init(&h, &g.cfg, &g.ops, &g.st);
+    CHECK(!h.st.hub_curfew && !flap_curfew_enabled(&h));
 
-    // other flaps keep their own curfew
-    flap_t h = make(true, false);
-    flap_request_curfew(&h, true, 0);
-    CHECK(spy.locks == 1 && spy.last_lock == FLAP_LOCK_CURFEW && !h.st.hub_curfew);
-    flap_request_curfew(&h, false, 100000);
+    // a flap keeping its own curfew in registers is unaffected
+    flap_t r = make(true, false);
+    flap_request_curfew(&r, true, 0);
+    CHECK(spy.locks == 1 && spy.last_lock == FLAP_LOCK_CURFEW && !r.st.hub_curfew);
+    flap_request_curfew(&r, false, 100000);
     CHECK(spy.locks == 2 && spy.last_lock == FLAP_LOCK_UNLOCKED);
 }
 
@@ -3096,10 +3023,8 @@ int main(void)
     test_records_lock_is_sent_and_confirmed();
     test_records_lock_refusals();
     test_records_locked_and_repeated_requests();
-    test_records_curfew_applied_by_the_hub();
-    test_curfew_times_changed_while_running();
     test_records_have_no_curfew_but_that_of_the_hub();
-    test_records_curfew_ends();
+    test_records_curfew_not_applied_by_the_hub();
     test_curfew_offered();
     test_records_access_needs_the_place_of_the_chip();
     test_requests_wait_for_the_command_in_flight();

@@ -555,6 +555,9 @@ void flap_init(flap_t *f, const flap_cfg_t *cfg, const flap_ops_t *ops, const fl
             rec_key_t *k = &f->st.learnt[i];
             if (!k->valid && (k->hdr[0] || k->hdr[1])) k->valid = 1;
         }
+        // the hub no longer applies a curfew by radio to a flap using records (it keeps its curfew
+        // in its own memory); retire any stored flag so a saved one cannot switch the old path on
+        f->st.hub_curfew = 0;
     } else {
         f->st.version = FLAP_STATE_VERSION;
         f->st.active = -1;
@@ -788,6 +791,7 @@ static void reject_cmd(flap_t *f, const char *reason, int target)
 // compared by address: the request may be sent later
 static const char BUSY[] = "another command is waiting";
 #define NO_KEY "the flap has a new session: capture its key in listening mode"
+#define CURFEW_ONBOARD "a flap using records keeps its curfew in its own memory, written there directly"
 
 // The value of such a flap for a lock mode, 0 if it cannot be set to it yet.
 static uint8_t lock_value(int mode)
@@ -1620,10 +1624,11 @@ bool flap_curfew_enabled(const flap_t *f)
 
 bool flap_curfew_offered(const flap_t *f, bool wanted)
 {
-    if (wanted || flap_curfew_enabled(f)) return true;
-    // a flap using records: offered once the assigned deep key reaches its curfew windows, so the
-    // button writing them into its own memory is shown without the hub curfew being asked for
+    // a flap using records keeps its curfew in its own memory: offered once the assigned deep key
+    // reaches its windows, so the button writing them there is shown. The hub no longer applies a
+    // curfew by radio, so neither the checkbox nor a stored flag offers it.
     if (f->st.records.key.valid) return flap_curfew_entry_verified(f, 0);
+    if (wanted || flap_curfew_enabled(f)) return true;
     bool registers = f->st.curfew.valid;
     for (int i = 0; i < FLAP_MAX_SESSIONS; i++) registers |= f->st.sessions[i].verified;
     return registers;
@@ -1647,19 +1652,16 @@ static void set_hub_curfew(flap_t *f, bool on)
 
 void flap_request_curfew(flap_t *f, bool on, int64_t now_ms)
 {
-    if (!f->st.records.key.valid) {     // the flap keeps its own curfew
+    if (!f->st.records.key.valid) {     // the flap keeps its own curfew in registers
         flap_request_lock(f, on ? FLAP_LOCK_CURFEW : FLAP_LOCK_UNLOCKED, now_ms);
-    } else if (!on) {
-        set_hub_curfew(f, false);
-        flap_request_lock(f, FLAP_LOCK_UNLOCKED, now_ms);
-    } else if (!flap_command_key_ready(f)) {
-        reject_cmd(f, NO_KEY, FLAP_LOCK_CURFEW);
-    } else {
-        f->waiting.lock = false;
-        snprintf(f->cmd_status, sizeof f->cmd_status, "curfew on");
-        set_hub_curfew(f, true);        // the next tick sends the lock mode of the moment
-        publish(f, FLAP_PUB_LOCK, 0);
+        return;
     }
+    // a flap using records keeps its curfew in its own memory (flap_write_curfew_memory), where it
+    // holds even when the hub is down. The hub no longer applies a curfew by radio, so there is
+    // nothing to switch on; turning it off just unlocks the flap.
+    set_hub_curfew(f, false);
+    if (on) reject_cmd(f, CURFEW_ONBOARD, FLAP_LOCK_CURFEW);
+    else flap_request_lock(f, FLAP_LOCK_UNLOCKED, now_ms);
 }
 
 // Keeps the flap in during the curfew times and unlocks it otherwise. Only the changes are

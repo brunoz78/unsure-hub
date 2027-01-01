@@ -288,8 +288,9 @@ function showCurfew(s, ready) {
     const {offered, enabled, lock_at, unlock_at, more, flap} = s.curfew;
     document.getElementById('curfew-section').hidden = !offered;
     const byHub = !!s.command_key;
-    document.getElementById('curfew-warning').hidden = !byHub;
-    setText('curfew-mark', byHub ? L('Nur im Hub', 'Hub only') : L('Experimentell', 'Experimental'));
+    // a flap using records keeps its curfew in its own memory (the buttons below), so it gets no
+    // hub-side on/off and no "hub only" warning; only a register flap's native curfew is marked
+    setText('curfew-mark', byHub ? '' : L('Experimentell', 'Experimental'));
     // a window with the same time twice is never in: shown as empty
     const windows = [lock_at !== unlock_at ? {lock_at, unlock_at} : null, ...(byHub ? more : [])];
     const form = document.getElementById('curfew-controls');
@@ -308,14 +309,21 @@ function showCurfew(s, ready) {
             form.elements[i ? `w${i}u` : 'unlock_at'].value = w?.unlock_at ?? '';
         });
     }
-    const button = document.getElementById('curfew-button');
-    button.disabled = !ready && !enabled;
-    button.value = enabled ? 'off' : 'on';
-    button.formNoValidate = enabled;    // it can always be turned off
-    button.textContent = enabled ? L('Ausgangssperre ausschalten und entriegeln', 'Disable curfew and unlock') : L('Ausgangssperre einschalten', 'Enable curfew');
-    button.classList.toggle('active', enabled);
-    setText('curfew-state', enabled ? L('ein', 'on') : L('aus', 'off'));
-    setText('curfew-summary', L(`· ${enabled ? 'ein' : 'aus'}`, `· ${enabled ? 'on' : 'off'}`));
+    // the hub-side on/off belongs only to a flap keeping its curfew in registers; a flap using
+    // records has it onboard (the buttons below), so it shows no hub switch and no on/off state
+    document.getElementById('curfew-hub-controls').hidden = byHub;
+    if (byHub) {
+        setText('curfew-summary', '');
+    } else {
+        const button = document.getElementById('curfew-button');
+        button.disabled = !ready && !enabled;
+        button.value = enabled ? 'off' : 'on';
+        button.formNoValidate = enabled;    // it can always be turned off
+        button.textContent = enabled ? L('Ausgangssperre ausschalten und entriegeln', 'Disable curfew and unlock') : L('Ausgangssperre einschalten', 'Enable curfew');
+        button.classList.toggle('active', enabled);
+        setText('curfew-state', enabled ? L('ein', 'on') : L('aus', 'off'));
+        setText('curfew-summary', L(`· ${enabled ? 'ein' : 'aus'}`, `· ${enabled ? 'on' : 'off'}`));
+    }
     const note = document.getElementById('curfew-note');
     note.hidden = byHub;
     note.textContent = L(`Die Klappe führt ihre eigene Ausgangssperre: Speichern schreibt diese Zeiten hinein${
@@ -329,10 +337,6 @@ function showCurfew(s, ready) {
     const canWrite = byHub && write && Array.isArray(write.verified) && write.verified.some(Boolean);
     document.getElementById('curfew-flap').hidden = !canWrite;
     if (canWrite) {
-        // the curfew can now be stored in the flap, so the "hub only" warning and mark no longer
-        // apply; they stay for the fallback where only the hub keeps the curfew (no deep key)
-        document.getElementById('curfew-warning').hidden = true;
-        setText('curfew-mark', '');
         setText('curfew-flap-note', L('Schreibt die Fenster oben als eigene Ausgangssperre in die Klappe (Zeiten in UTC, wie die übrige Ausgangssperre). Sie gilt dann auch bei Ausfall von Hub, Strom oder Funk.',
             'Writes the windows above into the flap as its own curfew (times in UTC, like the rest of the curfew). It then holds even if the hub, its power or the radio fails.'));
         document.getElementById('curfew-flap-write').textContent = L('Zeiten in die Klappe schreiben', 'Write the times to the flap');

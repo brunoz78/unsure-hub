@@ -46,14 +46,10 @@
     </section>
     <section class="card" id="curfew-section" hidden>
         <h2><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg>Ausgangssperre <span class="mark-experimental" id="curfew-mark"></span> <span class="muted" id="curfew-summary"></span></h2>
-            <!-- the curfew of the hub, up to four windows; for a flap keeping its own in registers,
-                 one window, written to it as soon as it is saved -->
-            <div class="notice" id="curfew-warning" hidden>
-                <strong>Nur im Hub, nicht in der Klappe gespeichert</strong>
-                <p>Der Hub stellt die Klappe in diesen Zeiten auf «Nur hinein» und danach wieder auf «Entriegelt». Fallen der Hub, sein Strom oder die Funkverbindung aus, bleibt die Klappe im letzten Modus: Eine Katze kommt dann vielleicht nicht mehr hinaus oder kann nachts hinaus. Verlass dich nicht darauf, wenn du weg bist.</p>
-            </div>
+            <!-- up to four windows written into a flap using records as its own curfew; for a flap
+                 keeping its own in registers, one window, written to it as soon as it is saved -->
             <form method="POST" action="/command" id="curfew-controls" hidden>
-                <div class="controls">
+                <div class="controls" id="curfew-hub-controls">
                     <span><strong>Ausgangssperre:</strong> <span id="curfew-state">-</span></span>
                     <button type="submit" class="btn btn-light btn-small" name="curfew" value="on" id="curfew-button"
                             disabled>Ausgangssperre einschalten</button>

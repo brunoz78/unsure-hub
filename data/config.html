@@ -50,11 +50,7 @@
                 <option value="2" {{BATT2}}>NiMH-Akkus, 5 Zellen</option>
             </select></label>
             <label class="check" title="Bei jeder Eintrittsmeldung zwischen drinnen und draussen wechseln (für Klappen, die Austritte als Eintritte melden)"><input type="checkbox" name="toggle" value="1" {{TOGGLE_CHECKED}}>Klappe meldet Austritte als Eintritte</label>
-            <label class="check"><input type="checkbox" name="cfshow" value="1" id="curfew-shown" {{CURFEW_CHECKED}}>Ausgangssperre des Hubs anzeigen</label>
-            <div class="notice" id="curfew-notice">
-                <strong>Nur im Hub, nicht in der Klappe gespeichert</strong>
-                <p>Fallen der Hub, sein Strom oder die Funkverbindung aus, bleibt die Klappe im letzten Modus: Eine Katze kommt dann vielleicht nicht mehr hinaus oder kann nachts hinaus. Verlass dich nicht darauf, wenn du weg bist.</p>
-            </div>
+            <label class="check"><input type="checkbox" name="cfshow" value="1" id="curfew-shown" {{CURFEW_CHECKED}}>Ausgangssperre anzeigen</label>
         </section>
         <section class="card">
             <h2><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Uhr</h2>
@@ -91,9 +87,6 @@ document.getElementById('fw-send').onclick = async () => {
         if (r.ok) setTimeout(() => { location.href = '/'; }, 8000);
     } catch (e) { msg.textContent = (window.LANG === 'en' ? 'Upload failed: ' : 'Hochladen fehlgeschlagen: ') + e; }
 };
-const curfew = document.getElementById('curfew-shown');
-curfew.onchange = () => { document.getElementById('curfew-notice').hidden = !curfew.checked; };
-curfew.onchange();
 </script>
 </body>
 </html>
