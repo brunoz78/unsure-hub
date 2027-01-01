@@ -3102,6 +3102,25 @@ static void test_curfew_read_fills_fields(void)
     CHECK(f.cfg_dirty);    // the adopted times must be persisted, or they are lost on reboot
 }
 
+// A reading holds the flap's link (list.step). While it ran, the hub stopped acknowledging the
+// flap's own records, so a passage arriving mid-reading was never acknowledged: the flap resynced
+// that record for good and the reading never progressed -- a deadlock. The hub must keep
+// acknowledging the flap's own records (the ones the reading does not claim) during a reading.
+static void test_reading_still_acks_a_foreign_record(void)
+{
+    flap_t f = make_records(true);
+    f.utc = UTC;
+    memcpy(f.ks.hdr, HDR, 2);    // the session's command key is already found for this flap:
+    f.ks.state = 5;              // KS_DONE (flap.c enum), so ack_report does not defer to a search
+    flap_read_chips(&f, 1000);
+    CHECK(f.list.step);
+    spy.backgrounds = 0;   // past the reading's own request frame (a record ack is sent the same way)
+    uint8_t b[64];
+    size_t n = setting_report(b, &f.st.records.key, REC_FLAP, REC_KEEP_IN, 0);
+    flap_handle_frame(&f, b, n, utc_at(UTC + 5), 5000);
+    CHECK(spy.backgrounds >= 1);    // the flap's own record is acknowledged despite the reading
+}
+
 int main(void)
 {
     test_learns_key_and_pushes_after_parity();
@@ -3121,6 +3140,7 @@ int main(void)
     test_curfew_read_keeps_trying();
     test_curfew_read_passive();
     test_curfew_read_fills_fields();
+    test_reading_still_acks_a_foreign_record();
     test_records_curfew_other_windows();
     test_command_status_failures();
     test_curfew_written_into_the_flap();

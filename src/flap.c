@@ -4070,11 +4070,13 @@ void flap_checkin(flap_t *f, const uint8_t *b, size_t n, flap_time_t t, int64_t 
 
 // Acknowledges the first record of a report with the command key, as the Sure hub does: a
 // flap left without it keeps the record waiting (flags bit 0 at every check-in, each answered by
-// an empty frame, logged "resync") and sends it again. A reading or a state request acknowledges
-// its own records. The same record heard again within 15 s is not acknowledged twice.
+// an empty frame, logged "resync") and sends it again. A reading acknowledges its own records and
+// returns before this is reached, but the flap's other records (a passage made meanwhile) still
+// reach here and must be acknowledged during a reading too, or the flap resyncs one for good and
+// the reading deadlocks. The same record heard again within 15 s is not acknowledged twice.
 static void ack_report(flap_t *f, const uint8_t *b, size_t n, int64_t now_ms)
 {
-    if (!flap_command_key_ready(f) || !f->utc || f->list.step || f->probe.pending) return;
+    if (!flap_command_key_ready(f) || !f->utc || f->probe.pending) return;
     if (!memcmp(f->ks.hdr, b + 2, 2) && f->ks.state != KS_DONE) return;   // the keysearch acknowledges its own
     const rec_key_t *key = &f->st.records.key;
     if (n < 19 || b[2] != key->hdr[0] || b[3] != key->hdr[1]) return;
@@ -4098,9 +4100,9 @@ void flap_handle_frame(flap_t *f, const uint8_t *b, size_t n, flap_time_t t, int
     assign_on_report(f, b, n);      // an assigned key, confirmed here, is installed before decoding
     ks_report(f, b, n, t);
     flap_session_t *s = learn_key(f, b, n, t);
-    ack_report(f, b, n, now_ms);
     if (f->probe.pending) probe_report(f, b, n, now_ms);
-    if (list_report(f, b, n, now_ms, t)) return;
+    if (list_report(f, b, n, now_ms, t)) return;    // a reading acknowledges its own records here
+    ack_report(f, b, n, now_ms);                    // the flap's other records, reading or not
     if (f->list.step && now_ms >= f->list.shown_ms) {
         // the flap answers a reading with something else: tell what, at most every 5 s
         uint8_t p[REC_KEY_LEN] = { 0 };
