@@ -28,6 +28,16 @@ const TEXTS_DE = {
     'curfew times written': 'Zeiten der Ausgangssperre geschrieben',
     'sent, waiting for the flap': 'gesendet, wartet auf die Klappe',
     'acknowledged by the flap': 'von der Klappe bestätigt',
+    // writing the curfew into a flap using records, and reading it back
+    "reading the flap's memory...": 'liest den Speicher der Klappe …',
+    'confirmed in the flap\'s memory': 'im Speicher der Klappe bestätigt',
+    'acknowledged; the reading is too short to confirm it': 'bestätigt; die Rücklesung ist zu kurz, um es zu sichern',
+    'acknowledged, but the flap\'s memory differs': 'bestätigt, aber der Speicher der Klappe weicht ab',
+    'waiting for a session whose key covers all windows': 'wartet auf eine Sitzung, deren Schlüssel alle Fenster deckt',
+    'queued: another command is in the way, retrying once it is done': 'eingereiht: ein anderer Befehl ist im Weg, neuer Versuch danach',
+    'no curfew record found in this reading': 'kein Datensatz der Ausgangssperre in dieser Lesung gefunden',
+    "the flap's curfew is not the one given, nothing written": 'die Ausgangssperre der Klappe ist nicht die angegebene, nichts geschrieben',
+    'no session gave a key covering all windows in ten minutes': 'in zehn Minuten lieferte keine Sitzung einen Schlüssel für alle Fenster',
     // why they fail
     'the flap has a new session: capture its key in listening mode':
         'die Klappe hat eine neue Sitzung, deren Schlüssel noch fehlt (siehe Schlüsselsuche)',
@@ -312,7 +322,54 @@ function showCurfew(s, ready) {
         flap ? ` (dort steht ${flap.lock_at} bis ${flap.unlock_at})` : ''}.`,
         `The flap keeps its own curfew: saving writes these times to it${
         flap ? ` (it has ${flap.lock_at} to ${flap.unlock_at})` : ''}.`);
+    // A flap using records keeps the hub's curfew above only while the hub runs. Once the assigned
+    // deep key reaches the windows (curfew_write.verified), they can be written into the flap's own
+    // memory, where they hold even without the hub. The button rides the tested curfew_memory=write.
+    const write = s.curfew_write;
+    const canWrite = byHub && write && Array.isArray(write.verified) && write.verified.some(Boolean);
+    document.getElementById('curfew-flap').hidden = !canWrite;
+    if (canWrite) {
+        setText('curfew-flap-note', L('Schreibt die Fenster oben als eigene Ausgangssperre in die Klappe (Zeiten in UTC, wie die übrige Ausgangssperre). Sie gilt dann auch bei Ausfall von Hub, Strom oder Funk.',
+            'Writes the windows above into the flap as its own curfew (times in UTC, like the rest of the curfew). It then holds even if the hub, its power or the radio fails.'));
+        document.getElementById('curfew-flap-write').textContent = L('Zeiten in die Klappe schreiben', 'Write the times to the flap');
+        document.getElementById('curfew-flap-read').textContent = L('Aus der Klappe lesen', 'Read from the flap');
+        const status = de(write.status) || de(s.curfew_read_status) || '';
+        setText('curfew-flap-status', status);
+    }
 }
+
+// Reads the four windows of the curfew table into the wsN/weN/woN fields the flap's own curfew
+// memory takes (curfew_entries_of_form in web_ui.c), then posts curfew_memory=write or =read to
+// /command -- same origin, so the password already entered in the browser is reused.
+async function writeCurfewToFlap(action) {
+    const form = document.getElementById('curfew-controls');
+    const body = new URLSearchParams({curfew_memory: action});
+    if (action === 'write') {
+        const rows = [['lock_at', 'unlock_at'], ['w1l', 'w1u'], ['w2l', 'w2u'], ['w3l', 'w3u']];
+        let any = false;
+        rows.forEach(([lock, unlock], i) => {
+            const from = form.elements[lock].value, to = form.elements[unlock].value;
+            body.set(`ws${i}`, from);
+            body.set(`we${i}`, to);
+            if (from && to) { body.set(`wo${i}`, 'on'); any = true; }
+        });
+        if (!any) {
+            alert(L('Mindestens ein Fenster mit zwei verschiedenen Zeiten angeben.', 'Give at least one window with two different times.'));
+            return;
+        }
+    }
+    const status = document.getElementById('curfew-flap-status');
+    status.textContent = L('sendet…', 'sending…');
+    try {
+        const response = await fetch('/command', {method: 'POST', body});
+        if (!response.ok) status.textContent = `${L('Fehler', 'error')} ${response.status}`;
+        else refreshStatus();
+    } catch {
+        status.textContent = L('Fehler beim Senden', 'could not send');
+    }
+}
+document.getElementById('curfew-flap-write').addEventListener('click', () => writeCurfewToFlap('write'));
+document.getElementById('curfew-flap-read').addEventListener('click', () => writeCurfewToFlap('read'));
 
 document.getElementById('curfew-controls').addEventListener('submit', event => {
     const inputs = [...event.target.querySelectorAll('#curfew-table input:enabled')];

@@ -1621,7 +1621,9 @@ bool flap_curfew_enabled(const flap_t *f)
 bool flap_curfew_offered(const flap_t *f, bool wanted)
 {
     if (wanted || flap_curfew_enabled(f)) return true;
-    if (f->st.records.key.valid) return false;
+    // a flap using records: offered once the assigned deep key reaches its curfew windows, so the
+    // button writing them into its own memory is shown without the hub curfew being asked for
+    if (f->st.records.key.valid) return flap_curfew_entry_verified(f, 0);
     bool registers = f->st.curfew.valid;
     for (int i = 0; i < FLAP_MAX_SESSIONS; i++) registers |= f->st.sessions[i].verified;
     return registers;

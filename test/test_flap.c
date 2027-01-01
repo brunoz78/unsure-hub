@@ -1715,6 +1715,14 @@ static void test_curfew_offered(void)
     CHECK(flap_curfew_offered(&f, true));
     f.st.hub_curfew = true;
     CHECK(flap_curfew_offered(&f, false));
+    // with the assigned deep key reaching the curfew windows it is offered unasked, so the button
+    // that writes them into the flap's own memory appears without the hub curfew being turned on
+    f.st.hub_curfew = false;
+    CHECK(!flap_curfew_offered(&f, false));
+    f.deep.key.valid = 1;
+    memcpy(f.deep.key.hdr, f.st.records.key.hdr, 2);
+    f.deep.key.reach = REC_DEEP_KEY_LEN;
+    CHECK(flap_curfew_entry_verified(&f, 0) && flap_curfew_offered(&f, false));
 }
 
 static void test_records_curfew_ends(void)
