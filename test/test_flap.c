@@ -3229,6 +3229,14 @@ static void test_curfew_read_keeps_the_windows_which_are_off(void)
     CHECK(!flap_parse_curfew_held(",,,,", &cfg) && !flap_parse_curfew_held("17:20-03:61+,,,", &cfg));
     CHECK(cfg.held_known && cfg.held[0].used);      // left as it was
     CHECK(flap_parse_curfew_held("", &cfg) && !cfg.held_known);
+
+    // the placeholder written by this hub is 12:00 in local time
+    entries[0] = (rec_curfew_entry_t){ .start_hour = 11, .start_min = 0, .end_hour = 11, .end_min = 5, .on = false };
+    curfew_record_push(entries, raw);
+    raw[1] ^= 1;    // another frame, not the same once more
+    flap_handle_frame(&f, raw, sizeof raw, utc_at(UTC + 20), 20000);
+    CHECK(!f.cfg.held[0].used && f.cfg.held[1].used && !f.cfg.held[2].used);
+
     for (int i = 0; i < 4; i++) f.cfg.held[i].used = true;
     flap_format_curfew_held(&f.cfg, text);
     CHECK(strlen(text) == FLAP_CURFEW_HELD_TEXT - 1);

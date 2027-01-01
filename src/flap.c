@@ -1332,6 +1332,12 @@ static bool describe_report(const flap_t *f, const uint8_t *b, size_t n, uint8_t
 
 static bool same_window(const rec_curfew_entry_t *a, const rec_curfew_entry_t *b);
 
+// Off, from 12:00 to 12:05.
+static bool is_curfew_placeholder(const rec_curfew_entry_t *e)
+{
+    return !e->on && e->start_hour == 12 && e->start_min == 0 && e->end_hour == 12 && e->end_min == 5;
+}
+
 // Shows a curfew just read from the flap in the hub's own curfew fields (cfg), so the fields
 // always match what is really in the flap -- whether it was just written there or read back.
 // The flap keeps the times in UTC; the fields are local, so each window is shifted by the hub's
@@ -1348,8 +1354,10 @@ static void adopt_curfew_from_reading(flap_t *f)
     int count = 0;
     for (int i = 0; i < 4; i++) {
         rec_curfew_entry_t e = f->curfew_read.entries[i];
-        bool placeholder = !e.on && e.start_hour == 12 && e.start_min == 0 && e.end_hour == 12 && e.end_min == 5;
+        // a window never used: 12:00 in UTC, or in local time when this hub wrote it
+        bool placeholder = is_curfew_placeholder(&e);
         rec_curfew_shift(&e, off);      // UTC on the air -> local in the fields
+        placeholder = placeholder || is_curfew_placeholder(&e);
         memset(&f->cfg.held[i], 0, sizeof f->cfg.held[i]);
         if (!placeholder) {
             f->cfg.held[i].lock_min = (uint16_t)(e.start_hour * 60 + e.start_min);
