@@ -2657,6 +2657,26 @@ static void test_passages_do_not_end_a_chip_reading(void)
     CHECK(!f.list.step && !f.list.wanted && !strncmp(f.list.status, "1 chips read", 12));
 }
 
+// The passage also checks the key learnt before a restart of the hub, which then sets the clock: it
+// did so at once and interrupted its own reading (2027-01-01, 23:32:54).
+static void test_setting_the_clock_waits_for_the_chip_reading(void)
+{
+    flap_t f = make_records(true);
+    f.utc = UTC;
+    flap_read_chips(&f, 0);
+    feed_answer(&f, 101, 0x0183, 10000);
+    memcpy(f.ks.hdr, HDR, 2);
+    f.ks.state = 4;              // KS_CLOCK
+    const uint8_t checkin[] = { 0x08, 1, 0, 0, 12, 40, 0, 0 };
+    for (int i = 0; i < 4; i++) flap_checkin(&f, checkin, sizeof checkin, utc_at(UTC + 15 + 5 * i), 15000 + 5000 * i);
+    CHECK(f.list.step == 2 && !f.time_set.pending);
+    feed_place(&f, 0x0184, REC_FLAP, REC_UNLOCKED, REC_PLACES, 35000);
+    flap_tick(&f, utc_at(UTC + 35), 35500);
+    CHECK(!f.list.step);
+    for (int i = 0; i < 4; i++) flap_checkin(&f, checkin, sizeof checkin, utc_at(UTC + 40 + 5 * i), 40000 + 5000 * i);
+    CHECK(f.time_set.pending);
+}
+
 // Nothing after the answer to the request is no reading: tried again.
 static void test_chip_reading_without_a_place_is_tried_again(void)
 {
@@ -3639,6 +3659,7 @@ int main(void)
     test_records_passages_move_pets_without_calibration();
     test_passages_joined_to_a_chip_reading_count();
     test_passages_do_not_end_a_chip_reading();
+    test_setting_the_clock_waits_for_the_chip_reading();
     test_chip_reading_without_a_place_is_tried_again();
     test_records_read_direction_is_not_questioned();
     test_records_chip_key_is_that_of_the_record_without_chip();

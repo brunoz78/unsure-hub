@@ -3842,7 +3842,9 @@ static void ks_checkin(flap_t *f, const uint8_t *b, size_t n, flap_time_t t, int
                 flog(f, "KEYSEARCH the clock of the flap could not be set right: done without it");
                 return;
             }
-            if (!f->utc || f->time_set.pending || f->pending_target >= 0 || f->pending_pet || f->curfew_write.pending) {
+            // not during a reading of the chips either, which the command would interrupt
+            if (!f->utc || f->time_set.pending || f->pending_target >= 0 || f->pending_pet ||
+                f->curfew_write.pending || f->list.step) {
                 return;
             }
             flap_set_time(f, now_ms, 0);
