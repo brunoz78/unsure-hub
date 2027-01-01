@@ -980,6 +980,7 @@ static const char *list_start(flap_t *f, int64_t now_ms)
     if (!flap_command_key_ready(f)) return "no command key for the session of the flap";
     if (!f->utc) return "the clock is not synchronised";
     if (f->pending_target >= 0 || f->pending_pet) return "another command is waiting";
+    if (f->curfew_write.pending || f->curfew_write.queued) return "the curfew is being written first";
     if (f->curfew_read.pending || f->curfew_read.queued) return "the curfew is being read first";
     rec_key_t *key = &f->st.records.key;
     uint16_t number = (uint16_t)(key->number + 1);
@@ -1227,8 +1228,8 @@ static bool flap_command_in_flight(const flap_t *f)
            f->curfew_write.pending;
 }
 
-// The same for what also waits for a chip read, which runs for minutes after every reconnect. A
-// curfew reading does not: it interrupts the chips (read_curfew).
+// The same for what also waits for a chip read, which runs for minutes after every reconnect.
+// Reading and writing the curfew do not: they interrupt the chips.
 static bool flap_busy_briefly(const flap_t *f)
 {
     return flap_command_in_flight(f) || f->list.step;
@@ -1569,7 +1570,7 @@ void flap_write_curfew_memory(flap_t *f, const rec_curfew_entry_t entries[4], in
         flog(f, "CURFEW WRITE: %s", f->curfew_write.status);
         return;
     }
-    if (flap_busy_briefly(f)) {
+    if (flap_command_in_flight(f)) {
         f->curfew_write.queued = true;
         snprintf(f->curfew_write.status, sizeof f->curfew_write.status,
                  "queued: another command is in the way, retrying once it is done");
@@ -2511,7 +2512,7 @@ void flap_tick(flap_t *f, flap_time_t t, int64_t now_ms)
     if (f->curfew_resolve.queued && !flap_busy_briefly(f)) {
         flap_resolve_curfew_key(f, f->curfew_resolve.entries, now_ms);
     }
-    if (f->curfew_write.queued && !flap_busy_briefly(f)) {
+    if (f->curfew_write.queued && !flap_command_in_flight(f)) {
         flap_write_curfew_memory(f, f->curfew_write.entries, now_ms);
     }
     if (f->curfew_chain.active) chain_tick(f, now_ms);

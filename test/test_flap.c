@@ -3168,6 +3168,58 @@ static void test_queued_curfew_read_goes_before_the_chips(void)
     CHECK(f.curfew_read.pending && !f.curfew_read.queued && !f.list.step && f.list.wanted);
 }
 
+// Saving the curfew does not wait for the chips either, and they wait for the whole of it: the
+// write, its acknowledgement and the reading that confirms it.
+static void test_curfew_write_goes_before_the_chips(void)
+{
+    flap_t f = make_records(true);
+    rec_curfew_entry_t entries[4] = {
+        { .start_hour = 21, .start_min = 0, .end_hour = 5, .end_min = 0, .on = true },
+    };
+    flap_read_chips(&f, 0);
+    feed_answer(&f, 101, 0x0183, 10000);
+    feed_place(&f, 0x0184, MILO_TARGET, REC_OUTDOOR, 1, 20000);
+    flap_write_curfew_memory(&f, entries, 25000);
+    CHECK(f.curfew_write.pending && !f.curfew_write.queued && spy.records == 1);
+    CHECK(!f.list.step && f.list.wanted && f.st.records.key.number == 102);
+
+    // the write is not answered yet: the chips do not start over in between
+    flap_tick(&f, utc_at(UTC + 72), 25000 + FLAP_LIST_STEP_MS + 2000);
+    CHECK(f.curfew_write.pending && !f.list.step && f.list.wanted);
+
+    // acknowledged: the reading that confirms it comes next, still before the chips
+    uint8_t p[REC_ACK_LEN + 1] = { 0 };
+    p[6] = 11;
+    p[9] = 102;
+    p[15] = REC_CURFEW;
+    feed_report(&f, p, sizeof p, 80000);
+    CHECK(!f.curfew_write.pending && f.curfew_write.verify);
+    flap_tick(&f, utc_at(UTC + 130), 130000);
+    CHECK(f.curfew_read.pending && !f.list.step);
+    uint8_t raw[80];
+    curfew_memory_report(entries, raw);
+    flap_handle_frame(&f, raw, sizeof raw, utc_at(UTC + 140), 140000);
+    CHECK(f.curfew_read.got && !f.curfew_write.verify);
+    flap_tick(&f, utc_at(UTC + 200), 200000);
+    CHECK(f.list.step == 1);
+}
+
+// A curfew write that waited for another command does not then wait for the chips too.
+static void test_queued_curfew_write_goes_before_the_chips(void)
+{
+    flap_t f = make_records(true);
+    rec_curfew_entry_t entries[4] = {
+        { .start_hour = 21, .start_min = 0, .end_hour = 5, .end_min = 0, .on = true },
+    };
+    flap_read_chips(&f, 0);
+    f.time_set.pending = true;
+    f.time_set.deadline_ms = 30000;
+    flap_write_curfew_memory(&f, entries, 10000);
+    CHECK(f.curfew_write.queued && f.list.step);
+    flap_tick(&f, utc_at(UTC + 30), 30000);
+    CHECK(f.curfew_write.pending && !f.curfew_write.queued && !f.list.step && f.list.wanted);
+}
+
 int main(void)
 {
     test_learns_key_and_pushes_after_parity();
@@ -3187,6 +3239,8 @@ int main(void)
     test_curfew_read_keeps_trying();
     test_curfew_read_goes_before_the_chips();
     test_queued_curfew_read_goes_before_the_chips();
+    test_curfew_write_goes_before_the_chips();
+    test_queued_curfew_write_goes_before_the_chips();
     test_curfew_read_passive();
     test_curfew_read_fills_fields();
     test_reading_still_acks_a_foreign_record();
