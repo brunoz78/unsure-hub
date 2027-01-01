@@ -52,7 +52,7 @@ const ENGLISH = {
     'Schlüssel neu suchen': 'Search the key again',
     'Nur wenn die Klappe verbunden ist, aber keine Befehle annimmt': 'Only if the flap is connected but takes no commands',
     'Schlüssel neu vergeben': 'Assign a new key',
-    'Statt zu suchen: Der Hub gibt der Klappe einen neuen Schlüssel vor. Nur an der Reserveklappe testen.': 'Instead of searching: the hub gives the flap a new key. Test it on a spare flap only.',
+    'Macht der Hub sonst von selbst. Nur nötig, wenn die Ausgangssperre fehlt oder Befehle nicht ankommen.': 'The hub normally does this by itself. Only needed if the curfew is missing or commands do not arrive.',
     'Uhr der Klappe stellen': 'Set the clock of the flap',
     'Sendet die Zeit um so viele Minuten verschoben, um die Klappe zu testen: 0 sendet die richtige Zeit':
         'Sends the time shifted by this many minutes, to test the flap: 0 sends the right time',

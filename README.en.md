@@ -175,7 +175,7 @@ Seen on a flap using records that was following the address of an official hub (
 
 * The flap did not follow by itself: its frames, sent to the old address, were dropped by the radio, and it sent nothing else for the 9 minutes watched.
 * After the button of the flap was pressed, it sent `beaconreq`, `assoc` and `start` and went on checking in every 5 s.
-* Its **session and the command key learnt earlier were kept**: the hub does not send the `0e` message with which the official hub opens a session. The memory of the flap was read with that key (the four chips, with their access), after the flap had repeated for a while a record of its lock mode instead of answering, which the log shows as `answer not understood`; the first reading ended 30 minutes after, a second one at once.
+* Its **session and the command key learnt earlier were kept**: the hub did not send the `0e` message then with which the official hub opens a session. The memory of the flap was read with that key (the four chips, with their access), after the flap had repeated for a while a record of its lock mode instead of answering, which the log shows as `answer not understood`; the first reading ended 30 minutes after, a second one at once.
 * The button of the flap also starts its adding of a pet, which the hub reads as `a pet was added at the flap`.
 
 So the key is tied to the session of the flap, not seen to depend on the radio address; but a new session (batteries, another hub opening one) needs another key, which the hub [works out again](#command-key) or learns in [listening mode](#listening). Going back to the address of the other hub, before the flap re-associates, makes it follow again with the same session.
@@ -205,9 +205,11 @@ Place the ESP32 where it hears both. It shares its radio with Wi-Fi, so a frame 
 
 Some flaps take their settings as [records](docs/PROTOCOL.md#records) which the keystream learnt from their reports does not cover. The hub gets the key for them in three ways.
 
-**Assigned by the hub.** Under **Diagnostics**, press **Assign a new key** while the flap is connected: the hub gives it a new key and uses it as soon as a report of the flap can be read with it. This is the fastest way, and the only one with which the [curfew](#curfew) shows up.
+**Assigned by the hub.** The hub does this by itself once the reports show that the flap uses records and it has no full key for its session. For a flap just paired this takes a status report and a passage: move the door once. The hub gives the flap a new key and uses it as soon as a report can be read with it; until then it sends the flap no commands. This is the fastest way, and the only one with which the [curfew](#curfew) shows up.
 
-**Without another hub.** The hub works the key out by itself from the flap's own reports, in every new session (after a battery change, say), and logs its progress as `KEYSEARCH …` lines:
+If the flap does not take the key, the hub tries twice more, about 10 minutes apart, then once a day. **Assign a new key** under **Diagnostics** does it by hand. In listening mode the hub assigns no key.
+
+**Worked out by the hub.** If assigning fails, the hub works the key out from the flap's own reports, and logs its progress as `KEYSEARCH …` lines:
 
 1. It listens: a status report and one passage (a pet, or the flap opening without a chip) give most of the key, and the check-ins give the flap's clock, whether it is the real time or restarted from 00:00.
 2. Then it sends memory requests, one every other check-in (about 45 minutes at most, again if one gets lost), trying the 256 values of their checksum: the flap answers the right one, which gives the rest of the key but the memory record bytes.
@@ -345,7 +347,7 @@ Between the locking and the unlocking time, pets should be able to come in but n
 * There are four windows, each with a switch. A window switched off keeps its times. With all of them off there is no curfew.
 * **Save** writes all four windows into the flap and reads them back to check. This takes about half a minute, longer with other commands before it. Only **confirmed in the flap's memory** means that they have arrived.
 * **Read from the flap** gets the current state, including times set by another hub.
-* It needs a key assigned by the hub. Without one, the curfew is not shown.
+* It needs a [key assigned by the hub](#command-key). The hub assigns it by itself; until then the curfew is not shown.
 
 **Register-based flaps** also store their curfew themselves, with a single window. It shows up once the hub has recognised the flap. The code comes from the original projects and was not tested here.
 
@@ -359,7 +361,7 @@ The hub publishes the messages of its protocol decoding on the `sureflap/debug` 
 * **Flap won't connect:** make sure the previous hub is unplugged, then read the **Log** under **Diagnostics**:
   * no frame received: bring the ESP32 closer to the flap and press its settings button once (the green light shows the connection mode);
   * only `beaconreq`, or `start` repeated while failed transmissions increase: the flap probably does not hear the replies; bring the ESP32 closer to it.
-* **Flap takes no commands** (amber instead of green): the flap is connected, but did not acknowledge the last command. If neither restarting the hub nor changing the batteries helps, press **Search the key again** under **Diagnostics**, then move the door a few times. The hub forgets the command key and [works it out again](#command-key); it cannot send anything to the flap for up to 45 minutes, and the flap keeps its lock mode meanwhile. The pets and the settings are kept.
+* **Flap takes no commands** (amber instead of green): the flap is connected, but did not acknowledge the last command. If neither restarting the hub nor changing the batteries helps, press **Search the key again** under **Diagnostics**, then move the door a few times. The hub forgets the command key and [assigns a new one](#command-key). If that fails it works the key out, and cannot send anything to the flap for up to 45 minutes; the flap keeps its lock mode meanwhile. The pets and the settings are kept.
 * **Forgotten OTA password:** flash `sureflap_hub_merged.bin` [over USB](#installation) again and configure the hub anew. All settings and the flap state are lost.
 * **Factory reset over Wi-Fi:** write `factory reset` in a text file and send it as a file system image with the OTA password: `python espota.py -i <hub address> -a <OTA password> -s -f reset.txt` (`espota.py` is in `.pio/packages/framework-arduinoespressif32/tools`). The hub erases all its settings and the flap state, command key included, then starts as on first use: the `SureFlap-hub` access point.
 * **Commands fail asking to capture the key in listening mode:** a flap using records has no command key yet, or has started a new session (batteries, pairing, another hub): **Key search** on the status page shows how far the hub is with [working it out](#command-key); it can also be captured in listening mode.

@@ -1358,6 +1358,7 @@ static void test_chip_key_follows_the_session_and_survives_reboots(void)
     CHECK(flap_passage_slot(&g, newest(&g)) == 0);
     send_one(&g, 5, BLANK, 0x62, 21000);
     CHECK(flap_passage_slot(&g, &g.passages[1]) == 2);
+    CHECK(flap_passage_slot(&g, &g.passages[0]) == 2);      // one of the session before keeps its pet
     other_session = false;
 }
 

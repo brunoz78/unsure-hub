@@ -824,6 +824,12 @@ static bool op_send_probe(void *ctx, const uint8_t *frame, size_t n)
     return hub_queue_probe(frame, n);
 }
 
+static void op_random(void *ctx, uint8_t *out, size_t n)
+{
+    (void)ctx;
+    esp_fill_random(out, n);
+}
+
 static void op_log(void *ctx, const char *msg)
 {
     hub_log_str("bridge ", msg);
@@ -1523,6 +1529,7 @@ void bridge_start(void)
         .send_record = op_send_record,
         .sync_key = op_sync_key,
         .send_probe = op_send_probe,
+        .random = op_random,
         .log = op_log,
         .utc_offset_min = op_utc_offset,
     };

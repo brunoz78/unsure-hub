@@ -61,6 +61,11 @@
 #define FLAP_ASSIGN_SEND_MS   15000    // wait for the flap to acknowledge a key frame, then resend
 #define FLAP_ASSIGN_SENDS     3        // key frames sent before giving the reports longer alone
 #define FLAP_ASSIGN_VERIFY_MS 600000   // wait for a report that decodes with the assigned key
+// the hub assigning one by itself, to a flap using records without a full key for its session
+#define FLAP_ASSIGN_AUTO_BUSY_MS 10000      // the radio did not take the key frame: tried again
+#define FLAP_ASSIGN_AUTO_RETRY_MS 600000    // after one which failed, and at least between two
+#define FLAP_ASSIGN_AUTO_TRIES 3            // failures in a row, then only
+#define FLAP_ASSIGN_AUTO_REST_MS 86400000LL // once a day
 enum { FLAP_ASSIGN_IDLE, FLAP_ASSIGN_SEND, FLAP_ASSIGN_VERIFY };
 
 enum {
@@ -269,6 +274,8 @@ typedef struct {
     void (*sync_key)(void *ctx, const uint8_t k[REC_KEY_LEN], uint16_t number, bool valid);
     // The same in the background, sent at one check-in only.
     bool (*send_probe)(void *ctx, const uint8_t *frame, size_t n);
+    // Random bytes for a new command key. May be NULL: then the hub assigns none by itself.
+    void (*random)(void *ctx, uint8_t *out, size_t n);
     void (*log)(void *ctx, const char *msg);
     // Minutes local time is ahead of UTC right now (DST included); for showing a curfew read
     // back from the flap (kept in UTC) in the hub's own fields. May be NULL (taken as 0).
@@ -449,6 +456,7 @@ typedef struct {
         bool taken;             // the flap acknowledged the last request: its answer comes
         uint8_t retaken;        // search requests taken but not answered
         bool verify;            // the key is one learnt before: a report must check against it
+        bool saw_status, saw_passage;   // reports of the session read as such
         // the clock of the flap, from the check-ins: its minute, and when it last changed
         int16_t ci_min;         // -1 = no check-in yet
         int64_t ci_utc, edge_utc;
@@ -465,6 +473,10 @@ typedef struct {
         uint8_t phase;          // FLAP_ASSIGN_* (0 = idle)
         uint8_t master[16];     // the key being assigned
         uint8_t tries;          // key frames sent so far
+        bool acked;             // the flap acknowledged the key frame: it has the key
+        bool heard;             // a report came since which the key does not decode
+        uint8_t failed;         // failures in a row
+        int64_t auto_ms;        // the hub starts none by itself before this
         int64_t deadline_ms;    // of the current phase; 0 = set it on the next tick
         char status[96];        // for the user, "" before the first attempt
     } assign;

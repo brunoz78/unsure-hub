@@ -181,7 +181,7 @@ Beobachtet an einer Klappe mit Records, die der Adresse eines offiziellen Hubs f
 
 * Die Klappe folgte nicht von selbst: Ihre Pakete an die alte Adresse verwarf das Funkteil, und in den 9 beobachteten Minuten sendete sie sonst nichts.
 * Nach dem Druck auf ihre Taste sendete sie `beaconreq`, `assoc` und `start` und meldete sich danach wieder alle 5 s.
-* **Sitzung und früher gelernter Command Key blieben erhalten:** Der Hub sendet die Nachricht `0e` nicht, mit der der offizielle Hub eine Sitzung eröffnet. Der Speicher der Klappe liess sich mit diesem Schlüssel lesen (die vier Chips mit ihren Rechten). Zuvor hatte die Klappe eine Weile einen Record ihres Verriegelungsmodus wiederholt, statt zu antworten; das Log zeigt das als `answer not understood`. Das erste Auslesen endete nach 30 Minuten, ein zweites sofort.
+* **Sitzung und früher gelernter Command Key blieben erhalten:** Der Hub sendete die Nachricht `0e` damals nicht, mit der der offizielle Hub eine Sitzung eröffnet. Der Speicher der Klappe liess sich mit diesem Schlüssel lesen (die vier Chips mit ihren Rechten). Zuvor hatte die Klappe eine Weile einen Record ihres Verriegelungsmodus wiederholt, statt zu antworten; das Log zeigt das als `answer not understood`. Das erste Auslesen endete nach 30 Minuten, ein zweites sofort.
 * Die Taste der Klappe startet auch das Hinzufügen einer Katze. Der Hub liest das als `a pet was added at the flap`.
 
 Der Schlüssel hängt also an der Sitzung der Klappe und nach bisheriger Beobachtung nicht an der Funkadresse. Eine neue Sitzung (etwa durch einen anderen Hub, der eine eröffnet) verlangt aber einen neuen Schlüssel, den der Hub [selbst ermittelt](#command-key) oder im [Mithörmodus](#mithoeren) lernt. Kehrt man zur Adresse des anderen Hubs zurück, bevor sich die Klappe neu angemeldet hat, folgt sie wieder mit derselben Sitzung.
@@ -211,9 +211,11 @@ Den ESP32 so aufstellen, dass er beide hört. Er teilt sein Funkteil mit dem WLA
 
 Manche Klappen nehmen ihre Einstellungen als [Records](docs/PROTOCOL.md#records) entgegen, für die der aus ihren Meldungen gelernte Schlüsselstrom nicht reicht. Den Schlüssel dafür (Command Key) bekommt der Hub auf drei Wegen.
 
-**Selbst vergeben.** Unter **Diagnose** auf **Schlüssel neu vergeben** drücken, während die Klappe verbunden ist: Der Hub gibt ihr einen neuen Schlüssel vor und verwendet ihn, sobald eine Meldung der Klappe damit lesbar ist. Das ist der schnellste Weg und der einzige, mit dem die [Ausgangssperre](#curfew) erscheint.
+**Selbst vergeben.** Das macht der Hub von sich aus, sobald er an den Meldungen erkennt, dass die Klappe Records verwendet, und für ihre Sitzung noch keinen vollständigen Schlüssel hat. Bei einer neu gekoppelten Klappe braucht es dafür eine Statusmeldung und einen Durchgang: das Türchen einmal bewegen. Der Hub gibt der Klappe einen neuen Schlüssel vor und verwendet ihn, sobald eine Meldung damit lesbar ist. Bis dahin sendet er ihr keine Befehle. Das ist der schnellste Weg und der einzige, mit dem die [Ausgangssperre](#curfew) erscheint.
 
-**Ohne anderen Hub.** Der Hub ermittelt den Schlüssel in jeder neuen Sitzung selbst aus den Meldungen der Klappe. Den Fortschritt zeigen die Zeilen `KEYSEARCH …` im Log und **Schlüsselsuche** auf der Statusseite:
+Nimmt die Klappe den Schlüssel nicht an, versucht es der Hub noch zweimal im Abstand von rund 10 Minuten, danach einmal am Tag. Von Hand geht es unter **Diagnose** mit **Schlüssel neu vergeben**. Im Mithörmodus vergibt der Hub keinen Schlüssel.
+
+**Selbst ermitteln.** Gelingt die Vergabe nicht, ermittelt der Hub den Schlüssel selbst aus den Meldungen der Klappe. Den Fortschritt zeigen die Zeilen `KEYSEARCH …` im Log und **Schlüsselsuche** auf der Statusseite:
 
 1. Er hört zu: Eine Statusmeldung und ein Durchgang (eine Katze, oder die Klappe öffnet sich ohne Chip) ergeben den grössten Teil des Schlüssels.
 2. Dann fragt er bei jeder zweiten Anmeldung der Klappe ihren Speicher ab und probiert dabei die 256 möglichen Prüfsummen durch (höchstens rund 45 Minuten; geht eine Anfrage verloren, beginnt eine neue Runde).
@@ -250,7 +252,7 @@ Mit demselben Schlüssel liest der Hub aus den Meldungen die Richtung der [Durch
 
 Zu beachten:
 
-* Der Schlüssel gilt so lange wie die Sitzung der Klappe. Beginnt nach dem Entfernen der Batterien, einer neuen Kopplung oder an einem anderen Hub eine neue Sitzung, ermittelt der Hub ihn neu. Kehrt die Klappe zu einer früheren Sitzung zurück, nimmt er den behaltenen.
+* Der Schlüssel gilt so lange wie die Sitzung der Klappe. Beginnt nach dem Entfernen der Batterien, einer neuen Kopplung oder an einem anderen Hub eine neue Sitzung, vergibt der Hub einen neuen. Kehrt die Klappe zu einer früheren Sitzung zurück, nimmt er den behaltenen.
 * Das alles wurde an wenigen Klappen erarbeitet: Prüfe an der Klappe, ob ein Befehl das Erwartete bewirkt.
 
 <a id="durchgaenge"></a>
@@ -357,7 +359,7 @@ Zwischen **Sperrzeit** und **Entsperrzeit** sollen die Katzen herein-, aber nich
 * Es gibt vier Fenster, jedes mit eigenem Schalter. Ein ausgeschaltetes Fenster behält seine Zeiten. Sind alle aus, gibt es keine Ausgangssperre.
 * **Speichern** schreibt alle vier Fenster in die Klappe und liest sie zur Kontrolle zurück. Das dauert etwa eine halbe Minute, mit anderen Befehlen davor länger. Erst **im Speicher der Klappe bestätigt** heisst, dass sie angekommen sind.
 * **Aus der Klappe lesen** holt den aktuellen Stand, auch Zeiten, die ein anderer Hub gesetzt hat.
-* Nötig ist ein vom Hub vergebener Schlüssel. Ohne ihn erscheint die Ausgangssperre nicht.
+* Nötig ist ein vom Hub [vergebener Schlüssel](#command-key). Der Hub vergibt ihn von sich aus; bis das geschehen ist, erscheint die Ausgangssperre nicht.
 
 **Registerbasierte Klappen** speichern ihre Ausgangssperre ebenfalls selbst, mit einem einzigen Fenster. Sie erscheint, sobald der Hub die Klappe erkannt hat. Der Code dafür stammt aus den Ursprungsprojekten und wurde hier nicht getestet.
 
@@ -371,10 +373,10 @@ Der Hub veröffentlicht die Meldungen seiner Protokollauswertung im MQTT-Topic `
 * **Klappe verbindet sich nicht:** prüfen, ob der bisherige Hub ausgesteckt ist, dann das **Log** (unter **Diagnose**) der Statusseite lesen:
   * kein Paket empfangen: den ESP32 näher an die Klappe bringen und einmal ihre Einstelltaste drücken (das grüne Licht zeigt den Verbindungsmodus);
   * nur `beaconreq` oder wiederholtes `start`, während die misslungenen Sendungen zunehmen: Die Klappe hört die Antworten vermutlich nicht; den ESP32 näher heranbringen.
-* **Klappe nimmt keine Befehle an** (orange statt grün): Die Klappe ist verbunden, hat aber den letzten Befehl nicht quittiert. Hilft weder ein Neustart des Hubs noch ein Batteriewechsel, unter **Diagnose** auf **Schlüssel neu suchen** drücken und das Türchen danach ein paarmal bewegen. Der Hub vergisst den Command Key und [ermittelt ihn neu](#command-key); bis zu 45 Minuten lang kann er der Klappe nichts senden, sie behält so lange ihren Verriegelungsmodus. Katzen und Einstellungen bleiben erhalten.
+* **Klappe nimmt keine Befehle an** (orange statt grün): Die Klappe ist verbunden, hat aber den letzten Befehl nicht quittiert. Hilft weder ein Neustart des Hubs noch ein Batteriewechsel, unter **Diagnose** auf **Schlüssel neu suchen** drücken und das Türchen danach ein paarmal bewegen. Der Hub vergisst den Command Key und [vergibt einen neuen](#command-key). Gelingt das nicht, ermittelt er ihn; dann kann er bis zu 45 Minuten lang der Klappe nichts senden, sie behält so lange ihren Verriegelungsmodus. Die Katzen und Einstellungen bleiben erhalten.
 * **OTA-Passwort vergessen:** `sureflap_hub_merged.bin` [über USB](#installation) nochmals aufspielen und den Hub neu konfigurieren. Alle Einstellungen und der Zustand der Klappe gehen verloren.
 * **Auf Werkseinstellungen zurücksetzen über WLAN:** `factory reset` in eine Textdatei schreiben und sie als Dateisystem-Image mit dem OTA-Passwort senden: `python espota.py -i <Adresse des Hubs> -a <OTA-Passwort> -s -f reset.txt` (`espota.py` liegt in `.pio/packages/framework-arduinoespressif32/tools`). Der Hub löscht alle Einstellungen und den Zustand der Klappe samt Command Key und startet wie beim ersten Mal mit dem Zugangspunkt `SureFlap-hub`.
-* **Befehle scheitern mit der Aufforderung, den Schlüssel im Mithörmodus aufzuzeichnen:** Eine Klappe mit Records hat noch keinen Command Key oder eine neue Sitzung begonnen (Kopplung, anderer Hub). **Schlüsselsuche** auf der Statusseite zeigt, wie weit der Hub mit dem [Ermitteln](#command-key) ist; im Mithörmodus lässt er sich auch aufzeichnen.
+* **Befehle scheitern mit der Aufforderung, den Schlüssel im Mithörmodus aufzuzeichnen:** Eine Klappe mit Records hat noch keinen Command Key oder eine neue Sitzung begonnen (Kopplung, anderer Hub). **Schlüsselsuche** auf der Statusseite zeigt, wie weit der Hub mit dem [Ermitteln](#command-key) ist, die Zeile bei **Schlüssel neu vergeben** den Stand der Vergabe; im Mithörmodus lässt er sich auch aufzeichnen.
 * **Verriegelungsbefehle scheitern mit `waiting for key verification`, oder im Log steht `Holding key`:** Das ist Absicht. Der Hub bestätigt erst die Uhr der Klappe über eine gerade und eine ungerade Stunde, bevor er schreibt, damit eine falsche Zeitzone oder abweichende Uhr nie die Verriegelung umstellt. Zeitzone und Uhrzeit des Hubs prüfen und ob die Uhr der Klappe beim Koppeln damit übereinstimmte.
 * **HA bestätigt die Verriegelung, aber die Stifte bewegen sich nicht:** Das Drehrad der Klappe muss auf **Position 1 (Unlocked)** stehen; andere Stellungen haben Vorrang vor Funkbefehlen. Auch die Batteriespannung prüfen (unter `4.9 V` kann der Motor stehen bleiben).
 * **Eintritte werden erkannt, Austritte nie:** Manche Connect-Geräte senden `0x61` für Eintritte und für Austritte in normalem Tempo (`0x40` für Hineinschauen, `reg 621` nur für schnelle Austritte ohne Chip). Auf der Konfigurationsseite **Bei jeder Eintrittsmeldung zwischen drinnen und draussen wechseln** ankreuzen: `0x61` wechselt dann im entriegelten Zustand zwischen drinnen und draussen und gilt bei Curfew / Keep In / Locked immer als drinnen. Von Hand korrigieren mit `select.catflap_pet_<slot>_location`.

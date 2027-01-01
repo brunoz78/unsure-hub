@@ -254,8 +254,221 @@ static void test_deep_key_restored_after_restart(void)
     CHECK(h.st.records.key.valid && !h.deep.key.valid);
 }
 
+// ---- the hub assigning a key by itself ----
+
+static const uint8_t OLD[16] = { 9, 8, 7, 6, 5, 4, 3, 2, 1, 11, 12, 13, 14, 15, 16, 17 };
+static const uint8_t OLD_HDR[2] = { 0x31, 0x32 }, NEW_HDR[2] = { 0x77, 0x04 };
+static uint8_t drawn;           // the next random key: 16 times this byte, counted up
+static bool radio_free;
+static int records_sent;
+static void rnd(void *c, uint8_t *out, size_t n) { (void)c; memset(out, ++drawn, n); }
+static bool probe_if_free(void *c, const uint8_t *fr, size_t n) { return radio_free && send_probe(c, fr, n); }
+static bool send_rec(void *c, const uint8_t *fr, size_t n, bool bg, bool ro)
+{
+    (void)c; (void)fr; (void)n; (void)bg; (void)ro;
+    records_sent++;
+    return true;
+}
+
+static const flap_time_t NOW = { .valid = true, .hour = 12, .utc = 1798800000 };
+
+static flap_t make_auto(const flap_state_t *saved)
+{
+    static flap_ops_t ops;
+    static const flap_cfg_t cfg;
+    ops = make_ops();
+    ops.random = rnd;
+    ops.send_probe = probe_if_free;
+    ops.send_record = send_rec;
+    flap_t f;
+    flap_init(&f, &cfg, &ops, saved);
+    probe_count = records_sent = 0;
+    radio_free = true;
+    return f;
+}
+
+static void hear(flap_t *f, const uint8_t *master, const uint8_t *hdr, bool status, int64_t ms)
+{
+    static uint8_t seq;
+    uint8_t p[57] = { 0 }, b[57];
+    size_t n = status ? 57 : 38;
+    p[4] = (uint8_t)(n - 2);
+    p[6] = status ? 0x18 : 0x1e;
+    p[7] = status ? 0x0c : 0x13;
+    p[9] = ++seq;
+    if (status) p[31] = 0x18;
+    else p[23] = p[24] = 2;             // a passage without a chip
+    seal_report(master, hdr, 0x2b, seq, p, n, b);
+    flap_handle_frame(f, b, n, NOW, ms);
+}
+
+static bool key_frame_of(uint8_t byte)
+{
+    for (int i = 0; i < 16; i++) {
+        if (probe[2 + i] != (uint8_t)(byte ^ SN_KEY_MASK[i])) return false;
+    }
+    return probe_n == SN_KEY_FRAME_LEN && probe[0] == 0x0e;
+}
+
+// A flap never seen before: a status and a passage show that it uses records, then it gets a key.
+static void test_auto_assign_to_a_new_flap(void)
+{
+    flap_t f = make_auto(NULL);
+    flap_tick(&f, NOW, 1000);
+    hear(&f, OLD, OLD_HDR, true, 2000);
+    flap_tick(&f, NOW, 3000);
+    CHECK(!probe_count);                // could still be another kind of flap
+    hear(&f, OLD, OLD_HDR, false, 4000);
+    flap_tick(&f, NOW, 5000);
+    CHECK(probe_count == 1 && key_frame_of(drawn) && flap_assign_busy(&f));
+    flap_background_acked(&f);
+    uint8_t master[16];
+    memset(master, drawn, 16);
+    hear(&f, master, NEW_HDR, true, 9000);
+    CHECK(!flap_assign_busy(&f) && flap_curfew_offered(&f, false));
+    CHECK(f.list.wanted);               // its chips were never read: now they can be
+    for (int i = 0; i < 100; i++) flap_tick(&f, NOW, 10000 + i * 60000);
+    CHECK(probe_count == 1);            // nothing more to assign
+}
+
+static flap_state_t assigned_state(void)
+{
+    flap_t f = make_auto(NULL);
+    flap_assign_key(&f, OLD, 1000);
+    flap_background_acked(&f);
+    hear(&f, OLD, OLD_HDR, true, 2000);
+    CHECK(f.st.deep_master_valid);
+    return f.st;
+}
+
+static void test_auto_assign_leaves_a_full_key_alone(void)
+{
+    flap_state_t st = assigned_state();
+    flap_t f = make_auto(&st);
+    for (int i = 1; i < 50; i++) {
+        hear(&f, OLD, OLD_HDR, i % 2, i * 60000);
+        flap_tick(&f, NOW, i * 60000 + 1000);
+    }
+    CHECK(!probe_count);
+}
+
+// A key which was searched, or learnt from another hub, does not reach the curfew. Only once a
+// report shows that it still is the session of the flap.
+static void test_auto_assign_completes_a_command_key(void)
+{
+    flap_state_t st = assigned_state();
+    st.deep_master_valid = false;
+    flap_t f = make_auto(&st);
+    flap_tick(&f, NOW, 1000);
+    CHECK(!probe_count);
+    hear(&f, OLD, OLD_HDR, true, 2000);
+    flap_tick(&f, NOW, 3000);
+    CHECK(probe_count == 1);
+}
+
+static void test_auto_assign_in_a_new_session(void)
+{
+    flap_state_t st = assigned_state();
+    flap_t f = make_auto(&st);
+    static const uint8_t other[16] = { 77, 1, 2, 3 };
+    hear(&f, other, NEW_HDR, true, 2000);       // one report will do: the flap is known
+    flap_tick(&f, NOW, 3000);
+    CHECK(probe_count == 1);
+}
+
+static void test_auto_assign_waits_for_the_radio(void)
+{
+    flap_state_t st = assigned_state();
+    st.deep_master_valid = false;
+    flap_t f = make_auto(&st);
+    radio_free = false;                 // busy, or in listening mode
+    hear(&f, OLD, OLD_HDR, true, 2000);
+    flap_tick(&f, NOW, 3000);
+    char text[96];
+    flap_assign_status(&f, text, sizeof text);
+    CHECK(!probe_count && !flap_assign_busy(&f) && !text[0]);
+    radio_free = true;
+    f.time_set.pending = true;          // a command on its way goes first
+    f.time_set.deadline_ms = 60000;
+    flap_tick(&f, NOW, 3000 + FLAP_ASSIGN_AUTO_BUSY_MS);
+    CHECK(!probe_count);
+    f.time_set.pending = false;
+    flap_tick(&f, NOW, 4000 + FLAP_ASSIGN_AUTO_BUSY_MS);
+    CHECK(probe_count == 1);
+}
+
+// A flap which does not take the key: a few attempts, then one a day; the search goes on.
+static void test_auto_assign_gives_up(void)
+{
+    flap_state_t st = assigned_state();
+    st.deep_master_valid = false;
+    flap_t f = make_auto(&st);
+    int starts = 0;
+    bool busy = false;
+    for (int64_t ms = 0; ms < 20 * 3600000LL; ms += 5000) {
+        if (ms % 300000 == 0) hear(&f, OLD, OLD_HDR, true, ms);
+        flap_tick(&f, NOW, ms);
+        f.time_set.pending = false;
+        f.list.step = 0;
+        if (flap_assign_busy(&f) && !busy) starts++;
+        busy = flap_assign_busy(&f);
+    }
+    CHECK(starts == FLAP_ASSIGN_AUTO_TRIES && !busy);
+    CHECK(flap_command_key_ready(&f));  // the key it had still is there
+    for (int64_t ms = 20 * 3600000LL; ms < 30 * 3600000LL; ms += 5000) {
+        flap_tick(&f, NOW, ms);
+        f.list.step = 0;
+        if (flap_assign_busy(&f) && !busy) starts++;
+        busy = flap_assign_busy(&f);
+    }
+    CHECK(starts == FLAP_ASSIGN_AUTO_TRIES + 1);
+}
+
+// The flap took the key but has nothing to report for an hour: the key must not be dropped,
+// nothing else would read the flap any more.
+static void test_a_taken_key_is_kept_until_a_report(void)
+{
+    flap_t f = make_auto(NULL);
+    flap_assign_key(&f, OLD, 1000);
+    flap_background_acked(&f);
+    for (int64_t ms = 2000; ms < 3600000; ms += 5000) flap_tick(&f, NOW, ms);
+    CHECK(flap_assign_busy(&f));
+    hear(&f, OLD, NEW_HDR, true, 3600000);
+    CHECK(!flap_assign_busy(&f) && flap_curfew_offered(&f, false));
+}
+
+// While the flap may already have the new key, nothing goes out with the old one.
+static void test_no_commands_with_the_old_key_meanwhile(void)
+{
+    flap_state_t st = assigned_state();
+    flap_t f = make_auto(&st);
+    hear(&f, OLD, OLD_HDR, true, 1000);
+    f.list.wanted = true;
+    static const uint8_t next[16] = { 55, 66, 77 };
+    flap_assign_key(&f, next, 2000);
+    flap_background_acked(&f);
+    records_sent = 0;
+    flap_set_time(&f, 3000, 0);
+    CHECK(!f.time_set.pending);
+    flap_read_curfew(&f, 3000);
+    CHECK(f.curfew_read.queued);
+    for (int i = 0; i < 20; i++) flap_tick(&f, NOW, 30000 + i * 5000);
+    CHECK(!records_sent);
+    hear(&f, next, NEW_HDR, true, 200000);
+    flap_tick(&f, NOW, 201000);
+    CHECK(records_sent && f.curfew_read.pending);       // it goes out now, with the new key
+}
+
 int main(void)
 {
+    test_auto_assign_to_a_new_flap();
+    test_auto_assign_leaves_a_full_key_alone();
+    test_auto_assign_completes_a_command_key();
+    test_auto_assign_in_a_new_session();
+    test_auto_assign_waits_for_the_radio();
+    test_auto_assign_gives_up();
+    test_a_taken_key_is_kept_until_a_report();
+    test_no_commands_with_the_old_key_meanwhile();
     test_key_from_master_decodes_report();
     test_wrong_master_is_rejected();
     test_deep_key_from_master_reaches_curfew();

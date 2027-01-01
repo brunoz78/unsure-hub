@@ -31,7 +31,9 @@ static const char *LOCK_NAMES[FLAP_LOCK_COUNT] = { "Unlocked", "Keep In", "Keep 
 
 static void flog(flap_t *f, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 static void assign_tick(flap_t *f, int64_t now_ms);
-static void assign_on_report(flap_t *f, const uint8_t *b, size_t n);
+static void assign_on_report(flap_t *f, const uint8_t *b, size_t n, int64_t now_ms);
+static bool assign_holds(const flap_t *f);
+static void assign_auto_tick(flap_t *f, int64_t now_ms);
 
 static void flog(flap_t *f, const char *fmt, ...)
 {
@@ -1028,6 +1030,7 @@ static const char *list_start(flap_t *f, int64_t now_ms)
     if (f->pending_target >= 0 || f->pending_pet) return "another command is waiting";
     if (f->curfew_write.pending || f->curfew_write.queued) return "the curfew is being written first";
     if (f->curfew_read.pending || f->curfew_read.queued) return "the curfew is being read first";
+    if (assign_holds(f)) return "a key is being assigned first";
     rec_key_t *key = &f->st.records.key;
     uint16_t number = (uint16_t)(key->number + 1);
     uint8_t frame[REC_REQUEST_LEN];
@@ -1207,7 +1210,10 @@ static const char *send_setting(flap_t *f, rec_setting_t *s, int64_t now_ms)
 {
     if (!flap_command_key_ready(f)) return NO_KEY;
     if (!f->utc) return "the clock is not synchronised";
-    if (f->pending_target >= 0 || f->pending_pet || f->time_set.pending || f->curfew_write.pending) return BUSY;
+    if (f->pending_target >= 0 || f->pending_pet || f->time_set.pending || f->curfew_write.pending ||
+        assign_holds(f)) {
+        return BUSY;
+    }
     rec_key_t *key = &f->st.records.key;
     s->number = (uint16_t)(key->number + 1);
     uint8_t frame[REC_SETTING_LEN];
@@ -1241,7 +1247,7 @@ bool flap_request_state(flap_t *f, uint8_t type, int64_t now_ms)
     if (!flap_command_key_ready(f)) why = NO_KEY;
     else if (!f->utc) why = "the clock is not synchronised";
     else if (f->pending_target >= 0 || f->pending_pet || f->time_set.pending || f->list.step || f->probe.pending ||
-             f->curfew_write.pending)
+             f->curfew_write.pending || assign_holds(f))
         why = "another command is waiting";
     if (why) {
         flog(f, "STATE: not sent, %s", why);
@@ -1273,7 +1279,7 @@ bool flap_request_state(flap_t *f, uint8_t type, int64_t now_ms)
 static bool flap_command_in_flight(const flap_t *f)
 {
     return f->pending_target >= 0 || f->pending_pet || f->time_set.pending || f->probe.pending ||
-           f->curfew_write.pending;
+           f->curfew_write.pending || assign_holds(f);
 }
 
 // The same for what also waits for a chip read, which runs for minutes after every reconnect.
@@ -1502,7 +1508,8 @@ void flap_set_time(flap_t *f, int64_t now_ms, int offset_min)
     uint8_t frame[REC_TIME_LEN];
     if (!flap_command_key_ready(f)) why = NO_KEY;
     else if (!f->utc) why = "the clock is not synchronised";
-    else if (f->pending_target >= 0 || f->pending_pet || f->time_set.pending || f->curfew_write.pending) {
+    else if (f->pending_target >= 0 || f->pending_pet || f->time_set.pending || f->curfew_write.pending ||
+             assign_holds(f)) {
         why = "another command is waiting";
     }
     if (!why) {
@@ -2627,6 +2634,7 @@ void flap_tick(flap_t *f, flap_time_t t, int64_t now_ms)
         flog(f, "CURFEW WRITE: %s", f->curfew_write.status);
     }
     waiting_tick(f, now_ms);
+    assign_auto_tick(f, now_ms);
     // whatever was in the way of a queued curfew read, resolve or write may have just cleared above
     if (f->curfew_read.queued && !flap_command_in_flight(f)) {
         read_curfew(f, now_ms);
@@ -3013,6 +3021,11 @@ static bool set_chip_key_as(flap_t *f, const uint8_t *hdr, unsigned pos, const u
 {
     flap_chip_key_t *k = &f->st.chip_key;
     if (memcmp(k->hdr, hdr, 2)) {
+        // the passages it can read keep their number, which the key of this session will not give
+        for (int i = 0; i < FLAP_PASSAGES; i++) {
+            flap_passage_t *p = &f->passages[i];
+            if (p->id && !p->chip_read && flap_passage_number(f, p, p->chip)) p->chip_read = true;
+        }
         k->known = 0;
         f->st.chip_key_sure = 0;
         memcpy(k->hdr, hdr, 2);
@@ -3638,6 +3651,8 @@ static void ks_report(flap_t *f, const uint8_t *b, size_t n, flap_time_t t)
         return;
     }
     if (status || passage) f->ks.strikes = 0;
+    f->ks.saw_status |= status;
+    f->ks.saw_passage |= passage;
     if (relearnt && (status || passage)) {
         // the key learnt before decodes this report: the command key again
         f->ks.maybe = 0;
@@ -3737,7 +3752,7 @@ static void ks_checkin(flap_t *f, const uint8_t *b, size_t n, flap_time_t t, int
     if (!t.valid) return;
     ks_clock(f, b, n, t.utc);
     static const uint8_t none[2] = { 0, 0 };
-    if (!memcmp(f->ks.hdr, none, 2) || f->ks.state == KS_DONE) return;
+    if (!memcmp(f->ks.hdr, none, 2) || f->ks.state == KS_DONE || assign_holds(f)) return;
     if (f->ks.wait) {
         f->ks.wait--;
         return;
@@ -3941,6 +3956,7 @@ void flap_background_acked(flap_t *f)
     // the flap acknowledged the key frame: now wait for a report that decodes with the new key
     if (f->assign.phase == FLAP_ASSIGN_SEND) {
         f->assign.phase = FLAP_ASSIGN_VERIFY;
+        f->assign.acked = true;
         f->assign.deadline_ms = 0;      // flap_tick sets the verify deadline
         snprintf(f->assign.status, sizeof f->assign.status,
                  "Schlüssel gesendet und quittiert, warte auf Bestätigung durch einen Report");
@@ -3996,7 +4012,7 @@ static void assign_prove_session(flap_t *f, const rec_key_t *key)
 // installs the deep key from the same master (so the longer records -- a report's curfew entries --
 // decode at once) and marks the session verified and proven, which a searched key only becomes
 // over time; a re-key is then immediately as capable as a session matured through normal use.
-static void assign_install(flap_t *f, const rec_key_t *key)
+static void assign_install(flap_t *f, const rec_key_t *key, int64_t now_ms)
 {
     f->st.records.key = *key;
     ks_remember(f, key);
@@ -4013,6 +4029,12 @@ static void assign_install(flap_t *f, const rec_key_t *key)
     f->dirty = true;
     f->assign.phase = FLAP_ASSIGN_IDLE;
     f->assign.deadline_ms = 0;
+    f->assign.failed = 0;
+    f->assign.auto_ms = now_ms + FLAP_ASSIGN_AUTO_RETRY_MS;
+    // a flap just paired: its chips could not be read when it connected
+    bool chips = false;
+    for (int i = 0; i < FLAP_MAX_PETS; i++) chips |= f->st.records.chips[i].access != 0;
+    if (!chips) flap_connected(f, now_ms);
     snprintf(f->assign.status, sizeof f->assign.status,
              "erfolgreich: Schlüssel für Sitzung %02x%02x vergeben und bestätigt",
              key->hdr[0], key->hdr[1]);
@@ -4023,13 +4045,14 @@ static void assign_install(flap_t *f, const rec_key_t *key)
 // A report arrived while an assignment is under way: if it decodes with the assigned key, install
 // it. The candidate key takes its session header and byte 5 from the report itself, so it works
 // whichever session the flap opened after taking the key.
-static void assign_on_report(flap_t *f, const uint8_t *b, size_t n)
+static void assign_on_report(flap_t *f, const uint8_t *b, size_t n, int64_t now_ms)
 {
     if (f->assign.phase != FLAP_ASSIGN_SEND && f->assign.phase != FLAP_ASSIGN_VERIFY) return;
     if (n < 8 || b[0] != 0x01) return;
     rec_key_t key;
     rec_key_from_master(&key, f->assign.master, &b[2], b[5]);
-    if (rec_key_fits(&key, b, n)) assign_install(f, &key);
+    if (rec_key_fits(&key, b, n)) assign_install(f, &key, now_ms);
+    else if (f->assign.phase == FLAP_ASSIGN_VERIFY) f->assign.heard = true;
 }
 
 // Drives the assignment's timeouts and resends; called from flap_tick.
@@ -4052,8 +4075,14 @@ static void assign_tick(flap_t *f, int64_t now_ms)
     case FLAP_ASSIGN_VERIFY:
         if (!f->assign.deadline_ms) f->assign.deadline_ms = now_ms + FLAP_ASSIGN_VERIFY_MS;
         else if (now_ms >= f->assign.deadline_ms) {
+            // it has the key but nothing to report yet (an unused flap: about once an hour).
+            // Dropped now, no key would read it any more
+            if (f->assign.acked && !f->assign.heard) break;
             f->assign.phase = FLAP_ASSIGN_IDLE;
             f->assign.deadline_ms = 0;
+            if (f->assign.failed < FLAP_ASSIGN_AUTO_TRIES) f->assign.failed++;
+            f->assign.auto_ms = now_ms + (f->assign.failed < FLAP_ASSIGN_AUTO_TRIES ? FLAP_ASSIGN_AUTO_RETRY_MS
+                                                                                    : FLAP_ASSIGN_AUTO_REST_MS);
             snprintf(f->assign.status, sizeof f->assign.status,
                      "fehlgeschlagen: kein Report mit dem neuen Schlüssel (die Suche läuft weiter)");
             flog(f, "ASSIGN gave up: no report decoded with the assigned key");
@@ -4064,26 +4093,66 @@ static void assign_tick(flap_t *f, int64_t now_ms)
     }
 }
 
+// While the flap may have the new key already, the hub does not know its session yet: a command
+// with the old key would only be lost, and one in the way of the key frame would delay it.
+static bool assign_holds(const flap_t *f)
+{
+    return f->assign.phase == FLAP_ASSIGN_SEND || (f->assign.phase == FLAP_ASSIGN_VERIFY && f->assign.acked);
+}
+
+// Sends the key frame and waits for its acknowledgement. False if the radio did not take it.
+static bool assign_start(flap_t *f, const uint8_t master[16], int64_t now_ms)
+{
+    memcpy(f->assign.master, master, 16);
+    f->assign.acked = f->assign.heard = false;
+    f->assign.tries = 0;
+    if (!assign_send(f)) return false;
+    f->assign.tries = 1;
+    list_interrupt(f, now_ms);          // the chips are read again with the new key
+    f->assign.phase = FLAP_ASSIGN_SEND;
+    f->assign.deadline_ms = now_ms + FLAP_ASSIGN_SEND_MS;
+    snprintf(f->assign.status, sizeof f->assign.status,
+             "Schlüsselrahmen gesendet, warte auf Quittung der Klappe");
+    flog(f, "ASSIGN key frame sent, awaiting acknowledgement");
+    return true;
+}
+
+// Whether the session of the flap needs a key from the hub: its reports show a flap using
+// records, and no key reaches its longest ones (the curfew).
+static bool assign_wanted(const flap_t *f)
+{
+    bool known = f->st.records.key.valid;       // it used records before: one report will do
+    for (unsigned i = 0; !known && i < FLAP_LEARNT_KEYS; i++) known = f->st.learnt[i].valid;
+    if (known ? !f->ks.saw_status && !f->ks.saw_passage : !f->ks.saw_status || !f->ks.saw_passage) return false;
+    if (f->ks.verify) return false;             // a key learnt before is being checked
+    return memcmp(f->st.records.key.hdr, f->ks.hdr, 2) || !flap_curfew_entry_verified(f, 3);
+}
+
+// Assigns a key without being asked, as soon as nothing else is on its way to the flap.
+static void assign_auto_tick(flap_t *f, int64_t now_ms)
+{
+    if (!f->ops.random || f->assign.phase != FLAP_ASSIGN_IDLE || now_ms < f->assign.auto_ms) return;
+    if (!assign_wanted(f) || flap_busy_briefly(f)) return;
+    uint8_t master[16];
+    f->ops.random(f->ops.ctx, master, sizeof master);
+    if (!assign_start(f, master, now_ms)) {     // listening mode, or the radio is busy
+        f->assign.auto_ms = now_ms + FLAP_ASSIGN_AUTO_BUSY_MS;
+        return;
+    }
+    flog(f, "ASSIGN session %02x%02x had no full key: the hub assigns one", f->ks.hdr[0], f->ks.hdr[1]);
+}
+
 void flap_assign_key(flap_t *f, const uint8_t master[16], int64_t now_ms)
 {
     if (f->assign.phase != FLAP_ASSIGN_IDLE) {
         snprintf(f->assign.status, sizeof f->assign.status, "eine Schlüsselvergabe läuft bereits");
         return;
     }
-    memcpy(f->assign.master, master, 16);
-    f->assign.tries = 1;
-    if (!assign_send(f)) {
-        f->assign.tries = 0;
+    if (!assign_start(f, master, now_ms)) {
         snprintf(f->assign.status, sizeof f->assign.status,
                  "Schlüsselrahmen konnte nicht gesendet werden (Funk belegt oder Mithören aktiv)");
         flog(f, "ASSIGN could not send the key frame");
-        return;
     }
-    f->assign.phase = FLAP_ASSIGN_SEND;
-    f->assign.deadline_ms = now_ms + FLAP_ASSIGN_SEND_MS;
-    snprintf(f->assign.status, sizeof f->assign.status,
-             "Schlüsselrahmen gesendet, warte auf Quittung der Klappe");
-    flog(f, "ASSIGN key frame sent, awaiting acknowledgement");
 }
 
 void flap_assign_status(const flap_t *f, char *out, size_t size)
@@ -4258,6 +4327,7 @@ void flap_checkin(flap_t *f, const uint8_t *b, size_t n, flap_time_t t, int64_t 
 static void ack_report(flap_t *f, const uint8_t *b, size_t n, int64_t now_ms)
 {
     if (!flap_command_key_ready(f) || !f->utc || f->probe.pending) return;
+    if (f->assign.phase == FLAP_ASSIGN_SEND) return;    // its key frame waits for the radio
     // the keysearch acknowledges its own, until it has the whole key and only sets the clock
     if (!memcmp(f->ks.hdr, b + 2, 2) && f->ks.state != KS_DONE && f->ks.state != KS_CLOCK) return;
     const rec_key_t *key = &f->st.records.key;
@@ -4281,7 +4351,7 @@ static void ack_report(flap_t *f, const uint8_t *b, size_t n, int64_t now_ms)
 void flap_handle_frame(flap_t *f, const uint8_t *b, size_t n, flap_time_t t, int64_t now_ms)
 {
     if (n < 12 || n > 127 || b[0] != 0x01) return;
-    assign_on_report(f, b, n);      // an assigned key, confirmed here, is installed before decoding
+    assign_on_report(f, b, n, now_ms);      // an assigned key, confirmed here, is installed before decoding
     ks_report(f, b, n, t);
     flap_session_t *s = learn_key(f, b, n, t);
     bool probed = f->probe.pending;
