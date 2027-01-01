@@ -282,6 +282,7 @@ function showPets(s) {
 }
 
 let shownTimes;     // the curfew times (register flap) last put in their fields
+let curfewByHub = false;    // records flap: "Zeiten speichern" writes the windows onboard, not to registers
 
 // The curfew. For a flap using records it is that of the hub, which changes the lock mode at the
 // times of up to four windows. A flap keeping its own, in registers, has one window, written to it
@@ -290,6 +291,7 @@ function showCurfew(s, ready) {
     const {offered, enabled, lock_at, unlock_at, more, flap} = s.curfew;
     document.getElementById('curfew-section').hidden = !offered;
     const byHub = !!s.command_key;
+    curfewByHub = byHub;    // the submit handler below routes "Zeiten speichern" by flap type
     // a flap using records keeps its curfew in its own memory (the buttons below), so it gets no
     // hub-side on/off and no "hub only" warning; only a register flap's native curfew is marked
     setText('curfew-mark', byHub ? '' : L('Experimentell', 'Experimental'));
@@ -339,9 +341,8 @@ function showCurfew(s, ready) {
     const canWrite = byHub && write && Array.isArray(write.verified) && write.verified.some(Boolean);
     document.getElementById('curfew-flap').hidden = !canWrite;
     if (canWrite) {
-        setText('curfew-flap-note', L('Schreibt die Fenster oben als eigene Ausgangssperre in die Klappe (Zeiten in UTC, wie die übrige Ausgangssperre). Sie gilt dann auch bei Ausfall von Hub, Strom oder Funk.',
-            'Writes the windows above into the flap as its own curfew (times in UTC, like the rest of the curfew). It then holds even if the hub, its power or the radio fails.'));
-        document.getElementById('curfew-flap-write').textContent = L('Zeiten in die Klappe schreiben', 'Write the times to the flap');
+        setText('curfew-flap-note', L('«Zeiten speichern» schreibt die Fenster oben als eigene Ausgangssperre in die Klappe (Zeiten in UTC, wie die übrige Ausgangssperre). Sie gilt dann auch bei Ausfall von Hub, Strom oder Funk. «Aus der Klappe lesen» holt die gespeicherten Zeiten zurück in die Felder.',
+            '"Zeiten speichern" writes the windows above into the flap as its own curfew (times in UTC, like the rest of the curfew). It then holds even if the hub, its power or the radio fails. "Read from the flap" brings the stored times back into the fields.'));
         document.getElementById('curfew-flap-read').textContent = L('Aus der Klappe lesen', 'Read from the flap');
         const status = de(write.status) || de(s.curfew_read_status) || '';
         setText('curfew-flap-status', status);
@@ -391,10 +392,15 @@ async function writeCurfewToFlap(action) {
         status.textContent = L('Fehler beim Senden', 'could not send');
     }
 }
-document.getElementById('curfew-flap-write').addEventListener('click', () => writeCurfewToFlap('write'));
 document.getElementById('curfew-flap-read').addEventListener('click', () => writeCurfewToFlap('read'));
 
 document.getElementById('curfew-controls').addEventListener('submit', event => {
+    // a records flap keeps its curfew onboard: "Zeiten speichern" writes it there, not to registers
+    if (curfewByHub) {
+        event.preventDefault();
+        writeCurfewToFlap('write');
+        return;
+    }
     const inputs = [...event.target.querySelectorAll('#curfew-table input:enabled')];
     if (event.submitter?.value === 'off') {
         // alone, without the times: one left incomplete must not keep it from being turned off
