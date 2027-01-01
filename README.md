@@ -165,9 +165,9 @@ Diese Methode wurde mit einer Klappe getestet, die vorher an einem offiziellen H
 
 1. Unter **Diagnose** **Mithören starten** drücken: Der ESP32 protokolliert die Funkpakete und beantwortet keine.
 2. Den bisherigen Hub einstecken und warten, bis die Klappe mit ihm verbunden ist (nötigenfalls die Einstelltaste der Klappe drücken).
-3. In der Karte **Diagnose** zeigt die Tabelle der gehörten Adressen die Klappe und diesen Hub.
+3. In der Karte **Mithörmodus** erscheinen die Klappe und dieser Hub mit ihren Adressen.
 4. **Den bisherigen Hub ausstecken.**
-5. In der Zeile dieses Hubs **Diese Adresse verwenden** drücken: Dieser Hub hat nun die Adresse des bisherigen und behält sie über Neustarts (**Neu bilden** kehrt zur Adresse aus der MAC des Chips zurück). Auf der Konfigurationsseite gibt es dafür kein Feld.
+5. Bei diesem Hub **Diese Adresse verwenden** drücken: Dieser Hub hat nun die Adresse des bisherigen und behält sie über Neustarts (**Neu bilden** kehrt zur Adresse aus der MAC des Chips zurück). Auf der Konfigurationsseite gibt es dafür kein Feld.
 6. **Mithören beenden** drücken.
 7. Die Klappe sucht ihren Hub von selbst, in Schüben im Abstand von etwa einer Minute.
 
@@ -191,7 +191,7 @@ Der Schlüssel hängt also an der Sitzung der Klappe und nach bisheriger Beobach
 **Mithören starten** unter **Diagnose** macht den ESP32 zum Beobachter der Klappe und eines anderen Hubs, etwa um zu untersuchen, was diese Firmware noch nicht sendet.
 
 * Es wird nichts gesendet, nicht einmal Empfangsbestätigungen. Der andere Hub darf darum dieselbe Funkadresse haben.
-* Jeder Hub des Netzes wird gehört, egal mit welcher Funkadresse: Die Karte **Diagnose** listet die Adressen (bis zu 8, die Klappe inbegriffen) mit ihrer Rolle, der Zahl der Pakete und dem Zeitpunkt des letzten. **Filtern** oder die Liste **Log von** beschränkt das Log auf die Pakete eines Hubs und die an ihn gerichteten der Klappe. Erneutes Starten oder Beenden des Mithörens zeigt wieder alle.
+* Jeder Hub des Netzes wird gehört, egal mit welcher Funkadresse: Die Karte **Mithörmodus** listet die Adressen (bis zu 8, die Klappe inbegriffen) mit ihrer Rolle, der Zahl der Pakete und dem Zeitpunkt des letzten. Die Liste **Log von** beschränkt das Log auf die Pakete eines Hubs und die an ihn gerichteten der Klappe. Erneutes Starten oder Beenden des Mithörens zeigt wieder alle.
 * Das Log zeigt die Pakete beider so, als wären es die eigenen des ESP32: die der Klappe als empfangen (`beaconreq`, `assoc`, `start`, `online`, `data`, `ack`, `txcmd-ack`, `resync`), die des anderen Hubs als gesendet (`txbeacon`, `txassoc`, `txstart`, `txsleep`, `txwake`, `txack`, `txcmd`). `unknown` und `txunknown` sind Nachrichten, die die Firmware nicht benennen kann. Ein Paket, dessen Absender noch unklar ist, steht vollständig als `raw` im Log.
 * Regelmässige Meldungen und die Antworten, die die Klappe wieder schlafen schicken, werden mit einem Zähler zusammengefasst; nur die jeweils letzte erscheint.
 * Die Meldungen der Klappe werden wie üblich ausgewertet: [Durchgänge](#durchgaenge) erscheinen in der Liste, und Home Assistant folgt den Katzen weiter. Befehle an die Klappe werden abgelehnt.

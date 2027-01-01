@@ -159,9 +159,9 @@ This is the method tested with a flap previously connected to an official hub. T
 
 1. Under **Diagnostics**, press **Start listening**: the ESP32 logs the frames and answers none.
 2. Plug in the previous hub and wait until the flap is connected to it (press the flap's settings button if needed).
-3. In the **Debug** card, the table of the addresses heard shows the flap and that hub.
+3. The **Listening mode** card shows the flap and that hub with their addresses.
 4. **Unplug the previous hub.**
-5. Press **Use this address** on the line of that hub: the address of this hub is now the one of the previous hub, kept across restarts (**Build it again** goes back to the one built from the MAC of the chip). There is no field for it on the configuration page.
+5. Press **Use this address** at that hub: the address of this hub is now the one of the previous hub, kept across restarts (**Build it again** goes back to the one built from the MAC of the chip). There is no field for it on the configuration page.
 6. Press **Stop listening**.
 7. The flap looks for its hub by itself, in bursts about a minute apart.
 
@@ -185,7 +185,7 @@ So the key is tied to the session of the flap, not seen to depend on the radio a
 **Start listening**, under **Diagnostics**, turns the ESP32 into an observer of the flap and another hub, for instance to study what this firmware does not send yet.
 
 * Nothing is sent, not even radio acknowledgements, so the other hub may use the same radio address.
-* Every hub of the network is heard, whatever its radio address: the **Debug** card lists the addresses (up to 8, the flap included) with what each is, how many frames it sent and when the last one came. **Filter**, or the list **Log of**, limits the log to the frames of one hub and those of the flap addressed to it; listening again, or stopping it, shows them all.
+* Every hub of the network is heard, whatever its radio address: the **Listening mode** card lists the addresses (up to 8, the flap included) with what each is, how many frames it sent and when the last one came. The list **Log of** limits the log to the frames of one hub and those of the flap addressed to it; listening again, or stopping it, shows them all.
 * The debug log shows the frames of both as if they were the ESP32's own: those of the flap as received (`beaconreq`, `assoc`, `start`, `online`, `data`, `ack`, `txcmd-ack`, `resync`), those of the other hub as sent (`txbeacon`, `txassoc`, `txstart`, `txsleep`, `txwake`, `txack`, `txcmd`). `unknown` and `txunknown` are messages the firmware does not name; a frame whose sender cannot be told yet is logged whole, as `raw`.
 * Check-ins and the replies sending the flap back to sleep are merged, with a count: only the latest of each is shown.
 * The reports of the flap are decoded as usual, so [passages](#passages) are listed and Home Assistant keeps following the pets. Commands to the flap are refused.
