@@ -269,7 +269,7 @@ Eine Zeile mit **Record 2** (zweites Ereignis einer Meldung) war bisher immer ei
 
 Ist MQTT konfiguriert, erscheint der Hub über MQTT Discovery in Home Assistant: als Gerät **SureFlap Katzenklappe** (Verriegelungsmodus, Batterie, Signalstärke der Klappe, WLAN-Signal des Hubs und letztes Ereignis) und mit einem Gerät pro Katze, das deren Namen trägt: Aufenthaltsort, Name, Einstellung des Aufenthaltsorts und bei einer [Klappe mit Records](#command-key) das Recht. Die Katzen sind von 1 bis 8 nummeriert (der Chipplatz einer registerbasierten Klappe). Beim Umbenennen bleiben Gerät, Entitäten und Verlauf darum erhalten.
 
-Unter **Katzen verwalten** wird jede Katze benannt. Ein leerer Name vergisst die Katze samt Chip und Aufenthaltsort. Hat eine Katze eine andere Tür benutzt, dort mit **Drinnen** / **Draussen** oder in Home Assistant den Aufenthaltsort setzen.
+Unter **Katzen verwalten** wird jede Katze benannt. Ein leerer Name vergisst die Katze samt Chip und Aufenthaltsort. Hat eine Katze eine andere Tür benutzt, auf der Übersicht oder dort mit **Drinnen** / **Draussen** oder in Home Assistant den Aufenthaltsort setzen.
 
 Topics, Nutzdaten, Entitäten und Befehle beschreibt [`MQTT_HOME_ASSISTANT.md`](MQTT_HOME_ASSISTANT.md) (englisch). Ein Beispiel für einen Dashboard-Abschnitt und optionale Automationen liegen in [`homeassistant/`](homeassistant/README.md).
 

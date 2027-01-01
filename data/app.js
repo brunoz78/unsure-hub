@@ -258,9 +258,19 @@ const LEARNED_TEXTS = {
 
 const label = text => element('div', {className: 'label'}, text);
 
-function petHead(pet) {
-    return element('div', {className: 'pet-head'}, element('span', {}, pet.name),
-        element('span', {className: `place ${pet.location}`}, locationDe(pet.location)));
+const placeBadge = pet => element('span', {className: `place ${pet.location}`}, locationDe(pet.location));
+
+// Where a pet is, as two buttons: the other one corrects it.
+function placeSwitch(pet) {
+    const button = (name, text) => element('button', {type: 'submit', name, value: pet.slot,
+        className: `place ${pet.location === name ? name : ''}`, ariaPressed: String(pet.location === name)}, text);
+    return element('form', {method: 'POST', action: '/location', className: 'places', role: 'group',
+        ariaLabel: L(`Aufenthaltsort von ${pet.name}`, `Position of ${pet.name}`)},
+        button('inside', L('drinnen', 'inside')), button('outside', L('draussen', 'outside')));
+}
+
+function petHead(pet, place) {
+    return element('div', {className: 'pet-head'}, element('span', {}, pet.name), place);
 }
 
 function learnedBadge(state) {
@@ -271,7 +281,7 @@ function learnedBadge(state) {
 // A pet in the overview: its position and, for a flap using records, its access.
 function petCard(pet, s) {
     const key = s.command_key;
-    const card = element('div', {className: 'pet'}, petHead(pet));
+    const card = element('div', {className: 'pet'}, petHead(pet, placeSwitch(pet)));
     if (!key) return card;
     if (learned(pet, s) === 'no') card.append(learnedBadge('no'));
     else card.append(accessForm(pet, key.ready), changeNote(pet));
@@ -281,7 +291,7 @@ function petCard(pet, s) {
 // A pet where the pets are managed: its name, its position, and taking it out of the flap.
 function petManageCard(pet, s) {
     const key = s.command_key;
-    const card = element('section', {className: 'card pet-manage'}, petHead(pet));
+    const card = element('section', {className: 'card pet-manage'}, petHead(pet, placeBadge(pet)));
     const state = key && learned(pet, s);
     if (key) card.append(learnedBadge(state));
     if (state === 'no') card.append(element('div', {className: 'muted teach'},

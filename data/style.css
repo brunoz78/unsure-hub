@@ -947,6 +947,7 @@ details details {
 
 .pet-head {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
     gap: 10px;
@@ -963,6 +964,33 @@ details details {
     color: var(--muted);
     font-size: .85rem;
     font-weight: 650
+}
+
+.places {
+    display: flex;
+    flex: none;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 99px;
+    background: var(--soft)
+}
+
+.places .place {
+    min-height: 34px;
+    border: 0;
+    background: none;
+    font-family: inherit;
+    cursor: pointer
+}
+
+.places .place.inside {
+    background: var(--green-soft);
+    box-shadow: inset 0 0 0 1px var(--green)
+}
+
+.places .place.outside {
+    background: var(--amber-soft);
+    box-shadow: inset 0 0 0 1px var(--amber)
 }
 
 .place.inside {
