@@ -1187,6 +1187,8 @@ void flap_refuse_curfew_write(flap_t *f, const char *reason)
     flog(f, "CURFEW WRITE: %s", f->curfew_write.status);
 }
 
+#define STATE_ANSWER_MS 60000   // how long the answers to a state request are waited for
+
 bool flap_request_state(flap_t *f, uint8_t type, int64_t now_ms)
 {
     rec_key_t *key = &f->st.records.key;
@@ -1213,7 +1215,8 @@ bool flap_request_state(flap_t *f, uint8_t type, int64_t now_ms)
     f->probe.type = type;
     f->probe.number = number;
     f->probe.acked = 0;
-    f->probe.deadline_ms = now_ms + 60000;
+    f->probe.asked_ms = now_ms;
+    f->probe.deadline_ms = now_ms + STATE_ANSWER_MS;
     flog(f, "STATE: request %02x number %u sent", type, number);
     return true;
 }
@@ -1417,12 +1420,16 @@ static void probe_report(flap_t *f, const uint8_t *b, size_t n, int64_t now_ms)
     flog(f, "STATE: %s", text);
     // the curfew is a single record: once it is there, nothing more is waited for
     if (f->probe.type == REC_CURFEW && probe_curfew(f, b, n)) f->probe.pending = false;
+    else if (f->curfew_read.pending) {
+        // it still has other records to send first: the answer follows them, unless the request was lost
+        int64_t silent = now_ms + FLAP_CURFEW_ANSWER_MS, last = f->probe.asked_ms + STATE_ANSWER_MS;
+        f->probe.deadline_ms = silent < last ? silent : last;
+    }
     uint16_t record = (uint16_t)(p[10] << 8 | p[9]);
     if (p[7] == 0 || record == f->probe.acked || !f->utc) return;     // an acknowledgement needs none
     uint8_t frame[REC_ACK_LEN];
     rec_build_ack_of(&f->st.records.key, record, f->utc, p[7], frame);
     if (f->ops.send_record && f->ops.send_record(f->ops.ctx, frame, sizeof frame, true, true)) f->probe.acked = record;
-    (void)now_ms;
 }
 
 void flap_set_time(flap_t *f, int64_t now_ms, int offset_min)

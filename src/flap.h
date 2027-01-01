@@ -28,7 +28,7 @@
 #define FLAP_WAIT_MS         120000     // longest wait of a request for the command in flight
 #define FLAP_CURFEW_RETRY_MS 60000     // after a lock change of the curfew which failed
 #define FLAP_CURFEW_READ_MS  600000    // keep re-asking a curfew reading this long before giving up
-#define FLAP_CURFEW_ANSWER_MS 30000    // for the answer to one of those requests (10 to 20 s seen)
+#define FLAP_CURFEW_ANSWER_MS 30000    // silence of the flap after which it is asked again
 #define FLAP_PENDING_FRAMES  8          // commands and reports kept for a key learnt later
 // reading the memory of a flap using records
 #define FLAP_LIST_WAIT_MS    20000     // after the flap connects
@@ -369,6 +369,7 @@ typedef struct {
         uint8_t type;
         uint16_t number, acked; // the request, the last record of the flap acknowledged
         int64_t deadline_ms;
+        int64_t asked_ms;       // when it was sent
     } probe;
     struct {                    // acknowledging every record the flap reports, as the Sure hub does
         uint16_t number;        // the last one acknowledged

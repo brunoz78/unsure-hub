@@ -3262,6 +3262,28 @@ static void test_curfew_read_asks_again_soon(void)
     CHECK(spy.backgrounds == 2);
 }
 
+// A flap interrupted in its chips sends some more of them before it answers: it is not asked
+// again while it talks (seen: two places, then the answer 35 s after the request).
+static void test_curfew_read_waits_while_the_flap_talks(void)
+{
+    flap_t f = make_records(true);
+    flap_read_curfew(&f, 0);
+    feed_place(&f, 0x0185, TAG, REC_OUTDOOR, 3, 13000);
+    feed_place(&f, 0x0186, TAG, REC_OUTDOOR, 4, 23000);
+    flap_tick(&f, utc_at(UTC + 35), 35000);
+    CHECK(f.curfew_read.pending && f.probe.pending && f.st.records.key.number == 101);
+    // silent for half a minute: asked again
+    flap_tick(&f, utc_at(UTC + 53), 23000 + FLAP_CURFEW_ANSWER_MS);
+    CHECK(f.curfew_read.pending && f.st.records.key.number == 102);
+
+    // but no longer than a minute in all: the request may be lost, and the flap has 32 places
+    for (int i = 1; i <= 6; i++) feed_place(&f, 0x0190 + i, TAG, REC_OUTDOOR, 5, 53000 + i * 9500);
+    flap_tick(&f, utc_at(UTC + 112), 53000 + 59999);
+    CHECK(f.st.records.key.number == 102);
+    flap_tick(&f, utc_at(UTC + 113), 53000 + 60000);
+    CHECK(f.curfew_read.pending && f.st.records.key.number == 103);
+}
+
 int main(void)
 {
     test_learns_key_and_pushes_after_parity();
@@ -3285,6 +3307,7 @@ int main(void)
     test_queued_curfew_write_goes_before_the_chips();
     test_curfew_written_right_after_it_is_read();
     test_curfew_read_asks_again_soon();
+    test_curfew_read_waits_while_the_flap_talks();
     test_curfew_read_passive();
     test_curfew_read_fills_fields();
     test_reading_still_acks_a_foreign_record();
