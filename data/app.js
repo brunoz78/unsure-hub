@@ -237,8 +237,17 @@ function nameForm(pet) {
     return element('form', {method: 'POST', action: '/pets'},
         element('input', {type: 'hidden', name: 'slot', value: pet.slot}),
         element('input', {name: 'name', defaultValue: pet.name, maxLength: 31, ariaLabel: L('Name der Katze', 'Name of the pet'),
-            title: L('Name der Katze; leer speichern, um die Katze zu vergessen', 'Name of the pet; save it empty to forget the pet')}),
+            required: true, pattern: '.*\\S.*', title: L('Name der Katze', 'Name of the pet')}),
         button);
+}
+
+// Takes a pet out of the hub: to the hub, a pet saved without a name is forgotten.
+function deleteForm(pet, state) {
+    const button = element('button', {type: 'submit', className: 'btn btn-light btn-small btn-danger',
+        title: L('Name, Chip und Aufenthaltsort im Hub löschen', 'Delete its name, chip and position in the hub')}, L('Katze löschen', 'Delete pet'));
+    Object.assign(button.dataset, {pet: pet.name, learned: state || ''});
+    return element('form', {method: 'POST', action: '/pets'},
+        element('input', {type: 'hidden', name: 'slot', value: pet.slot}), element('input', {type: 'hidden', name: 'name', value: ''}), button);
 }
 
 // Whether the flap holds the chip of a pet: 'yes', 'no' if the last reading did not find it, else
@@ -299,7 +308,8 @@ function petManageCard(pet, s) {
     card.append(label('Name'), nameForm(pet));
     if (pet.chip) card.append(element('div', {className: 'muted chip'}, `Chip ${pet.chip}`));
     card.append(label(L('Aufenthaltsort korrigieren', 'Correct the position')), positionForm(pet));
-    if (key) card.append(removeForm(pet, key.ready), changeNote(pet));
+    card.append(element('div', {className: 'pet-actions'}, ...(key ? [removeForm(pet, key.ready)] : []), deleteForm(pet, state)));
+    if (key) card.append(changeNote(pet));
     return card;
 }
 
@@ -957,12 +967,16 @@ routineField.addEventListener('keydown', event => {
 });
 for (const id of ['pets', 'pets-manage']) document.getElementById(id).addEventListener('submit', event => {
     const name = event.target.elements.namedItem('name');
-    if (name && !name.value.trim()
-        && !confirm(L(`${event.submitter.dataset.pet} vergessen, mit Name, Chip und Aufenthaltsort? Steht der Chip noch `
-            + 'in der Klappe, kommt die Katze beim nächsten Lesen als neue Katze zurück.',
-            `Forget ${event.submitter.dataset.pet}: its name, chip and position? If the chip is still in the flap, `
-            + 'the next reading adds it back as a new pet.'))) {
-        event.preventDefault();
+    if (name && !name.value.trim()) {
+        const {pet, learned: state} = event.submitter.dataset;
+        const back = state === 'yes' ? L('\n\nIhr Chip ist noch in der Klappe angelernt: Entferne sie zuerst aus der Klappe, sonst kommt sie beim nächsten Lesen als neue Katze zurück.',
+            '\n\nIts chip is still learned by the flap: remove it from the flap first, or the next reading adds it back as a new pet.')
+            : state === 'no' ? '' : L('\n\nSteht ihr Chip noch in der Klappe, kommt sie beim nächsten Lesen als neue Katze zurück.',
+                '\n\nIf its chip is still in the flap, the next reading adds it back as a new pet.');
+        if (!confirm(L(`${pet} im Hub löschen, mit Name, Chip und Aufenthaltsort?`, `Delete ${pet} in the hub: its name, chip and position?`) + back)) {
+            event.preventDefault();
+        }
+        return;
     }
     if (event.submitter?.name === 'remove'
         && !confirm(L(`${event.submitter.dataset.pet} aus der Klappe entfernen? Der Chip wird aus ihrem Speicher gelöscht: Die Katze `

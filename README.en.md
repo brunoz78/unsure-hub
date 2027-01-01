@@ -231,7 +231,7 @@ The same key reads, in the reports of the flap, the direction of the [passages](
 
 * The flap sends its places one at a time: a reading takes a few minutes. A lock or access command goes first, and the reading starts again afterwards.
 * The pets get the access the flap has for them, and their access lists can be used.
-* A chip of no configured pet is **added as a new pet** (`Pet 5`, …) in a free slot, with its Home Assistant entities: name it under **Manage pets**. Saving an empty name there forgets the pet; it is added again at the next reading if its chip is still in the flap.
+* A chip of no configured pet is **added as a new pet** (`Pet 5`, …) in a free slot, with its Home Assistant entities: name it under **Manage pets**. **Delete pet** deletes it there; it is added again at the next reading if its chip is still in the flap.
 * A pet whose chip has left the flap stays in the hub. Each card under **Manage pets** tells whether the pet is **learned by the flap**; with **not learned**, the last reading did not find its chip.
 
 Keep in mind:
@@ -259,7 +259,7 @@ A line headed **record 2** (second event of one report) has so far always been a
 
 With MQTT configured, the hub appears in Home Assistant through MQTT Discovery, as a **SureFlap Katzenklappe** device (the lock mode, the battery, the signal strength of the flap, the Wi-Fi signal of the hub and the last event) and one device per pet, named after it: its location, its name, a location setting and, for a [flap using records](#command-key), its access. Pets are numbered 1 to 8 (the chip slot of a register-based flap), so renaming one keeps its device, entities and history.
 
-Each pet is named under **Manage pets**; saving an empty name forgets the pet, with its chip and position. When a pet used another door, set its position there with **Inside** / **Outside**, or from Home Assistant.
+Each pet is named under **Manage pets**. **Delete pet** deletes it in the hub, with its chip and position. If the flap still holds its chip, use **Remove from the flap** first, or the next reading adds it back as a new pet. When a pet used another door, set its position on the overview or there with **Inside** / **Outside**, or from Home Assistant.
 
 The topics, the payloads, the entities and the commands are described in [`MQTT_HOME_ASSISTANT.md`](MQTT_HOME_ASSISTANT.md). An example dashboard section and optional automations are in [`homeassistant/`](homeassistant/README.md).
 

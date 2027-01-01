@@ -241,7 +241,7 @@ Mit demselben Schlüssel liest der Hub aus den Meldungen die Richtung der [Durch
 
 * Die Klappe sendet ihre Speicherplätze einzeln: Das Auslesen dauert einige Minuten. Ein Verriegelungs- oder Rechtebefehl hat Vorrang, danach beginnt das Auslesen von vorn.
 * Die Katzen erhalten die Rechte, die in der Klappe gespeichert sind, und ihre Listen werden bedienbar.
-* Ein Chip, der zu keiner konfigurierten Katze gehört, wird in einem freien Platz **als neue Katze angelegt** (`Pet 5`, …), samt Entitäten in Home Assistant. Benannt wird sie unter **Katzen verwalten**. Ein leerer Name vergisst die Katze dort; ist ihr Chip noch in der Klappe, wird sie beim nächsten Auslesen wieder angelegt.
+* Ein Chip, der zu keiner konfigurierten Katze gehört, wird in einem freien Platz **als neue Katze angelegt** (`Pet 5`, …), samt Entitäten in Home Assistant. Benannt wird sie unter **Katzen verwalten**. **Katze löschen** löscht sie dort; ist ihr Chip noch in der Klappe, wird sie beim nächsten Auslesen wieder angelegt.
 * Eine Katze, deren Chip nicht mehr in der Klappe ist, bleibt im Hub erhalten. Auf jeder Karte unter **Katzen verwalten** steht, ob die Katze **in der Klappe angelernt** ist. Bei **nicht angelernt** hat das letzte Auslesen ihren Chip nicht gefunden.
 
 Zu beachten:
@@ -269,7 +269,7 @@ Eine Zeile mit **Record 2** (zweites Ereignis einer Meldung) war bisher immer ei
 
 Ist MQTT konfiguriert, erscheint der Hub über MQTT Discovery in Home Assistant: als Gerät **SureFlap Katzenklappe** (Verriegelungsmodus, Batterie, Signalstärke der Klappe, WLAN-Signal des Hubs und letztes Ereignis) und mit einem Gerät pro Katze, das deren Namen trägt: Aufenthaltsort, Name, Einstellung des Aufenthaltsorts und bei einer [Klappe mit Records](#command-key) das Recht. Die Katzen sind von 1 bis 8 nummeriert (der Chipplatz einer registerbasierten Klappe). Beim Umbenennen bleiben Gerät, Entitäten und Verlauf darum erhalten.
 
-Unter **Katzen verwalten** wird jede Katze benannt. Ein leerer Name vergisst die Katze samt Chip und Aufenthaltsort. Hat eine Katze eine andere Tür benutzt, auf der Übersicht oder dort mit **Drinnen** / **Draussen** oder in Home Assistant den Aufenthaltsort setzen.
+Unter **Katzen verwalten** wird jede Katze benannt. **Katze löschen** löscht sie im Hub, samt Chip und Aufenthaltsort. Ist der Chip noch in der Klappe angelernt, zuerst **Aus der Klappe entfernen**, sonst kommt sie beim nächsten Lesen als neue Katze zurück. Hat eine Katze eine andere Tür benutzt, auf der Übersicht oder dort mit **Drinnen** / **Draussen** oder in Home Assistant den Aufenthaltsort setzen.
 
 Topics, Nutzdaten, Entitäten und Befehle beschreibt [`MQTT_HOME_ASSISTANT.md`](MQTT_HOME_ASSISTANT.md) (englisch). Ein Beispiel für einen Dashboard-Abschnitt und optionale Automationen liegen in [`homeassistant/`](homeassistant/README.md).
 

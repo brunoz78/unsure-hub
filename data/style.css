@@ -1050,8 +1050,13 @@ details details {
     font-size: .9rem
 }
 
-.pet-manage form:last-child {
-    margin-top: 14px
+.pet-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line)
 }
 
 .new-chip {
