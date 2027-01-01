@@ -136,6 +136,8 @@ const MQTT_TEXT = {
 
 function flapClockText(clock, records) {
     if (clock.synced_at) return L(`gestellt um ${clock.synced_at}`, `set at ${clock.synced_at}`);
+    // a records flap confirms its clock through its own reports, not the register sync above
+    if (clock.record_confirmed) return L('gestellt (gemäss Meldung der Klappe)', 'set (per the flap\u2019s reports)');
     if (clock.key_proven) return L('wird demnächst gestellt', 'to be set soon');
     // such a flap does not send the reports the key of its clock is learnt from
     if (records) return L('wird gestellt, wenn die Klappe neu startet', 'set when the flap restarts');

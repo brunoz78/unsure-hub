@@ -502,6 +502,12 @@ static void send_status(json_stream_t *js, const bridge_status_t *s)
     cJSON *clock = cJSON_AddObjectToObject(o, "flap_clock");
     add_opt_string(clock, "synced_at", f->clock.synced ? f->clock.synced_at : NULL);
     cJSON_AddBoolToObject(clock, "key_proven", flap_key_proven(f));
+    // A records flap sets its clock over records, not the registers the sync above writes, so its
+    // synced flag never turns. Take the clock as set when the flap's own reports put its time within
+    // two minutes of the hub (the offset is the report's age plus the send delay, about 11 s here).
+    int64_t rc_off = f->record_clock.flap_utc ? f->record_clock.flap_utc - f->record_clock.heard_utc : 0;
+    bool rec_confirmed = f->record_clock.flap_utc && rc_off > -120 && rc_off < 120;
+    cJSON_AddBoolToObject(clock, "record_confirmed", rec_confirmed);
     cJSON_AddStringToObject(o, "lock_mode", flap_lock_name(flap_reported_lock(f)));
     cJSON_AddStringToObject(o, "flap_mode", flap_lock_name(f->st.lock_mode));
     cJSON_AddStringToObject(o, "command_status", f->cmd_status);
