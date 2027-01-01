@@ -144,60 +144,70 @@
     </div>
     <div class="view" id="view-diagnostics" hidden>
     <div class="grid">
+    <div class="stack">
     <section class="card">
         <h2><svg class="icon" aria-hidden="true"><use href="#i-hub"/></svg>Hub</h2>
             <dl class="info-grid">
                 <div><dt>Firmware</dt><dd id="firmware">-</dd></div>
                 <div><dt>Datum und Zeit</dt><dd id="time">-</dd></div>
-                <div><dt>Befehlsschlüssel</dt><dd id="command-key">-</dd></div>
-                <div><dt>Schlüsselsuche</dt><dd id="key-search">-</dd></div>
-                <div><dt>Sitzung der Klappe</dt><dd id="session">-</dd></div>
-                <div><dt>Uhr der Klappe</dt><dd id="flap-clock">-</dd></div>
+                <div class="full"><dt>Funkadresse</dt><dd><code id="hub-address">-</code>
+                    <small class="muted" id="hub-address-note"></small>
+                    <span id="hub-address-reset"></span></dd></div>
             </dl>
         <p><a href="/api/status">API JSON</a></p>
     </section>
     <section class="card">
-        <h2><svg class="icon" aria-hidden="true"><use href="#i-tool"/></svg>Mithörmodus</h2>
-            <form method="POST" action="/listen" id="listen" class="controls">
-                <span><strong>Zustand:</strong> <span id="listen-state">-</span></span>
-                <button type="submit" class="btn btn-light btn-small" name="action" value="on" id="listen-button"
-                        disabled>Mithören starten</button>
-            </form>
-            <p><strong>Funkadresse dieses Hubs:</strong> <code id="hub-address">-</code>
-                <span class="muted" id="hub-address-note"></span>
-                <span id="hub-address-reset"></span></p>
-            <div id="heard" class="table-scroll"></div>
-            <form method="POST" action="/listen" class="controls" id="listen-filter" hidden>
-                <label class="muted">Log von <select name="filter" id="listen-filter-list"></select></label>
-                <button type="submit" class="btn btn-light btn-small">Anzeigen</button>
-            </form>
-    </section>
-    <div class="stack">
-    <section class="card" id="key-card" hidden>
-        <h2><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg>Befehlsschlüssel</h2>
-            <form method="POST" action="/command" class="controls" id="key-controls">
-                <button type="submit" class="btn btn-light btn-small" name="key" value="search">Schlüssel neu suchen</button>
-                <span class="muted">Nur wenn die Klappe verbunden ist, aber keine Befehle annimmt</span>
-            </form>
-            <form method="POST" action="/command" class="controls" id="assign-key-controls">
-                <button type="submit" class="btn btn-light btn-small" name="assign_key" value="new" id="assign-key-button">Schlüssel neu vergeben</button>
-                <span class="muted">Statt zu suchen: Der Hub gibt der Klappe einen neuen Schlüssel vor. Nur an der Reserveklappe testen.</span>
-            </form>
-            <div id="key-assign-state" class="muted" hidden></div>
-    </section>
-    <section class="card" id="clock-card">
         <h2><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Uhr der Klappe</h2>
-            <form method="POST" action="/command" class="controls" id="time-controls" hidden>
+            <dl class="info-grid">
+                <div class="full"><dt>Zustand</dt><dd><span id="flap-clock">-</span>
+                    <small class="muted" id="clock-state" hidden></small></dd></div>
+            </dl>
+            <form method="POST" action="/command" class="action" id="time-controls" hidden>
+                <div class="controls">
                 <button type="submit" class="btn btn-light btn-small" name="time" value="set" id="time-button"
                         disabled>Uhr der Klappe stellen</button>
                 <label class="muted" title="Sendet die Zeit um so viele Minuten verschoben, um die Klappe zu testen: 0 sendet die richtige Zeit">
                     Versatz <input type="number" name="offset" value="0" min="-720" max="720" step="1" id="time-offset"
                                   style="width:5em"> Min.</label>
-                <span class="muted" id="time-state"></span>
+                </div>
+                <small class="muted" id="time-state"></small>
             </form>
-            <p class="muted" id="clock-state" hidden></p>
     </section>
     </div>
+    <section class="card">
+        <h2><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg>Befehlsschlüssel</h2>
+            <dl class="info-grid">
+                <div class="full"><dt>Zustand</dt><dd id="command-key">-</dd></div>
+                <div class="full"><dt>Schlüsselsuche</dt><dd id="key-search">-</dd></div>
+                <div class="full"><dt>Sitzung der Klappe</dt><dd id="session">-</dd></div>
+            </dl>
+            <div id="key-card" hidden>
+            <form method="POST" action="/command" class="action" id="key-controls">
+                <button type="submit" class="btn btn-light btn-small" name="key" value="search">Schlüssel neu suchen</button>
+                <small class="muted">Nur wenn die Klappe verbunden ist, aber keine Befehle annimmt</small>
+            </form>
+            <form method="POST" action="/command" class="action" id="assign-key-controls">
+                <button type="submit" class="btn btn-light btn-small" name="assign_key" value="new" id="assign-key-button">Schlüssel neu vergeben</button>
+                <small class="muted">Statt zu suchen: Der Hub gibt der Klappe einen neuen Schlüssel vor. Nur an der Reserveklappe testen.</small>
+                <small id="key-assign-state" hidden></small>
+            </form>
+            </div>
+    </section>
+    <section class="card">
+        <h2><svg class="icon" aria-hidden="true"><use href="#i-tool"/></svg>Mithörmodus</h2>
+            <dl class="info-grid">
+                <div class="full"><dt>Zustand</dt><dd id="listen-state">-</dd></div>
+            </dl>
+            <form method="POST" action="/listen" id="listen" class="action">
+                <button type="submit" class="btn btn-light btn-small" name="action" value="on" id="listen-button"
+                        disabled>Mithören starten</button>
+            </form>
+            <div id="heard"></div>
+            <form method="POST" action="/listen" class="controls" id="listen-filter" hidden>
+                <label class="muted">Log von <select name="filter" id="listen-filter-list"></select></label>
+                <button type="submit" class="btn btn-light btn-small">Anzeigen</button>
+            </form>
+    </section>
     </div>
     <section class="card">
             <details id="log-section" open>

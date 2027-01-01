@@ -514,11 +514,10 @@ function showControls(s) {
     setText('time-state', de(s.time_set) ?? L('sendet, was auch der andere Hub sendet: UTC, ohne Zeitzone', 'sends what the other hub sends too: UTC, without a time zone'));
     const clock = s.record_clock;
     document.getElementById('clock-state').hidden = !clock;
-    document.getElementById('clock-card').hidden = !clock && !s.command_key;
     if (clock) {
         // a report reaches the hub a few seconds after the flap writes it: the flap then seems behind
         const late = -clock.offset_s;
-        setText('clock-state', L(`Uhr der Klappe in ihrer letzten Meldung: ${clock.utc} UTC, `, `Clock of the flap in its latest report: ${clock.utc} UTC, `)
+        setText('clock-state', L(`Letzte Meldung: ${clock.utc} UTC, `, `Latest report: ${clock.utc} UTC, `)
             + (late >= 0 ? L(`${late} s bevor der Hub sie hörte`, `${late} s before the hub heard it`) : L(`${-late} s nachdem der Hub sie hörte`, `${-late} s after the hub heard it`)));
     }
 }
@@ -605,7 +604,7 @@ let shownHeard = '';
 // The radio address of this hub, and the addresses heard while listening.
 function showHeard(s) {
     setText('hub-address', s.hub_address);
-    setText('hub-address-note', s.hub_address_default ? L('(aus der MAC dieses Chips gebildet)', '(built from the MAC of this chip)') : L('(von einem anderen Hub übernommen)', '(taken from another hub)'));
+    setText('hub-address-note', s.hub_address_default ? L('aus der MAC dieses Chips gebildet', 'built from the MAC of this chip') : L('von einem anderen Hub übernommen', 'taken from another hub'));
     const reset = document.getElementById('hub-address-reset');
     reset.replaceChildren(...(s.hub_address_default ? [] : [listenButton('use', 'default', L('Neu bilden', 'Build it again'),
         L('Zurück zur Adresse aus der MAC dieses Chips', 'Back to the address built from the MAC of this chip'))]));
@@ -622,23 +621,19 @@ function showHeard(s) {
         list.textContent = s.listening ? L('Noch nichts gehört', 'Nothing heard yet') : L('Mithören starten, um die gehörten Adressen zu sehen', 'Start listening to see the addresses heard');
         return;
     }
-    const title = text => element('th', {}, text);
-    const rows = s.heard.map(p => {
+    // one block each, as a table of them is wider than its card; the log of one hub is chosen below
+    list.replaceChildren(...s.heard.map(p => {
         const mine = p.address === s.hub_address;
-        const actions = element('td', {});
-        if (p.role === 'hub') {
-            actions.append(listenButton('filter', p.address, L('Filtern', 'Filter'), L('Nur die Pakete dieses Hubs zeigen', 'Show only the frames of this hub')));
-            if (!mine) actions.append(listenButton('use', p.address, L('Diese Adresse verwenden', 'Use this address'),
-                L('Diese Adresse übernehmen, um seine Klappe ohne neues Koppeln zu übernehmen', 'Take this address, to take its flap over without pairing it')));
-        }
-        const row = element('tr', {}, element('td', {}, element('code', {}, p.address)),
-            element('td', {}, roleDe(p.role) + (mine ? L(' (dieser Hub)', ' (this hub)') : '')), element('td', {}, String(p.frames)),
-            element('td', {}, new Date(p.last * 1000).toLocaleTimeString()), actions);
-        return row;
-    });
-    list.replaceChildren(element('table', {className: 'pets', id: 'heard-table'},
-        element('thead', {}, element('tr', {}, title(L('Adresse', 'Address')), title(L('Erkannt als', 'Seen as')), title(L('Pakete', 'Frames')), title(L('Zuletzt', 'Last')), title(''))),
-        element('tbody', {}, ...rows)));
+        const block = element('div', {className: 'heard'},
+            element('div', {className: 'heard-head'},
+                element('strong', {}, roleDe(p.role) + (mine ? L(' (dieser Hub)', ' (this hub)') : '')),
+                element('small', {className: 'muted'}, L(`${p.frames} Pakete · ${new Date(p.last * 1000).toLocaleTimeString()}`,
+                    `${p.frames} frames · ${new Date(p.last * 1000).toLocaleTimeString()}`))),
+            element('code', {}, p.address));
+        if (p.role === 'hub' && !mine) block.append(listenButton('use', p.address, L('Diese Adresse verwenden', 'Use this address'),
+            L('Diese Adresse übernehmen, um seine Klappe ohne neues Koppeln zu übernehmen', 'Take this address, to take its flap over without pairing it')));
+        return block;
+    }));
 }
 
 function showListening(s) {
