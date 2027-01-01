@@ -363,6 +363,7 @@ typedef struct {
         uint8_t step;           // 0 = idle, 1 = requested, 2 = receiving its records
         uint8_t tries;
         bool ack_due;           // record `ack` is still to be acknowledged
+        bool any;               // a place was read
         bool last;              // the last place was read
         bool taken;             // the flap acknowledged a request of this reading
         uint16_t request, ack;  // numbers of the request and of the record

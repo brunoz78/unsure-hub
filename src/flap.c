@@ -1041,7 +1041,7 @@ static const char *list_start(flap_t *f, int64_t now_ms)
     f->list.step = 1;
     f->list.taken = false;
     f->list.request = number;
-    f->list.ack_due = f->list.last = false;
+    f->list.ack_due = f->list.any = f->list.last = false;
     f->list.chips = 0;
     f->list.deadline_ms = now_ms + FLAP_LIST_STEP_MS;
     snprintf(f->list.status, sizeof f->list.status, "reading");
@@ -1071,7 +1071,7 @@ static void list_tick(flap_t *f, flap_time_t t, int64_t now_ms)
     list_send_ack(f);
     bool done = f->list.last && !f->list.ack_due;
     if (!done && now_ms < f->list.deadline_ms) return;
-    if (f->list.step == 2) {        // the last place, or the flap has nothing more to say
+    if (f->list.any) {              // the last place, or the flap has nothing more to say
         unsigned chips = 0;
         for (uint32_t bits = f->list.chips; bits; bits &= bits - 1) chips++;
         char at[16] = "";
@@ -1168,6 +1168,7 @@ static bool list_report(flap_t *f, const uint8_t *b, size_t n, int64_t now_ms, f
         record = s.number;
         note_record_clock(f, &s, t);
         list_place(f, &s);
+        f->list.any = true;
         if (s.place >= REC_PLACES) f->list.last = true;
     } else {
         return false;
@@ -4262,6 +4263,8 @@ static void ack_report(flap_t *f, const uint8_t *b, size_t n, int64_t now_ms)
     if ((uint8_t)(b[4] ^ key->k[4]) != (uint8_t)(n - 2)) return;
     uint8_t type = b[7] ^ key->k[7];
     if (type == 0x00) return;                                   // an acknowledgement needs none
+    // the flap sends this before the next record of a reading, which waits from now on
+    if (f->list.step == 2) f->list.deadline_ms = now_ms + FLAP_LIST_STEP_MS;
     uint16_t number = (uint16_t)((b[9] ^ key->k[9]) | (b[10] ^ key->k[10]) << 8);
     if (number == f->rec_ack.number && type == f->rec_ack.type && now_ms - f->rec_ack.at_ms < 15000) return;
     uint8_t frame[REC_ACK_LEN];

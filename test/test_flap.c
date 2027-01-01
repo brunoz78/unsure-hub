@@ -2640,6 +2640,33 @@ static void feed_place_and_passages(flap_t *f, unsigned record, const int (*pass
     feed_report(f, p, REC_LIST_LEN + 31 * (size_t)count, ms);
 }
 
+// A passage in a report of its own is sent before the next place. At 23:22 on 2027-01-01 two of them
+// took the whole wait for that place, and the reading ended with "0 chips read".
+static void test_passages_do_not_end_a_chip_reading(void)
+{
+    flap_t f = make_records(true);
+    flap_read_chips(&f, 0);
+    feed_answer(&f, 101, 0x0183, 10000);
+    feed_passage(&f, 1, LUNA, REC_STAYED_OUT, 40000);
+    feed_passage(&f, 2, LUNA, REC_STAYED_IN, 55000);
+    flap_tick(&f, utc_at(UTC + 55), 10000 + FLAP_LIST_STEP_MS);
+    CHECK(f.list.step == 2 && !strcmp(f.list.status, "reading"));
+    feed_place(&f, 0x0184, TAG, REC_OUTDOOR, 1, 65000);
+    feed_place(&f, 0x0185, REC_FLAP, REC_UNLOCKED, REC_PLACES, 75000);
+    flap_tick(&f, utc_at(UTC + 75), 75500);
+    CHECK(!f.list.step && !f.list.wanted && !strncmp(f.list.status, "1 chips read", 12));
+}
+
+// Nothing after the answer to the request is no reading: tried again.
+static void test_chip_reading_without_a_place_is_tried_again(void)
+{
+    flap_t f = make_records(true);
+    flap_read_chips(&f, 0);
+    feed_answer(&f, 101, 0x0183, 10000);
+    flap_tick(&f, utc_at(UTC + 55), 10000 + FLAP_LIST_STEP_MS);
+    CHECK(!f.list.step && f.list.wanted && strstr(f.list.status, "no answer"));
+}
+
 // The flap sends such a passage once: what is not read then is lost.
 static void test_passages_joined_to_a_chip_reading_count(void)
 {
@@ -3611,6 +3638,8 @@ int main(void)
     test_pet_added_at_the_flap_makes_the_hub_read_its_memory();
     test_records_passages_move_pets_without_calibration();
     test_passages_joined_to_a_chip_reading_count();
+    test_passages_do_not_end_a_chip_reading();
+    test_chip_reading_without_a_place_is_tried_again();
     test_records_read_direction_is_not_questioned();
     test_records_chip_key_is_that_of_the_record_without_chip();
     test_records_second_passage_of_a_report_is_not_read();
