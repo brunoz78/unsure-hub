@@ -110,8 +110,9 @@ Geprüft am 30.12.2026 mit dem FireBeetle 2 ESP32-C5 und einer Klappe mit Record
 | Signalstärke der Klappe, auf der Statusseite und in Home Assistant | funktioniert |
 | WLAN-Signal des Hubs, auf der Statusseite und in Home Assistant | funktioniert |
 | Durchgang hinein und hinaus | funktioniert (31.12.2026) |
-| **Katzen einsperren**, **Katzen aussperren**, Rechte einzelner Katzen | von der Klappe bestätigt (31.12.2026), die Wirkung mit einer Katze noch nicht geprüft |
-| Ausgangssperre | Zeiten lesen und in der Klappe speichern bestätigt (2027-01-01). Ob sie zur Sperrzeit wirklich sperrt, ist noch **nicht geprüft** ([mehr](#curfew)) |
+| **Nur Wohnung** für eine einzelne Katze | an der Klappe mit dem Chip einer Katze geprüft (2027-01-01) |
+| **Katzen einsperren**, **Katzen aussperren**, übrige Rechte einzelner Katzen | von der Klappe bestätigt (31.12.2026), die Wirkung mit einer Katze noch nicht geprüft |
+| Ausgangssperre | Zeiten lesen und in der Klappe speichern bestätigt, und mit einem kurzen Fenster an einer Klappe geprüft, dass sie zur Sperrzeit sperrt (2027-01-01, [mehr](#curfew)) |
 
 > [!WARNING]
 > **Sicherheit der Katzen und Haftungsausschluss:** Dies ist ein unabhängiges, per Reverse Engineering entstandenes Open-Source-Projekt. Es steht **in keiner Verbindung zu Sure Petcare / SureFlap** und wird von dort weder unterstützt noch empfohlen (alle Produktnamen und Marken gehören ihren Inhabern). Softwarefehler, Funkstörungen oder Stromausfall können dazu führen, dass die Klappe eine Katze unerwartet ein- oder aussperrt. Prüfe das Verhalten der Verriegelung gründlich, bevor du dich darauf verlässt, verwende die [Ausgangssperre](#curfew) nicht, und verlass dich für das Wohl deiner Katze nie allein auf dieses Projekt.
@@ -328,7 +329,7 @@ Unbeaufsichtigtes Schreiben mit falschem Schlüssel würde die Uhr und damit den
 ## Ausgangssperre
 
 > [!WARNING]
-> Bei einer Klappe mit Records speichert die Klappe die Zeiten und bestätigt sie beim Rücklesen. Ob sie zur eingestellten Zeit auch wirklich sperrt, ist noch **nicht geprüft**. Kontrolliere das an deiner Klappe, bevor du dich darauf verlässt, schon gar nicht während einer Abwesenheit.
+> Bei einer Klappe mit Records speichert die Klappe die Zeiten und bestätigt sie beim Rücklesen. Dass sie zur eingestellten Zeit auch sperrt, ist bisher nur mit einem kurzen Fenster an einer einzigen Klappe geprüft. Kontrolliere es an deiner Klappe, bevor du dich darauf verlässt, schon gar nicht während einer Abwesenheit.
 
 Zwischen **Sperrzeit** und **Entsperrzeit** sollen die Katzen herein-, aber nicht hinauskommen. Bei einer Klappe mit Records:
 

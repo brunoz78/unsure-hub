@@ -104,8 +104,9 @@ Checked on 2026-12-30 with the FireBeetle 2 ESP32-C5 and a flap using records (t
 | Home Assistant over MQTT | display, and switching to **Locked** and **Unlocked**, confirmed |
 | Signal strength of the flap, on the status page and in Home Assistant | works |
 | Passages in and out | works (2026-12-31) |
-| **Keep In**, **Keep Out**, access of single pets | acknowledged by the flap (2026-12-31), the effect on a pet not checked yet |
-| Curfew | reading the times and storing them in the flap confirmed (2027-01-01). Whether it really locks at the time set is **not checked** yet ([more](#curfew)) |
+| **Indoor only** for a single pet | checked at the flap with the chip of a cat (2027-01-01) |
+| **Keep In**, **Keep Out**, the other access settings of single pets | acknowledged by the flap (2026-12-31), the effect on a pet not checked yet |
+| Curfew | reading the times and storing them in the flap confirmed, and checked on one flap with a short window that it locks at the time set (2027-01-01, [more](#curfew)) |
 
 > [!WARNING]
 > **Pet Safety & Disclaimer:** This is an independent, reverse-engineered open-source project and is **not affiliated with, endorsed by, or connected to Sure Petcare / SureFlap** (all product names and trademarks belong to their respective owners). Software bugs, RF interference, or power loss could cause a flap to lock a pet inside or outside unexpectedly. Always verify lock behavior thoroughly before relying on it, do not use the [curfew](#curfew), and never rely on this project as the sole safeguard for your pet's welfare.
@@ -316,7 +317,7 @@ An unattended write with a wrong key would corrupt the clock, and therefore the 
 ## Curfew
 
 > [!WARNING]
-> A flap using records stores the times and confirms them when they are read back. Whether it really locks at the time set is **not checked** yet. Check it at your flap before you rely on it, least of all while you are away.
+> A flap using records stores the times and confirms them when they are read back. That it also locks at the time set is checked only with a short window on a single flap so far. Check it at your flap before you rely on it, least of all while you are away.
 
 Between the locking and the unlocking time, pets should be able to come in but not to go out. For a flap using records:
 
