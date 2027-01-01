@@ -748,7 +748,13 @@ static void hub_handle(const rxf_t *r)
         if (was_waiting && !background) bridge_on_tx(true);
         else if (was_waiting) bridge_on_background_ack();
     } else if (p[0] == 0x0a && n > 1) {
+        // The flap fell out of its session and keeps asking to resync. The hub used only to
+        // log this and stay silent, so the flap never settled back into its 0x08 check-ins and
+        // stopped acknowledging commands. Answer it the way every exchange is closed -- 0x0a,
+        // "acknowledged, sleep" -- so it re-aligns and resumes normal check-ins, where a queued
+        // command is delivered as usual.
         dev_ctr = p[1];
+        reply_checkin(src, 0x0a);
         hub_log("resync ", p, n);
     } else {
         hub_log("unknown ", p, n);
