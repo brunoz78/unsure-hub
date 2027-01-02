@@ -1,0 +1,20 @@
+name: Frage oder Idee / Question or idea
+description: Etwas ist unklar, oder du hast einen Vorschlag. / Something is unclear, or you have a suggestion.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Deutsch oder Englisch, beides ist in Ordnung. Alles hier ist öffentlich: bitte keine Logs, Schlüssel, Passwörter oder Chipnummern.
+
+        German or English, both are fine. Everything here is public: please no logs, keys, passwords or chip numbers.
+  - type: textarea
+    id: text
+    attributes:
+      label: Deine Frage oder Idee / Your question or idea
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Klappe und Version des Hubs / Flap and hub version
+      description: Falls es eine Rolle spielt. / If it matters.

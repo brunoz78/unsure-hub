@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Anleitung und Fehlersuche
+    url: https://github.com/brunoz78/unsure-hub/blob/main/README.md
+    about: Viele Fragen sind hier schon beantwortet.
+  - name: Documentation and troubleshooting
+    url: https://github.com/brunoz78/unsure-hub/blob/main/README.en.md
+    about: Many questions are already answered here.

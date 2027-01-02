@@ -1,45 +1,70 @@
-name: Bug Report
-description: Report a bug with the ESP32-C5 firmware or the Home Assistant integration
+name: Fehler melden / Report a bug
+description: Etwas funktioniert nicht wie beschrieben. / Something does not work as described.
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Please fill out the details below so we can reproduce the issue.
-        **Remember to redact Wi-Fi passwords, HA tokens, and personal IPs before posting.**
+        Deutsch oder Englisch, beides ist in Ordnung. / German or English, both are fine.
 
-  - type: dropdown
-    id: flap_model
+        **⚠️ Alles hier ist öffentlich.** Das Log enthält Schlüsseldaten deiner Klappe. Häng nie das ganze Log an, sondern nur die wichtigen Zeilen, und ersetze lange Zahlen- und Buchstabenfolgen durch `…`. Keine Passwörter und keine Chipnummern.
+
+        **⚠️ Everything here is public.** The log contains key data of your flap. Never attach the whole log, only the lines that matter, and replace long strings of digits and letters with `…`. No passwords and no chip numbers.
+  - type: textarea
+    id: problem
     attributes:
-      label: SureFlap Device Model
-      options:
-        - SureFlap Microchip Cat Flap Connect
-        - SureFlap Microchip Pet Door Connect (DualScan)
-        - SureFlap Microchip Pet Feeder Connect
-        - Other
+      label: Was ist passiert? / What happened?
+      description: Und was hättest du erwartet? / And what did you expect?
     validations:
       required: true
-
+  - type: textarea
+    id: steps
+    attributes:
+      label: Wie lässt es sich wiederholen? / How can it be reproduced?
+      placeholder: |
+        1. …
+        2. …
   - type: input
-    id: fw_version
+    id: version
     attributes:
-      label: ESP32-C5 Board & Running Firmware Version
-      description: Shown on the hub status page (http://unsure-hub.local/)
-      placeholder: "e.g. ESP32-C5-DevKitC-1, 0.1.0-abc1234"
+      label: Version des Hubs / Hub version
+      description: Steht im Menü unter «Über». / In the menu under "About".
+      placeholder: "0.1.2"
     validations:
       required: true
-
-  - type: textarea
-    id: description
+  - type: dropdown
+    id: flap
     attributes:
-      label: What happened?
-      description: Describe the expected behavior and what happened instead.
+      label: Klappe / Flap
+      options:
+        - Microchip Cat Flap Connect
+        - Microchip Pet Door Connect
+        - Anderes Gerät / Other device
     validations:
       required: true
-
-  - type: textarea
-    id: logs
+  - type: input
+    id: flap_firmware
     attributes:
-      label: Relevant Logs
-      description: Paste the debug log of the status page (**Save the log**), or messages from the `sureflap/debug` MQTT topic or the USB serial monitor (with any secrets and chip numbers removed).
+      label: Firmware der Klappe / Flap firmware
+      description: Falls bekannt. / If known.
+      placeholder: "335.422"
+  - type: input
+    id: board
+    attributes:
+      label: ESP32-C5-Board
+      placeholder: DFRobot FireBeetle 2 ESP32-C5 (DFR1222)
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Wichtige Zeilen aus dem Log / Relevant log lines
+      description: Unter «Diagnose». Lange Werte durch … ersetzen. / Under "Diagnostics". Replace long values with ….
       render: text
+  - type: checkboxes
+    id: checked
+    attributes:
+      label: Vor dem Absenden / Before submitting
+      options:
+        - label: Keine Schlüssel, Passwörter oder Chipnummern enthalten. / Contains no keys, passwords or chip numbers.
+          required: true
