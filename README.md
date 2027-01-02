@@ -198,7 +198,7 @@ Der Schlüssel hängt also an der Sitzung der Klappe und nach bisheriger Beobach
 * Das Log zeigt die Pakete beider so, als wären es die eigenen des ESP32: die der Klappe als empfangen (`beaconreq`, `assoc`, `start`, `online`, `data`, `ack`, `txcmd-ack`, `resync`), die des anderen Hubs als gesendet (`txbeacon`, `txassoc`, `txstart`, `txsleep`, `txwake`, `txack`, `txcmd`). `unknown` und `txunknown` sind Nachrichten, die die Firmware nicht benennen kann. Ein Paket, dessen Absender noch unklar ist, steht vollständig als `raw` im Log.
 * Regelmässige Meldungen und die Antworten, die die Klappe wieder schlafen schicken, werden mit einem Zähler zusammengefasst; nur die jeweils letzte erscheint.
 * Die Meldungen der Klappe werden wie üblich ausgewertet: [Durchgänge](#durchgaenge) erscheinen in der Liste, und Home Assistant folgt den Katzen weiter. Befehle an die Klappe werden abgelehnt.
-* Der ESP32 hält nur die letzten 30 Zeilen. Die Statusseite offen lassen: Sie behält alle empfangenen, meldet verpasste (ein Browser kann verdeckte Tabs verlangsamen), und **Log speichern** lädt sie herunter. **Log leeren** leert das Log auf der Seite und auf dem ESP32, mit dem Passwort der Konfigurationsseite.
+* Der ESP32 hält nur die letzten 30 Zeilen. Die Statusseite offen lassen: Sie behält alle empfangenen, meldet verpasste (ein Browser kann verdeckte Tabs verlangsamen), und **Log speichern** lädt sie herunter. **Log leeren** leert das Log auf der Seite und auf dem ESP32, mit dem Passwort der Konfigurationsseite. Ohne dieses Passwort zeigt das Log verschlüsselte Pakete nur gekürzt; der Link **Mit Passwort ganz anzeigen** zeigt sie vollständig. Ein vergebener Schlüssel steht nie im Log. Die **Rohdaten** eines anderen Hubs gibt es nur mit Passwort: Sie können den Schlüssel enthalten, also nicht veröffentlichen.
 * Der Modus bleibt über Neustarts und Updates erhalten. Die LED ist blau.
 
 Den ESP32 so aufstellen, dass er beide hört. Er teilt sein Funkteil mit dem WLAN, darum kann ein Paket verloren gehen: Was aufgezeichnet werden soll, wiederholen.
@@ -459,6 +459,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I src src/record.c src/surenet_key.c test/
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/listen.c test/test_listen.c -o test_listen && ./test_listen
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/capture.c test/test_capture.c -o test_capture && ./test_capture
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/rawdump.c test/test_rawdump.c -o test_rawdump && ./test_rawdump
+gcc -std=gnu11 -Wall -Wextra -Werror -I src src/redact.c src/surenet_key.c src/record.c test/test_redact.c -o test_redact && ./test_redact
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/rssi.c test/test_rssi.c -o test_rssi && ./test_rssi
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/surenet_key.c test/test_surenet_key.c -o test_surenet_key && ./test_surenet_key
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/flap.c src/record.c src/surenet_key.c test/test_keysearch.c -lm -o test_keysearch && ./test_keysearch
@@ -475,6 +476,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I src src/ha_text.c src/flap.c src/record.
 | `src/listen.c`, `src/listen.h` | Mithörmodus: Pakete der Klappe und eines anderen Hubs unterscheiden, in reinem C |
 | `src/record.c`, `src/record.h` | Records mancher Klappen: Einstellbefehle und der Schlüssel dafür, in reinem C |
 | `src/capture.c`, `src/capture.h` | Aufzeichnung eines vollständigen Befehls eines anderen Hubs, in reinem C |
+| `src/redact.c`, `src/redact.h` | hält den Schlüssel der Klappe aus dem Log heraus, in reinem C |
 | `src/rawdump.c`, `src/rawdump.h` | Rohmitschnitt der letzten Pakete eines anderen Hubs, in reinem C |
 | `src/rssi.c`, `src/rssi.h` | Mittelwert der Signalstärken (Klappe, WLAN), in reinem C |
 | `src/ha_text.c`, `src/ha_text.h` | deutsche und englische Texte für Home Assistant |

@@ -34,6 +34,7 @@
 
 #include "bridge.h"
 #include "debug_log.h"
+#include "redact.h"
 #include "hub.h"
 #include "hub_config.h"
 #include <time.h>
@@ -327,6 +328,7 @@ void hub_set_listening(bool on)
     cmd_waiting_ack = false;
     cmd_listen_waiting_ack = false;
     cmd_listen_waiting_data = false;
+    cmd_readonly = false;    // nothing queued is left: while listening, hub_tx sends nothing else
     taskEXIT_CRITICAL(&cmd_mux);
     dev_online = false;     // the flap may have joined the other hub meanwhile
     last_beacon_us = 0;     // its next check-in counts as a new connection
@@ -461,6 +463,7 @@ static void hub_log(const char *ev, const uint8_t *p, int n)
     char hex[DEBUG_LOG_TEXT];
     if (n > (int)(sizeof hex - 1) / 2) n = (int)(sizeof hex - 1) / 2;
     rec_to_hex(p, (size_t)n, hex);
+    redact_key_frame(hex);
     hub_log_str(ev, hex);
 }
 
@@ -547,6 +550,7 @@ static bool queue_writereg1(uint16_t reg, uint8_t val)
     cmd_waiting_ack = false;
     cmd_direct = false;
     cmd_background = false;
+    cmd_readonly = false;    // that of a record queued before: this must not be sent while listening
     taskEXIT_CRITICAL(&cmd_mux);
     hub_log("cmd-queued ", pkt, 12);
     return true;

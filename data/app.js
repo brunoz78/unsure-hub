@@ -844,6 +844,7 @@ async function refreshLog() {
         if (asked !== clearings) return;
         // the time shows that the log is alive even when nothing new arrives
         setText('radio', `${radioText(log.radio)} - ${L('aktualisiert', 'updated')} ${new Date().toLocaleTimeString()}`);
+        document.getElementById('log-short').hidden = log.full !== false;
         keepLines(log);
         showLog();
         // not while it is being typed in: the log is polled every few seconds
@@ -895,6 +896,11 @@ async function refreshRawdump() {
     const asked = dumpClearings;
     try {
         const response = await fetch('/api/rawdump', {cache: 'no-store'});
+        document.getElementById('rawdump-login').hidden = response.status !== 401;
+        if (response.status === 401) {
+            setText('rawdump', L('Passwort nötig', 'Password needed'));
+            return;
+        }
         if (!response.ok) throw new Error(response.status);
         const dump = await response.json();
         if (asked !== dumpClearings) return;    // cleared while this one was on its way

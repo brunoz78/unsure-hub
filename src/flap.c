@@ -3719,9 +3719,7 @@ static bool ks_send(flap_t *f, uint8_t *frame, size_t n, uint8_t fold, const cha
 {
     frame[n - 1] ^= fold;
     if (!f->ops.send_record || !f->ops.send_record(f->ops.ctx, frame, n, true, false)) return false;
-    char hex[2 * 32 + 1];
-    ks_hex(frame, n, hex, sizeof hex);
-    flog(f, "KEYSEARCH %s queued: %s", what, hex);
+    flog(f, "KEYSEARCH %s queued", what);
     f->ks.wait = KS_SPACING;
     return true;
 }
@@ -4199,9 +4197,7 @@ void flap_key_search(const flap_t *f, char *out, size_t size)
 // A report which is not a passage or a status.
 static void ks_answer(flap_t *f, const uint8_t *b, size_t n)
 {
-    char hex[2 * 80 + 1];
-    ks_hex(b, n < 80 ? n : 80, hex, sizeof hex);
-    flog(f, "KEYSEARCH report %s", hex);
+    flog(f, "KEYSEARCH report of %u bytes", (unsigned)n);
     if (f->ks.state < KS_SEARCH || f->ks.state > KS_LIST || !ks_has(f, 6) || !ks_has(f, 7)) return;
     const uint8_t *k = f->ks.k;
     uint8_t len = b[6] ^ k[6], type = b[7] ^ k[7];

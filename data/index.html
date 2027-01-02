@@ -224,6 +224,7 @@
                         aria-label="Tags, die das Log nie behält, mit Komma getrennt"
                         title="Der übliche Ablauf: online, checkin, mac-ack, txsleep.&#10;Pakete: data, txcmd, txcmd-ack, txkey, resync, txack, txwake, beaconreq, flapack, raw, unknown.&#10;Der Hub selbst: bridge, stacks, ver, keys, key-learned, key-recovered, listen, listen-hub, wire, report, chip, started.">
                     <button type="button" class="btn btn-light btn-small" id="filter-log">Filtern</button></p>
+                <p id="log-short" class="muted" hidden>Verschlüsselte Pakete sind gekürzt. <a href="/login">Mit Passwort ganz anzeigen</a></p>
                 <pre id="log" class="log"></pre>
             </details>
     </section>
@@ -240,6 +241,8 @@
                         aria-label="Tags, die die Rohdaten nie behalten, mit Komma getrennt"
                         title="Von der Klappe gehört: online, beaconreq, ack, txcmd-ack, flapack, resync, data, start, assoc.&#10;Von einem Hub gehört: txsleep, txack, txwake, txbeacon, txcmd, txkey, txstart, txassoc.&#10;Nicht entschlüsselt: mac-ack, raw, unknown.">
                     <button type="button" class="btn btn-light btn-small" id="filter-rawdump">Filtern</button></p>
+                <p class="muted">Die Rohdaten können den Schlüssel der Klappe enthalten: nicht veröffentlichen.
+                    <a href="/login" id="rawdump-login" hidden>Mit Passwort anzeigen</a></p>
                 <pre id="rawdump" class="log"></pre>
             </details>
     </section>

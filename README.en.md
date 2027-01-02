@@ -192,7 +192,7 @@ So the key is tied to the session of the flap, not seen to depend on the radio a
 * The debug log shows the frames of both as if they were the ESP32's own: those of the flap as received (`beaconreq`, `assoc`, `start`, `online`, `data`, `ack`, `txcmd-ack`, `resync`), those of the other hub as sent (`txbeacon`, `txassoc`, `txstart`, `txsleep`, `txwake`, `txack`, `txcmd`). `unknown` and `txunknown` are messages the firmware does not name; a frame whose sender cannot be told yet is logged whole, as `raw`.
 * Check-ins and the replies sending the flap back to sleep are merged, with a count: only the latest of each is shown.
 * The reports of the flap are decoded as usual, so [passages](#passages) are listed and Home Assistant keeps following the pets. Commands to the flap are refused.
-* The ESP32 only holds the latest 30 lines. Keep the status page open: it keeps all those it receives, says when some were missed (a browser may slow down a hidden tab), and **Save the log** downloads them. **Clear the log** empties it, on the page and on the ESP32, with the password of the configuration page.
+* The ESP32 only holds the latest 30 lines. Keep the status page open: it keeps all those it receives, says when some were missed (a browser may slow down a hidden tab), and **Save the log** downloads them. **Clear the log** empties it, on the page and on the ESP32, with the password of the configuration page. Without that password the log shows enciphered frames cut short; the link **Show them whole with the password** shows them complete. A key assigned is never in the log. The **raw data** of another hub need the password: they may contain the key, so do not publish them.
 * The mode is kept across restarts and updates. The LED is blue.
 
 Place the ESP32 where it hears both. It shares its radio with Wi-Fi, so a frame can be missed: repeat what you want to capture.
@@ -447,6 +447,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I src src/record.c src/surenet_key.c test/
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/listen.c test/test_listen.c -o test_listen && ./test_listen
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/capture.c test/test_capture.c -o test_capture && ./test_capture
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/rawdump.c test/test_rawdump.c -o test_rawdump && ./test_rawdump
+gcc -std=gnu11 -Wall -Wextra -Werror -I src src/redact.c src/surenet_key.c src/record.c test/test_redact.c -o test_redact && ./test_redact
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/rssi.c test/test_rssi.c -o test_rssi && ./test_rssi
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/surenet_key.c test/test_surenet_key.c -o test_surenet_key && ./test_surenet_key
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/flap.c src/record.c src/surenet_key.c test/test_assign.c -lm -o test_assign && ./test_assign
@@ -461,6 +462,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I src src/flap.c src/record.c src/surenet_
 | `src/listen.c`, `src/listen.h` | listening mode: frames of the flap and of another hub told apart, in plain C |
 | `src/record.c`, `src/record.h` | records of some flaps: setting commands and the key to send them, in plain C |
 | `src/capture.c`, `src/capture.h` | capture of a whole command of another hub, in plain C |
+| `src/redact.c`, `src/redact.h` | keeps the key of the flap out of the log, in plain C |
 | `src/rawdump.c`, `src/rawdump.h` | raw dump of the last frames heard from another hub, in plain C |
 | `src/rssi.c`, `src/rssi.h` | average of the signal strengths (flap, Wi-Fi), in plain C |
 | `src/bridge.c` | MQTT, Home Assistant discovery, time and saved flap state |

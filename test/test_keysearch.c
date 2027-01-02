@@ -12,7 +12,16 @@ static const uint8_t HDR[2] = { 0x5a, 0x17 };
 static uint8_t RAW5 = 0x3c;
 static uint8_t q[64]; static size_t qn;
 static int verbose = 0;
-static void lg(void *c, const char *m) { (void)c; if (verbose && (!strncmp(m, "KEYSEARCH", 9) || !strncmp(m, "TIME", 4) || !strncmp(m, "LOCK", 4))) printf("  %s\n", m); }
+// The search logs what it does, never a frame: enciphered bytes give the key where their content is known.
+static void no_frame(const char *m)
+{
+    size_t run = 0;
+    for (; *m; m++) {
+        run = strchr("0123456789abcdef", *m) ? run + 1 : 0;
+        if (run >= 24) { printf("FAIL a frame in the log\n"); exit(1); }
+    }
+}
+static void lg(void *c, const char *m) { (void)c; if (!strncmp(m, "KEYSEARCH", 9)) no_frame(m); if (verbose && (!strncmp(m, "KEYSEARCH", 9) || !strncmp(m, "TIME", 4) || !strncmp(m, "LOCK", 4))) printf("  %s\n", m); }
 static void pub(void *c, flap_pub_t w, int s) { (void)c; (void)w; (void)s; }
 // The radio as main.c has it: a command goes out at the check-ins after it was queued, up to
 // `qs` times until acknowledged; the flap only sends a report at a check-in without a command.
