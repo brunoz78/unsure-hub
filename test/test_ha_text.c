@@ -72,7 +72,8 @@ int main(int argc, char **argv)
     // the names of the entities
     static const char *const NAMES[] = { "Location", "Access", "Indoor only", "Curfew", "Curfew window", "Last event",
         "Lock state", "Lock", "Battery voltage", "Battery", "Signal strength", "Wi-Fi signal of the hub", "Set the clock",
-        "Read the chips", "SureFlap Cat Flap", "Cat" };
+        "Read the chips", "SureFlap Cat Flap", "Cat", "Pets kept in: they can come in, but not go out",
+        "No curfew", "Pets can go in and out" };
     for (size_t i = 0; i < sizeof NAMES / sizeof NAMES[0]; i++) {
         check(strcmp(ha_name(NAMES[i]), NAMES[i]) != 0, "no German name", NAMES[i]);
     }

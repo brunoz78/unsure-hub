@@ -357,8 +357,8 @@ static void push_curfew(void)
     cJSON *state = cJSON_GetObjectItem(schedule, "state");
     cJSON_AddStringToObject(a, "flap_curfew_state", state ? state->valuestring : "unknown");
     cJSON_Delete(schedule);
-    cJSON_AddStringToObject(a, "detail", locked ? "Katzen eingesperrt: Sie kommen herein, aber nicht hinaus"
-                                         : none ? "Keine Ausgangssperre" : "Katzen können hinein und hinaus");
+    cJSON_AddStringToObject(a, "detail", ha_name(locked ? "Pets kept in: they can come in, but not go out"
+                                                 : none ? "No curfew" : "Pets can go in and out"));
     publish_json("curfew/attrs", a, true);
     for (int n = 0; n <= FLAP_CURFEW_EXTRA; n++) {
         char window[16], subtopic[24];
@@ -674,7 +674,8 @@ static void announce_windows(void)
         snprintf(object_id, sizeof object_id, "sureflap_curfew_window_%d", n);
         cJSON *window = entity(name, uid, eid, "mdi:clock-edit");
         cJSON_AddStringToObject(window, "entity_category", "config");
-        cJSON_AddNumberToObject(window, "min", n == 1 ? 11 : 0);
+        // a flap using records may leave the first one empty too; Home Assistant refuses shorter states
+        cJSON_AddNumberToObject(window, "min", n == 1 && !s_flap.st.records.key.valid ? 11 : 0);
         cJSON_AddNumberToObject(window, "max", 11);
         cJSON_AddStringToObject(window, "pattern", "^(\\d\\d:\\d\\d-\\d\\d:\\d\\d)?$");
         snprintf(subtopic, sizeof subtopic, "curfew/window/%d", n);

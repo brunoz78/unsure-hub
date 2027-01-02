@@ -36,7 +36,10 @@ static const pair_t NAMES[] = {
     { "Battery", "Batterie" }, { "Battery voltage", "Batteriespannung" },
     { "Signal strength", "Signalstärke" }, { "Wi-Fi signal of the hub", "WLAN-Signal des Hubs" },
     { "Set the clock", "Uhr stellen" }, { "Read the chips", "Chips lesen" },
-    { "Location", "Aufenthaltsort" }, { "Access", "Recht" }, { "Indoor only", "Nur Wohnung" }, { 0 },
+    { "Location", "Aufenthaltsort" }, { "Access", "Recht" }, { "Indoor only", "Nur Wohnung" },
+    // the detail of the curfew
+    { "Pets kept in: they can come in, but not go out", "Katzen eingesperrt: Sie kommen herein, aber nicht hinaus" },
+    { "No curfew", "Keine Ausgangssperre" }, { "Pets can go in and out", "Katzen können hinein und hinaus" }, { 0 },
 };
 
 static bool s_english;

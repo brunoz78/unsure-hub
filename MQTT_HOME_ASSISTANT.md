@@ -88,7 +88,7 @@ Each `state` topic holds a plain value, and the matching `attrs` topic a JSON ob
 | `select.catflap_lock_mode` | sets the lock mode |
 | `sensor.catflap_lock_mode` | lock mode reported by the flap |
 | `sensor.catflap_curfew` | curfew state |
-| `text.catflap_curfew_window_1` … `_4` | the four curfew windows of the hub, `HH:MM-HH:MM` (the last three may be empty); several windows are for a flap using records |
+| `text.catflap_curfew_window_1` … `_4` | the four curfew windows of the hub, `HH:MM-HH:MM` (the last three may be empty, and the first one too with a flap using records); several windows are for a flap using records |
 | `button.catflap_set_time`, `button.catflap_read_chips` | set the time of the flap, read its chips ([flap using records](README.en.md#flap-chips)) |
 | `sensor.catflap_battery` | battery voltage |
 | `sensor.catflap_battery_level` | battery in % |

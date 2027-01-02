@@ -23,7 +23,7 @@ void ha_text_english(bool english);
 // The text of an English one in the language chosen, itself without a translation.
 const char *ha_text(ha_text_t map, const char *english);
 
-// The same for the name of an entity or a device.
+// The same for the name of an entity or a device, and for the detail of the curfew.
 const char *ha_name(const char *english);
 
 // The template showing a state, and the one turning an option back into the English command.
