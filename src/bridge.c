@@ -260,11 +260,10 @@ static void push_last_event(void)
     publish_json("last_event/attrs", a, true);
 }
 
+// What is known of a passage. Not its bytes as received: the status is read without a password, and
+// beside the number of the chip they give the key at their place.
 cJSON *bridge_passage_json(const flap_t *f, const flap_passage_t *p)
 {
-    char chip[2 * FLAP_CHIP_LEN + 1], code[5];
-    rec_to_hex(p->chip, FLAP_CHIP_LEN, chip);
-    snprintf(code, sizeof code, "%02x%02x", p->code[0], p->code[1]);
     int slot = flap_passage_slot(f, p), dir = flap_passage_dir(f, p);
     char name[FLAP_NAME_LEN] = "";
     if (slot) flap_pet_name(f, slot, name, sizeof name);
@@ -272,8 +271,6 @@ cJSON *bridge_passage_json(const flap_t *f, const flap_passage_t *p)
     cJSON_AddNumberToObject(o, "id", p->id);
     add_opt_str(o, "time", p->time);
     cJSON_AddNumberToObject(o, "record", p->pos + 1);
-    cJSON_AddStringToObject(o, "chip", chip);
-    cJSON_AddStringToObject(o, "code", code);
     cJSON_AddNumberToObject(o, "slot", slot);
     add_opt_str(o, "pet", name);
     add_opt_str(o, "direction", dir < 0 ? NULL : flap_dir_name(dir));

@@ -76,7 +76,22 @@ static bool on_record(void *ctx, const uint8_t *frame, size_t n, bool background
     return true;
 }
 
+// The log is read without a password: the bytes of a passage as received, beside the pet they are of,
+// would give the key at their place.
+static void on_log(void *ctx, const char *msg)
+{
+    (void)ctx;
+    if (strncmp(msg, "Passage ", 8)) return;
+    CHECK(!strstr(msg, " code "));
+    size_t run = 0;
+    for (; *msg; msg++) {
+        run = strchr("0123456789abcdef", *msg) ? run + 1 : 0;
+        CHECK(run < 12);
+    }
+}
+
 static const flap_ops_t OPS = {
+    .log = on_log,
     .publish = on_publish, .send_lock = on_lock, .set_key = on_key, .command_failed = on_failed,
     .write_register = on_write, .revoke_key = on_revoke, .send_record = on_record,
     .utc_offset_min = on_utc_offset,

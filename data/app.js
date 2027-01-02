@@ -637,10 +637,10 @@ function passageRow(passage) {
     const record = passage.record > 1 ? `, Record ${passage.record}` : '';
     const direction = directionDe(passage.direction) ??
         (second ? L('vermutlich ohne Chip', 'probably without a chip') : L('Richtung unbekannt', 'direction unknown'));
-    const label = second ? L('Rohwert', 'Raw value') : 'Chip';
+    const chip = passage.chip_number ? `Chip ${passage.chip_number}` : L('Chipnummer noch nicht lesbar', 'chip number not readable yet');
     const row = element('div', {className: 'passage'},
         element('p', {}, element('time', {}, passage.time ?? '--:--:--'), element('strong', {}, who), direction),
-        element('div', {className: 'muted code'}, `${label} ${passage.chip_number ?? passage.chip}, Code ${passage.code}${record}`));
+        element('div', {className: 'muted code'}, chip + record));
     // the direction bytes of other records mean nothing: only those of a pet calibrate them
     if (passage.slot && !passage.direction) {
         const option = (value, label) => element('option', {value}, label);

@@ -399,11 +399,11 @@ bool rec_describe_report(const rec_key_t *key, const uint8_t *b, size_t n, uint8
     if (!known) return false;
     // a record of the flap: its length at byte 6, its type at byte 7 (00 = an acknowledgement)
     size_t at = (size_t)snprintf(text, size, "%u bytes, record of %u, type %02x:", (unsigned)n, (unsigned)p[6], p[7]);
-    for (size_t i = 4; i < n && at + 4 < size; i++) {
-        // the key stops at REC_KEY_LEN: the rest is as received
-        at += (size_t)snprintf(text + at, size - at, "%s%02x", i == REC_KEY_LEN ? " | " : i == 4 ? " " : "",
-                               i < known ? p[i] : b[i]);
+    for (size_t i = 4; i < known && at + 4 < size; i++) {
+        at += (size_t)snprintf(text + at, size - at, "%s%02x", i == 4 ? " " : "", p[i]);
     }
+    // the key stops there: as received, the rest would give the key wherever its content is known
+    if (n > known && at + 4 < size) snprintf(text + at, size - at, " | %u more", (unsigned)(n - known));
     return true;
 }
 

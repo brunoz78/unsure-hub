@@ -849,8 +849,28 @@ static void test_jump_curfew_key_from_known_times(void)
     CHECK(stale.hdr[0] == 0xaa && stale.hdr[1] == 0xbb);
 }
 
+// What a report says: read as far as the key goes, the rest only counted, as the log shows it
+// without a password.
+static void test_describe_report_keeps_the_rest_to_itself(void)
+{
+    rec_key_t k = { .valid = 1, .hdr = { 0x12, 0x34 } };
+    for (int i = 0; i < REC_KEY_LEN; i++) k.k[i] = (uint8_t)(0x40 + i);
+    uint8_t b[38] = { 0x01, 0x05, 0x12, 0x34 }, p[REC_KEY_LEN];
+    for (int i = 4; i < 38; i++) b[i] = (uint8_t)(i < REC_KEY_LEN ? k.k[i] : 0xe7);
+    b[4] ^= 36;
+    b[6] ^= 30;
+    b[7] ^= 0x13;
+    char text[160];
+    CHECK(rec_describe_report(&k, b, sizeof b, p, text, sizeof text));
+    CHECK(!strncmp(text, "38 bytes, record of 30, type 13: 24", 35));
+    CHECK(!strstr(text, "e7"));
+    CHECK(strstr(text, " | 13 more"));
+    CHECK(rec_describe_report(&k, b, sizeof b, p, text, 40) && strlen(text) < 40);
+}
+
 int main(void)
 {
+    test_describe_report_keeps_the_rest_to_itself();
     test_pack_time();
     test_key_learnt_from_a_change();
     test_no_key_from_frames_that_do_not_follow();

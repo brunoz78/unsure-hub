@@ -153,7 +153,7 @@ bool rec_peek_curfew_number(const rec_key_t *key, const uint8_t *b, size_t n, ui
 // The setting a report of the flap starts with. False for any other frame or another session.
 bool rec_read_report(const rec_key_t *key, const uint8_t *b, size_t n, rec_setting_t *out);
 // What a report says as far as the key reaches it: "N bytes, record of M, type XX: " then its
-// bytes in hex, decrypted up to where the key covers them, raw past that (after a "|"). p gets
+// bytes in hex, decrypted as far as the key covers them, and how many more there are. p gets
 // the decrypted bytes rec_plain itself returns. False (text and p untouched) if key is not
 // valid or b is not long enough to hold a report's header.
 bool rec_describe_report(const rec_key_t *key, const uint8_t *b, size_t n, uint8_t p[REC_KEY_LEN], char *text,

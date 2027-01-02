@@ -1327,8 +1327,8 @@ void flap_read_curfew(flap_t *f, int64_t now_ms)
     read_curfew(f, now_ms);
 }
 
-// The plain bytes of a report of the session as far as the key goes, then the rest as received:
-// what to log of a frame which is not understood. False if it is not a report of the session.
+// The plain bytes of a report of the session as far as the key goes: what to log of a frame which
+// is not understood. False if it is not a report of the session.
 static bool describe_report(const flap_t *f, const uint8_t *b, size_t n, uint8_t p[REC_KEY_LEN], char *text,
                             size_t size)
 {
@@ -3217,11 +3217,12 @@ static bool passage_seen(const flap_t *f, const uint8_t *hdr, unsigned pos, cons
 static void log_passage(flap_t *f, const flap_passage_t *p)
 {
     int slot = flap_passage_slot(f, p), dir = flap_passage_dir(f, p);
-    char who[12] = "no chip";
-    if (slot != FLAP_NOT_A_PET) snprintf(who, sizeof who, "pet %d", slot);
-    flog(f, "Passage %u (record %u): chip %02x%02x%02x%02x%02x%02x code %02x%02x, %s, %s",
-         (unsigned)p->id, p->pos + 1u, p->chip[0], p->chip[1], p->chip[2], p->chip[3], p->chip[4], p->chip[5],
-         p->code[0], p->code[1], who, dir < 0 ? "no direction" : flap_dir_name(dir));
+    // not the bytes as received: beside what they mean, they give the key at their place
+    char who[16] = "no chip";
+    if (!slot) snprintf(who, sizeof who, "unknown chip");
+    else if (slot != FLAP_NOT_A_PET) snprintf(who, sizeof who, "pet %d", slot);
+    flog(f, "Passage %u (record %u): %s, %s", (unsigned)p->id, p->pos + 1u, who,
+         dir < 0 ? "no direction" : flap_dir_name(dir));
 }
 
 // The passages made while the flap sends its memory follow the record of a place, and are not
