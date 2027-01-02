@@ -1,0 +1,83 @@
+# One automation per cat: outside its time window the cat is kept indoors ("Nur Wohnung" on),
+# within it the cat may go out. Runs in Home Assistant, unlike the curfew stored in the flap.
+blueprint:
+  name: "Katzenklappe: Ausgang pro Katze"
+  description: >-
+    Lässt eine Katze nur zwischen zwei Uhrzeiten hinaus. Ausserhalb dieser Zeit ist «Nur Wohnung»
+    eingeschaltet: Die Katze kommt herein, aber nicht mehr hinaus.
+
+
+    Braucht Home Assistant und den Hub. Fällt eines davon aus, bleibt die letzte Einstellung in der
+    Klappe bestehen. Sobald beide wieder laufen, wird sie nachgeführt.
+
+
+    Von Hand umschalten geht jederzeit und gilt bis zur nächsten der beiden Uhrzeiten oder bis Hub
+    oder Home Assistant neu starten.
+  domain: automation
+  source_url: https://github.com/brunoz78/unsure-hub/blob/main/homeassistant/blueprints/automation/ausgang_pro_katze.yaml
+  homeassistant:
+    min_version: "2024.10.0"
+  input:
+    indoor_switch:
+      name: Katze
+      description: Der Schalter «Nur Wohnung» der Katze, zum Beispiel switch.catflap_pet_1_indoor.
+      selector:
+        entity:
+          filter:
+            - domain: switch
+              integration: mqtt
+    out_from:
+      name: Darf hinaus ab
+      default: "07:00:00"
+      selector:
+        time:
+    out_until:
+      name: Darf hinaus bis
+      description: Darf auch nach Mitternacht liegen. Die zwei Zeiten müssen verschieden sein.
+      default: "18:00:00"
+      selector:
+        time:
+
+mode: queued
+
+triggers:
+  - trigger: time
+    at:
+      - !input out_from
+      - !input out_until
+  # Catch up on a time missed while Home Assistant or the hub was off.
+  - trigger: homeassistant
+    event: start
+  - trigger: state
+    entity_id: !input indoor_switch
+    from:
+      - unavailable
+      - unknown
+
+# The switch is only set when it has to change, and not while it is unavailable.
+actions:
+  - choose:
+      - conditions:
+          - condition: time
+            after: !input out_from
+            before: !input out_until
+          - condition: state
+            entity_id: !input indoor_switch
+            state: "on"
+        sequence:
+          - action: switch.turn_off
+            target:
+              entity_id: !input indoor_switch
+      - conditions:
+          - condition: not
+            conditions:
+              - condition: time
+                after: !input out_from
+                before: !input out_until
+          - condition: state
+            entity_id: !input indoor_switch
+            state: "off"
+        sequence:
+          - action: switch.turn_on
+            target:
+              entity_id: !input indoor_switch

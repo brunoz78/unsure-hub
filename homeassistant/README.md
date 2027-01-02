@@ -22,3 +22,7 @@ Add its tiles to your dashboard, and change the slot numbers to match your pets.
 | Cat Flap: Low Battery Alert | persistent notification when the battery stays below 4.9 V for 2 hours |
 
 Copy the file into the `packages/` directory of your Home Assistant configuration, if packages are enabled, or merge its `automation` block into `configuration.yaml`. Change the time to match your curfew.
+
+## Blueprint: times of its own for each pet
+
+[`ausgang_pro_katze.yaml`](blueprints/automation/ausgang_pro_katze.yaml) keeps a pet indoors outside its own times, by its switch *Nur Wohnung*. The [main README](../README.en.md#ha-pet-times) tells how to import it.

@@ -286,6 +286,24 @@ The YAML code of this view is in [`homeassistant/dashboard-view.yaml`](homeassis
 
 The switches **Nur Wohnung** exist only for a [flap using records](#command-key). For other flaps leave out the two cards with `switch.catflap_pet_…_indoor`.
 
+<a id="ha-pet-times"></a>
+
+### Times of its own for each pet
+
+The [curfew](#curfew) applies to all pets. To give each pet its own times, let Home Assistant set its switch **Nur Wohnung** (indoor only) by the clock. There is a blueprint for it, with German texts: [`ausgang_pro_katze.yaml`](homeassistant/blueprints/automation/ausgang_pro_katze.yaml). It needs a [flap using records](#command-key) too.
+
+1. In Home Assistant, under **Settings → Automations & scenes → Blueprints**, click **Import blueprint** and paste this address:
+
+   ```text
+   https://github.com/brunoz78/unsure-hub/blob/main/homeassistant/blueprints/automation/ausgang_pro_katze.yaml
+   ```
+
+2. Create an automation from it, choose the switch **Nur Wohnung** of the pet (*Katze*) and set the times from which (*Darf hinaus ab*) and until which (*Darf hinaus bis*) it may go out. Create one automation per pet.
+
+Outside its times the pet can still come in, but not go out. The switch can still be set by hand; this holds until the next of the two times, or until the hub or Home Assistant restarts.
+
+Unlike the curfew, this schedule is not stored in the flap. If Home Assistant or the hub fails, the last setting stays until both are running again. A pet slipping through right behind another one is not stopped by **Nur Wohnung** either.
+
 ---
 
 ## Wireless Updates (OTA)
@@ -446,7 +464,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I src src/flap.c src/record.c src/surenet_
 | `src/debug_log.c`, `src/status_led.c` | debug log of the status page, status LED |
 | `data/` | web interface, on its own SPIFFS partition |
 | `test/` | tests of the plain C modules, run on the computer |
-| `homeassistant/` | dashboard view, dashboard section and automations, with their installation notes |
+| `homeassistant/` | dashboard view, dashboard section, automations and blueprint, with their installation notes |
 | `MQTT_HOME_ASSISTANT.md` | MQTT topics, Home Assistant entities and commands |
 | `docs/PROTOCOL.md` | protocol reference |
 | `tools/wlan_update.py` | sends the firmware and the web pages over Wi-Fi, without PlatformIO |
