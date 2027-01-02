@@ -3,7 +3,7 @@
 [Deutsch](README.md) | **English**
 
 > [!NOTE]
-> This is a fork of [kayl669/unsure-hub](https://github.com/kayl669/unsure-hub), with the web interface in German and English (**DE** / **EN** at the top of the page) and the texts in Home Assistant in German. The [German README](README.md) is the main one. [What was tested](#tests) with this fork was on a DFRobot FireBeetle 2 ESP32-C5 (DFR1222) bought from [Bastelgarage](https://www.bastelgarage.ch/firebeetle-2-esp32-c5-iot-development-board).
+> This is a fork of [kayl669/unsure-hub](https://github.com/kayl669/unsure-hub), with the web interface in German and English (**DE** / **EN** at the top of the page) and the texts in Home Assistant in either language. The [German README](README.md) is the main one. [What was tested](#tests) with this fork was on a DFRobot FireBeetle 2 ESP32-C5 (DFR1222) bought from [Bastelgarage](https://www.bastelgarage.ch/firebeetle-2-esp32-c5-iot-development-board).
 
 A **$7, 100% local replacement for the SureFlap / Sure Petcare Connect Hub** built on an **ESP32-C5** (dual-band 5 GHz Wi-Fi + IEEE 802.15.4) that talks directly to **Home Assistant** over MQTT.
 
@@ -64,7 +64,7 @@ Settings for the Wi-Fi, MQTT, the flap and the clock:
 ## Features
 
 * **Full two-way local control:** Set lock mode (**Unlocked**, **Keep In**, **Keep Out**, **Locked**) directly from Home Assistant.
-* **Native Home Assistant MQTT Auto-Discovery:** a **SureFlap Katzenklappe** device with the battery, the signal strength and the lock-mode `select`, and a device per pet with its location, the list correcting it and, for flaps using records, the switch **Nur Wohnung** (indoor only) — no HA token or YAML needed.
+* **Native Home Assistant MQTT Auto-Discovery:** a **SureFlap Cat Flap** device with the battery, the signal strength and the lock-mode `select`, and a device per pet with its location, the list correcting it and, for flaps using records, the switch **Indoor only** — no HA token or YAML needed.
 * **[Curfew](#curfew) in the flap:** four time windows, each with a switch of its own, stored in the flap itself.
 * **Automatic clock sync (register-based flaps):** the hub keeps the flap clock on NTP time.
 * **Real-time pet tracking & telemetry:** per-pet inside/outside state (with an optional toggle mode for Pet Door Connect units that send `0x61` for both entries and normal-speed exits), `0x40` peek (`looked in`) decoding, last event, signal strength of the flap, battery voltage/percentage (the percentage follows the cells chosen on the configuration page: alkaline, or 4 or 5 NiMH rechargeables), and flap clock.
@@ -75,7 +75,7 @@ Settings for the Wi-Fi, MQTT, the flap and the clock:
 * **Status LED:** on the on-board RGB LED, green while the flap is connected (purple while it is connected and a pet is outside, green again once every pet with a known location is inside), blinking orange while the hub waits for it, blue in [listening mode](#listening), blinking red without Wi-Fi.
 * **Listening mode:** from the status page, the hub stays silent and [logs the exchanges of the flap with another hub](#listening).
 * **Flaps using records:** with a key [assigned or worked out by the hub, or learnt in listening mode](#command-key), set the lock modes and what each pet may do, from Home Assistant or the web pages, and follow the pets going in and out, with the battery of the flap. The hub [reads the chips of the flap](#flap-chips) when it connects.
-* **Web interface and wireless updates:** status page with a radio debug log, configuration page and ArduinoOTA-compatible updates. The pages are in German and English, switched in the menu (each browser keeps its choice). The Home Assistant entities are in German ([`src/ha_text.c`](MQTT_HOME_ASSISTANT.md#home-assistant-entities) translates the states sent by the hub); the API, the MQTT topics and the log stay in English.
+* **Web interface and wireless updates:** status page with a radio debug log, configuration page and ArduinoOTA-compatible updates. The pages are in German and English, switched in the menu (each browser keeps its choice). The Home Assistant entities are in German or [in English](#ha-language), a setting of the hub; the API, the MQTT topics and the log stay in English.
 
 ---
 
@@ -101,6 +101,7 @@ Checked from 2026-12-30 on with the FireBeetle 2 ESP32-C5 and a flap using recor
 | Teaching the pets again afterwards | works, the hub recognises them and shows them as learned |
 | Clock of the flap after a change of batteries | set again automatically |
 | **Unlocked** and **Locked** | confirmed with a pet at the flap |
+| Key for commands, assigned by the hub by itself | confirmed after **Search the key again** (2027-01-02); not yet checked with a flap the hub has never seen |
 | Reading the chips, recognising pets | works, also if the pet does not go through |
 | Home Assistant over MQTT | display, and switching to **Locked** and **Unlocked**, confirmed |
 | Signal strength of the flap, on the status page and in Home Assistant | works |
@@ -263,9 +264,13 @@ A line headed **record 2** (second event of one report) has so far always been a
 
 ## Home Assistant and MQTT
 
-With MQTT configured, the hub appears in Home Assistant through MQTT Discovery, as a **SureFlap Katzenklappe** device (the lock mode, the battery, the signal strength of the flap, the Wi-Fi signal of the hub and the last event) and one device per pet, named after it: its location, its name, a location setting and, for a [flap using records](#command-key), its access. Pets are numbered 1 to 8 (the chip slot of a register-based flap), so renaming one keeps its device, entities and history.
+With MQTT configured, the hub appears in Home Assistant through MQTT Discovery, as a **SureFlap Cat Flap** device (the lock mode, the battery, the signal strength of the flap, the Wi-Fi signal of the hub and the last event) and one device per pet, named after it: its location, its name, a location setting and, for a [flap using records](#command-key), its access. Pets are numbered 1 to 8 (the chip slot of a register-based flap), so renaming one keeps its device, entities and history.
 
 Each pet is named under **Manage pets**. **Delete pet** deletes it in the hub, with its chip and position. If the flap still holds its chip, use **Remove from the flap** first, or the next reading adds it back as a new pet. When a pet used another door, set its position on the overview or there with **Inside** / **Outside**, or from Home Assistant.
+
+<a id="ha-language"></a>
+
+**Language:** the entities are in German until you choose **English** under **Language in Home Assistant** in the settings of the hub. This changes their names and their states (`Draussen` becomes `outside`); the entity IDs stay. Adapt dashboards and automations comparing or setting states after a change. This README uses the English names.
 
 The topics, the payloads, the entities and the commands are described in [`MQTT_HOME_ASSISTANT.md`](MQTT_HOME_ASSISTANT.md). An example dashboard section and optional automations are in [`homeassistant/`](homeassistant/README.md).
 
@@ -277,20 +282,20 @@ The topics, the payloads, the entities and the commands are described in [`MQTT_
   <img src="docs/images/homeassistant.png" width="820" alt="View in Home Assistant: two pets with photo and location, the lock with four buttons, last event, connection, battery and signal strengths">
 </p>
 
-The YAML code of this view is in [`homeassistant/dashboard-view.yaml`](homeassistant/dashboard-view.yaml), with German texts. The view shows who is at home, sets the lock and **Nur Wohnung** (indoor only), and corrects the location with **Austragen** / **Eintragen** (mark as out / in). It asks before locking. Before locking both ways or keeping the pets out, it warns if a pet is outside.
+The picture shows the German view. Its YAML code in English is in [`homeassistant/dashboard-view.en.yaml`](homeassistant/dashboard-view.en.yaml), for a hub [set to English](#ha-language); the German one is [`dashboard-view.yaml`](homeassistant/dashboard-view.yaml). The view shows who is at home, sets the lock and **Indoor only**, and corrects the location with **Mark as out** / **Mark as in**. It asks before locking. Before locking both ways or keeping the pets out, it warns if a pet is outside.
 
 1. Install the card [button-card](https://github.com/custom-cards/button-card) in HACS.
 2. Put the photos of the pets into `config/www/images/` of Home Assistant. The code expects `lilli.jpg` and `rocky.jpg`. If you had to create the folder `www`, restart Home Assistant.
 3. Add a view to the dashboard, open the YAML editor from the three-dot menu of its settings and paste the whole content of the file.
-4. Replace the names Lilli and Rocky and the file names of the photos with your own. The number in `catflap_pet_1` is the number of the pet in the hub. When translating the texts, keep the states the hub sends (such as `Drinnen` or `Entsperrt`).
+4. Replace the names Lilli and Rocky and the file names of the photos with your own. The number in `catflap_pet_1` is the number of the pet in the hub.
 
-The switches **Nur Wohnung** exist only for a [flap using records](#command-key). For other flaps leave out the two cards with `switch.catflap_pet_…_indoor`.
+The switches **Indoor only** exist only for a [flap using records](#command-key). For other flaps leave out the two cards with `switch.catflap_pet_…_indoor`.
 
 <a id="ha-pet-times"></a>
 
 ### Times of its own for each pet
 
-The [curfew](#curfew) applies to all pets. To give each pet its own times, let Home Assistant set its switch **Nur Wohnung** (indoor only) by the clock. There is a blueprint for it, with German texts: [`ausgang_pro_katze.yaml`](homeassistant/blueprints/automation/ausgang_pro_katze.yaml). It needs a [flap using records](#command-key) too.
+The [curfew](#curfew) applies to all pets. To give each pet its own times, let Home Assistant set its switch **Indoor only** by the clock. There is a blueprint for it, with German texts but working in both languages: [`ausgang_pro_katze.yaml`](homeassistant/blueprints/automation/ausgang_pro_katze.yaml). It needs a [flap using records](#command-key) too.
 
 1. In Home Assistant, under **Settings → Automations & scenes → Blueprints**, click **Import blueprint** and paste this address:
 
@@ -298,11 +303,11 @@ The [curfew](#curfew) applies to all pets. To give each pet its own times, let H
    https://github.com/brunoz78/unsure-hub/blob/main/homeassistant/blueprints/automation/ausgang_pro_katze.yaml
    ```
 
-2. Create an automation from it, choose the switch **Nur Wohnung** of the pet (*Katze*) and set the times from which (*Darf hinaus ab*) and until which (*Darf hinaus bis*) it may go out. Create one automation per pet.
+2. Create an automation from it, choose the switch **Indoor only** of the pet (*Katze*) and set the times from which (*Darf hinaus ab*) and until which (*Darf hinaus bis*) it may go out. Create one automation per pet.
 
 Outside its times the pet can still come in, but not go out. The switch can still be set by hand; this holds until the next of the two times, or until the hub or Home Assistant restarts.
 
-Unlike the curfew, this schedule is not stored in the flap. If Home Assistant or the hub fails, the last setting stays until both are running again. A pet slipping through right behind another one is not stopped by **Nur Wohnung** either.
+Unlike the curfew, this schedule is not stored in the flap. If Home Assistant or the hub fails, the last setting stays until both are running again. A pet slipping through right behind another one is not stopped by **Indoor only** either.
 
 ---
 

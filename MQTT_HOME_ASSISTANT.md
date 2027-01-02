@@ -1,6 +1,6 @@
 # Unsure Hub — MQTT / Home Assistant
 
-The hub publishes the state of the cat flap through MQTT and creates the Home Assistant entities with MQTT Discovery, in a **SureFlap Katzenklappe** device and one device per pet. No Home Assistant token or YAML is needed.
+The hub publishes the state of the cat flap through MQTT and creates the Home Assistant entities with MQTT Discovery, in a **SureFlap Cat Flap** (in German: **SureFlap Katzenklappe**) device and one device per pet. No Home Assistant token or YAML is needed.
 
 Everything below is relative to the topic prefix, `sureflap` by default (**Topic prefix** on the configuration page).
 
@@ -100,15 +100,15 @@ Each `state` topic holds a plain value, and the matching `attrs` topic a JSON ob
 
 | Entity | Role |
 |---|---|
-| `sensor.catflap_pet_1` | location (`Drinnen` / `Draussen`), shown under the pet name |
+| `sensor.catflap_pet_1` | location (`inside` / `outside`), shown under the pet name |
 | `text.catflap_pet_1_name` | the pet name (device page of the pet, *Configuration* section) |
-| `select.catflap_pet_1_location` | sets the location to `Drinnen` or `Draussen` |
+| `select.catflap_pet_1_location` | sets the location to `inside` or `outside` |
 | `select.catflap_pet_1_access` | [pet access](#pet-access), for a flap using records |
-| `switch.catflap_pet_1_indoor` | *Nur Wohnung*: on sets that access to `Indoor only`, off to `Unlocked` |
+| `switch.catflap_pet_1_indoor` | *Indoor only*: on sets that access to `Indoor only`, off to `Unlocked` |
 
-In this fork the entities have German names, and Home Assistant shows and expects German states: the discovery messages carry templates translating them (`src/ha_text.c`). The entity IDs, the topics and the payloads stay English. In automations, use the German states of the entities:
+The names and the states of the entities are in German or in English: **Language in Home Assistant** in the settings of the hub, German until it is changed. In English, the states are those of the topics. In German, the discovery messages carry templates translating them (`src/ha_text.c`), and automations must use the German states. The entity IDs, the topics and the payloads stay English in both.
 
-| Entity | Topic | Home Assistant |
+| Entity | Topic, and Home Assistant in English | Home Assistant in German |
 |---|---|---|
 | lock mode | `Unlocked`, `Keep In`, `Keep Out`, `Locked`, `Curfew`, `Unknown` | `Entsperrt`, `Katzen eingesperrt`, `Katzen ausgesperrt`, `Beidseitig gesperrt`, `Ausgangssperre`, `Unbekannt` |
 | pet access | `Unlocked`, `Indoor only`, `Keep Out`, `Locked` | `Frei`, `Nur Wohnung`, `Nur hinaus`, `Gesperrt` |

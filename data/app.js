@@ -997,10 +997,10 @@ document.getElementById('lock-controls').addEventListener('submit', event => {
     if (effect && !confirm(`${lockDe(mode)}: ${effect} ${L('Fortfahren?', 'Continue?')}`)) event.preventDefault();
 });
 document.getElementById('key-controls').addEventListener('submit', event => {
-    if (!confirm(L('Schlüssel neu suchen? Der Hub vergisst den jetzigen und kann der Klappe bis zu 45 Minuten lang nichts senden. '
-        + 'Sie bleibt so verriegelt oder offen, wie sie jetzt ist. Bewege danach das Türchen ein paarmal.',
-        'Search the key again? The hub forgets the present one and cannot send anything to the flap for up to 45 minutes. '
-        + 'It stays locked or open as it is now. Then move the door a few times.'))) {
+    if (!confirm(L('Schlüssel neu suchen? Der Hub vergisst den jetzigen und vergibt der Klappe einen neuen. Bewege danach das Türchen ein paarmal. '
+        + 'Bis es geklappt hat, kann er ihr nichts senden: meist eine Minute, selten bis zu 45 Minuten. Sie bleibt so lange verriegelt oder offen wie jetzt.',
+        'Search the key again? The hub forgets the present one and assigns a new one to the flap. Then move the door a few times. '
+        + 'Until this has worked it cannot send anything to the flap: mostly a minute, rarely up to 45 minutes. It stays locked or open as it is now.'))) {
         event.preventDefault();
     }
 });

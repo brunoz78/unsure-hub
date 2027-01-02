@@ -77,7 +77,7 @@ Einstellungen für WLAN, MQTT, Klappe und Uhr:
 * **Status-LED:** die RGB-LED auf dem Board. Grün: Klappe verbunden. Violett: verbunden, und eine Katze ist draussen. Orange blinkend: Hub wartet auf sie. Blau: [Mithörmodus](#mithoeren). Rot blinkend: kein WLAN.
 * **Mithörmodus:** Auf der Statusseite einschaltbar. Der Hub bleibt stumm und [protokolliert den Austausch der Klappe mit einem anderen Hub](#mithoeren).
 * **Klappen mit «Records»:** Mit einem Schlüssel, den der Hub [der Klappe vergibt, selbst ermittelt oder im Mithörmodus lernt](#command-key), lassen sich Verriegelungsmodus und die Rechte jeder Katze in Home Assistant oder auf der Weboberfläche setzen, Durchgänge verfolgen und die Batterie der Klappe ablesen. Beim Verbinden [liest der Hub die Chips der Klappe](#chips-der-klappe).
-* **Weboberfläche und Updates über WLAN:** Statusseite mit Funkprotokoll, Konfigurationsseite und Updates nach dem ArduinoOTA-Protokoll. Die Oberfläche gibt es auf Deutsch und Englisch, umschaltbar im Menü (jeder Browser merkt sich seine Wahl). Die Texte in Home Assistant sind deutsch. In den MQTT-Topics, in der API und im Log bleiben die englischen Namen: **Unlocked** heisst auf der Statusseite und in Home Assistant «Entsperrt» (als Recht einer Katze «Frei»), **Keep In** «Katzen eingesperrt», **Keep Out** «Katzen ausgesperrt» (als Recht «Nur hinaus»), **Locked** «Beidseitig gesperrt» (als Recht «Gesperrt»), **Indoor only** «Nur Wohnung» und **Curfew** «Ausgangssperre».
+* **Weboberfläche und Updates über WLAN:** Statusseite mit Funkprotokoll, Konfigurationsseite und Updates nach dem ArduinoOTA-Protokoll. Die Oberfläche gibt es auf Deutsch und Englisch, umschaltbar im Menü (jeder Browser merkt sich seine Wahl). Die Texte in Home Assistant sind deutsch oder englisch, je nach **Sprache in Home Assistant** in den Einstellungen des Hubs. In den MQTT-Topics, in der API und im Log bleiben die englischen Namen: **Unlocked** heisst auf der deutschen Statusseite und in Home Assistant auf Deutsch «Entsperrt» (als Recht einer Katze «Frei»), **Keep In** «Katzen eingesperrt», **Keep Out** «Katzen ausgesperrt» (als Recht «Nur hinaus»), **Locked** «Beidseitig gesperrt» (als Recht «Gesperrt»), **Indoor only** «Nur Wohnung» und **Curfew** «Ausgangssperre».
 
 ---
 
@@ -106,6 +106,7 @@ Geprüft ab dem 30.12.2026 mit dem FireBeetle 2 ESP32-C5 und einer Klappe mit Re
 | Katzen danach neu anlernen | funktioniert, der Hub erkennt sie wieder und zeigt sie als angelernt |
 | Uhr der Klappe nach einem Batteriewechsel | wird automatisch neu gestellt |
 | **Entsperren** und **Beidseitig sperren** | mit einer Katze an der Klappe bestätigt |
+| Schlüssel für Befehle, den der Hub von sich aus vergibt | nach **Schlüssel neu suchen** bestätigt (02.01.2027); an einer Klappe, die der Hub noch nie gesehen hat, noch nicht geprüft |
 | Chips lesen, Katzen erkennen | funktioniert, auch wenn die Katze nicht hindurchgeht |
 | Home Assistant über MQTT | Anzeige sowie Umschalten auf **Beidseitig gesperrt** und **Entsperrt** bestätigt |
 | Signalstärke der Klappe, auf der Statusseite und in Home Assistant | funktioniert |
@@ -277,6 +278,8 @@ Ist MQTT konfiguriert, erscheint der Hub über MQTT Discovery in Home Assistant:
 
 Unter **Katzen verwalten** wird jede Katze benannt. **Katze löschen** löscht sie im Hub, samt Chip und Aufenthaltsort. Ist der Chip noch in der Klappe angelernt, zuerst **Aus der Klappe entfernen**, sonst kommt sie beim nächsten Lesen als neue Katze zurück. Hat eine Katze eine andere Tür benutzt, auf der Übersicht oder dort mit **Drinnen** / **Draussen** oder in Home Assistant den Aufenthaltsort setzen.
 
+In den Einstellungen des Hubs lässt sich unter **Sprache in Home Assistant** zwischen Deutsch und Englisch wählen. Damit ändern sich die Namen der Entitäten und ihre Zustände («Draussen» wird zu «outside»), die Entity-IDs bleiben. Dashboards und Automationen, die Zustände vergleichen oder setzen, danach anpassen.
+
 Topics, Nutzdaten, Entitäten und Befehle beschreibt [`MQTT_HOME_ASSISTANT.md`](MQTT_HOME_ASSISTANT.md) (englisch). Ein Beispiel für einen Dashboard-Abschnitt und optionale Automationen liegen in [`homeassistant/`](homeassistant/README.md).
 
 <a id="ha-dashboard"></a>
@@ -287,7 +290,7 @@ Topics, Nutzdaten, Entitäten und Befehle beschreibt [`MQTT_HOME_ASSISTANT.md`](
   <img src="docs/images/homeassistant.png" width="820" alt="Ansicht in Home Assistant: zwei Katzen mit Foto und Aufenthaltsort, Verriegelung mit vier Knöpfen, letztes Ereignis, Verbindung, Batterie und Signalstärken">
 </p>
 
-Den YAML-Code dieser Ansicht enthält [`homeassistant/dashboard-view.yaml`](homeassistant/dashboard-view.yaml). Die Ansicht zeigt, wer zu Hause ist, stellt Verriegelung und **Nur Wohnung** und korrigiert mit **Austragen** / **Eintragen** den Aufenthaltsort. Vor dem Sperren fragt sie nach. Beim beidseitigen Sperren und beim Aussperren warnt sie, wenn eine Katze draussen ist.
+Den YAML-Code dieser Ansicht enthält [`homeassistant/dashboard-view.yaml`](homeassistant/dashboard-view.yaml), für Home Assistant auf Englisch [`dashboard-view.en.yaml`](homeassistant/dashboard-view.en.yaml). Die Ansicht zeigt, wer zu Hause ist, stellt Verriegelung und **Nur Wohnung** und korrigiert mit **Austragen** / **Eintragen** den Aufenthaltsort. Vor dem Sperren fragt sie nach. Beim beidseitigen Sperren und beim Aussperren warnt sie, wenn eine Katze draussen ist.
 
 1. In HACS die Karte [button-card](https://github.com/custom-cards/button-card) installieren.
 2. Die Fotos der Katzen in Home Assistant unter `config/www/images/` ablegen. Der Code erwartet `lilli.jpg` und `rocky.jpg`. Wurde der Ordner `www` dabei neu angelegt, Home Assistant neu starten.
@@ -473,7 +476,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I src src/ha_text.c src/flap.c src/record.
 | `src/capture.c`, `src/capture.h` | Aufzeichnung eines vollständigen Befehls eines anderen Hubs, in reinem C |
 | `src/rawdump.c`, `src/rawdump.h` | Rohmitschnitt der letzten Pakete eines anderen Hubs, in reinem C |
 | `src/rssi.c`, `src/rssi.h` | Mittelwert der Signalstärken (Klappe, WLAN), in reinem C |
-| `src/ha_text.c`, `src/ha_text.h` | deutsche Texte für Home Assistant |
+| `src/ha_text.c`, `src/ha_text.h` | deutsche und englische Texte für Home Assistant |
 | `src/bridge.c` | MQTT, Discovery für Home Assistant, Zeit und gespeicherter Zustand der Klappe |
 | `src/web_ui.c`, `src/captive_dns.c` | Weboberfläche, Anmeldeseite des Einrichtungs-WLANs |
 | `src/hub_config.c` | im Flash gespeicherte Konfiguration |

@@ -1,0 +1,476 @@
+# Home Assistant view for the cat flap (English texts), see README.md in this folder. The hub must
+# send English too: Settings, Language in Home Assistant.
+# Needs the custom card button-card (HACS). Replace the names Lilli and Rocky
+# and the pictures /local/images/*.jpg with your own; pets are numbered 1 to 8.
+title: Cat flap
+path: cat-flap
+icon: mdi:door-sliding-lock
+type: sections
+max_columns: 3
+sections:
+  - type: grid
+    cards:
+      - type: heading
+        heading: Who is at home?
+        icon: mdi:cat
+      - type: custom:button-card
+        entity: sensor.catflap_pet_1
+        name: Lilli
+        layout: vertical
+        show_name: true
+        show_state: true
+        show_icon: false
+        show_entity_picture: true
+        entity_picture: /local/images/lilli.jpg
+        size: 100%
+        grid_options:
+          columns: 6
+          rows: auto
+        tap_action:
+          action: more-info
+        state_display: '[[[ var d = entity.state == ''outside''; if (!d && entity.state != ''inside'') return ''Hub not reachable''; var t = entity.attributes.since; return (d ? ''🌿 Outside'' : ''🏠 Inside'') + (t ? '' since '' + t.slice(0, 5) : ''''); ]]]'
+        styles:
+          card:
+            - border-radius: 14px
+            - padding: 4px
+            - min-height: 130px
+          name:
+            - font-weight: bold
+            - font-size: 26px
+            - padding: 4px 0 2px
+          state:
+            - font-size: 15px
+            - font-weight: bold
+            - white-space: normal
+          entity_picture:
+            - border-radius: 12px
+        state:
+          - value: inside
+            styles:
+              card:
+                - background-color: rgba(76,175,80,0.2)
+                - border: '2px solid #4caf50'
+          - value: outside
+            styles:
+              card:
+                - background-color: rgba(244,67,54,0.2)
+                - border: '2px solid #f44336'
+      - type: custom:button-card
+        entity: sensor.catflap_pet_2
+        name: Rocky
+        layout: vertical
+        show_name: true
+        show_state: true
+        show_icon: false
+        show_entity_picture: true
+        entity_picture: /local/images/rocky.jpg
+        size: 100%
+        grid_options:
+          columns: 6
+          rows: auto
+        tap_action:
+          action: more-info
+        state_display: '[[[ var d = entity.state == ''outside''; if (!d && entity.state != ''inside'') return ''Hub not reachable''; var t = entity.attributes.since; return (d ? ''🌿 Outside'' : ''🏠 Inside'') + (t ? '' since '' + t.slice(0, 5) : ''''); ]]]'
+        styles:
+          card:
+            - border-radius: 14px
+            - padding: 4px
+            - min-height: 130px
+          name:
+            - font-weight: bold
+            - font-size: 26px
+            - padding: 4px 0 2px
+          state:
+            - font-size: 15px
+            - font-weight: bold
+            - white-space: normal
+          entity_picture:
+            - border-radius: 12px
+        state:
+          - value: inside
+            styles:
+              card:
+                - background-color: rgba(76,175,80,0.2)
+                - border: '2px solid #4caf50'
+          - value: outside
+            styles:
+              card:
+                - background-color: rgba(244,67,54,0.2)
+                - border: '2px solid #f44336'
+      - type: custom:button-card
+        entity: select.catflap_pet_1_location
+        name: '[[[ return entity.state == ''inside'' ? ''🚪 Mark as out'' : ''🏠 Mark as in''; ]]]'
+        icon: '[[[ return entity.state == ''inside'' ? ''mdi:home-export-outline'' : ''mdi:home-import-outline''; ]]]'
+        show_name: true
+        show_icon: true
+        show_state: false
+        size: 28px
+        grid_options:
+          columns: 6
+          rows: auto
+        tap_action:
+          action: perform-action
+          perform_action: select.select_option
+          target:
+            entity_id: select.catflap_pet_1_location
+          data:
+            option: '[[[ return entity.state == ''inside'' ? ''outside'' : ''inside''; ]]]'
+        styles:
+          card:
+            - border-radius: 10px
+            - padding: 8px
+          name:
+            - font-size: 13px
+            - font-weight: bold
+        state:
+          - value: inside
+            styles:
+              card:
+                - background-color: rgba(255,152,0,0.25)
+              name:
+                - color: '#ff9800'
+              icon:
+                - color: '#ff9800'
+          - value: outside
+            styles:
+              card:
+                - background-color: rgba(76,175,80,0.25)
+              name:
+                - color: '#4caf50'
+              icon:
+                - color: '#4caf50'
+      - type: custom:button-card
+        entity: select.catflap_pet_2_location
+        name: '[[[ return entity.state == ''inside'' ? ''🚪 Mark as out'' : ''🏠 Mark as in''; ]]]'
+        icon: '[[[ return entity.state == ''inside'' ? ''mdi:home-export-outline'' : ''mdi:home-import-outline''; ]]]'
+        show_name: true
+        show_icon: true
+        show_state: false
+        size: 28px
+        grid_options:
+          columns: 6
+          rows: auto
+        tap_action:
+          action: perform-action
+          perform_action: select.select_option
+          target:
+            entity_id: select.catflap_pet_2_location
+          data:
+            option: '[[[ return entity.state == ''inside'' ? ''outside'' : ''inside''; ]]]'
+        styles:
+          card:
+            - border-radius: 10px
+            - padding: 8px
+          name:
+            - font-size: 13px
+            - font-weight: bold
+        state:
+          - value: inside
+            styles:
+              card:
+                - background-color: rgba(255,152,0,0.25)
+              name:
+                - color: '#ff9800'
+              icon:
+                - color: '#ff9800'
+          - value: outside
+            styles:
+              card:
+                - background-color: rgba(76,175,80,0.25)
+              name:
+                - color: '#4caf50'
+              icon:
+                - color: '#4caf50'
+      - type: tile
+        entity: switch.catflap_pet_1_indoor
+        name: 'Lilli: Indoor only'
+        hide_state: true
+        vertical: false
+        grid_options:
+          columns: 6
+          rows: 2
+        features:
+          - type: toggle
+        color: orange
+      - type: tile
+        entity: switch.catflap_pet_2_indoor
+        name: 'Rocky: Indoor only'
+        hide_state: true
+        vertical: false
+        grid_options:
+          columns: 6
+          rows: 2
+        features:
+          - type: toggle
+        color: orange
+  - type: grid
+    cards:
+      - type: heading
+        heading: Cat flap
+        icon: mdi:door
+      - type: custom:button-card
+        entity: sensor.catflap_lock_mode
+        show_name: true
+        show_state: false
+        show_label: true
+        show_icon: true
+        size: 44px
+        layout: icon_name_state2nd
+        grid_options:
+          columns: 12
+          rows: auto
+        tap_action:
+          action: more-info
+        icon: '[[[ return {''Unlocked'': ''mdi:lock-open-variant'', ''Keep In'': ''mdi:home-import-outline'', ''Keep Out'': ''mdi:home-export-outline'', ''Locked'': ''mdi:lock'', ''Curfew'': ''mdi:lock-clock''}[entity.state] || ''mdi:help-circle-outline''; ]]]'
+        name: '[[[ return [''unavailable'', ''unknown''].includes(entity.state) ? ''Hub not reachable'' : entity.state; ]]]'
+        label: '[[[ var c = entity.attributes.command_status || ''''; if (/^(sending|acked|transmitted|removing)/.test(c)) return ''⏳ Sending the command …''; if (c.startsWith(''failed'')) return ''⚠️ The last command failed''; return {''Unlocked'': ''Known pets can go in and out'', ''Keep In'': ''Pets can come in, but not go out'', ''Keep Out'': ''Pets can go out, but not come in'', ''Locked'': ''No pet can pass''}[entity.state] || ''''; ]]]'
+        styles:
+          card:
+            - border-radius: 14px
+            - padding: 14px
+          grid:
+            - grid-template-areas: '"i n" "i l"'
+            - grid-template-columns: 64px 1fr
+          name:
+            - font-size: 24px
+            - font-weight: bold
+            - justify-self: start
+          label:
+            - font-size: 14px
+            - justify-self: start
+            - white-space: normal
+            - text-align: left
+        state:
+          - value: Unlocked
+            styles:
+              card:
+                - background-color: rgba(76,175,80,0.2)
+                - border: '2px solid #4caf50'
+              icon:
+                - color: '#4caf50'
+          - value: Keep In
+            styles:
+              card:
+                - background-color: rgba(255,152,0,0.2)
+                - border: '2px solid #ff9800'
+              icon:
+                - color: '#ff9800'
+          - value: Keep Out
+            styles:
+              card:
+                - background-color: rgba(255,152,0,0.2)
+                - border: '2px solid #ff9800'
+              icon:
+                - color: '#ff9800'
+          - value: Curfew
+            styles:
+              card:
+                - background-color: rgba(255,152,0,0.2)
+                - border: '2px solid #ff9800'
+              icon:
+                - color: '#ff9800'
+          - value: Locked
+            styles:
+              card:
+                - background-color: rgba(244,67,54,0.2)
+                - border: '2px solid #f44336'
+              icon:
+                - color: '#f44336'
+      - type: custom:button-card
+        entity: sensor.catflap_lock_mode
+        name: Unlock
+        icon: mdi:lock-open-variant
+        show_state: false
+        size: 30px
+        grid_options:
+          columns: 6
+          rows: auto
+        tap_action:
+          action: perform-action
+          perform_action: select.select_option
+          target:
+            entity_id: select.catflap_lock_mode
+          data:
+            option: Unlocked
+        styles:
+          card:
+            - border-radius: 10px
+            - padding: 12px 8px
+          name:
+            - font-size: 15px
+            - font-weight: bold
+        state:
+          - value: Unlocked
+            styles:
+              card:
+                - background-color: var(--primary-color)
+              name:
+                - color: white
+              icon:
+                - color: white
+      - type: custom:button-card
+        entity: sensor.catflap_lock_mode
+        name: Lock both ways
+        icon: mdi:lock
+        show_state: false
+        size: 30px
+        grid_options:
+          columns: 6
+          rows: auto
+        tap_action:
+          action: perform-action
+          perform_action: select.select_option
+          target:
+            entity_id: select.catflap_lock_mode
+          data:
+            option: Locked
+          confirmation:
+            text: '[[[ var d = [[''sensor.catflap_pet_1'', ''Lilli''], [''sensor.catflap_pet_2'', ''Rocky'']].filter(p => states[p[0]] && states[p[0]].state == ''outside'').map(p => p[1]).join('' and ''); return ''Really lock the cat flap both ways? No pet can go in or out any more.'' + (d ? '' Careful, outside: '' + d + ''.'' : ''''); ]]]'
+        styles:
+          card:
+            - border-radius: 10px
+            - padding: 12px 8px
+          name:
+            - font-size: 15px
+            - font-weight: bold
+        state:
+          - value: Locked
+            styles:
+              card:
+                - background-color: var(--primary-color)
+              name:
+                - color: white
+              icon:
+                - color: white
+      - type: custom:button-card
+        entity: sensor.catflap_lock_mode
+        name: Keep pets in
+        icon: mdi:home-import-outline
+        show_state: false
+        size: 30px
+        grid_options:
+          columns: 6
+          rows: auto
+        tap_action:
+          action: perform-action
+          perform_action: select.select_option
+          target:
+            entity_id: select.catflap_lock_mode
+          data:
+            option: Keep In
+          confirmation:
+            text: Really keep the pets in? They can come home, but not go out any more.
+        styles:
+          card:
+            - border-radius: 10px
+            - padding: 12px 8px
+          name:
+            - font-size: 15px
+            - font-weight: bold
+        state:
+          - value: Keep In
+            styles:
+              card:
+                - background-color: var(--primary-color)
+              name:
+                - color: white
+              icon:
+                - color: white
+      - type: custom:button-card
+        entity: sensor.catflap_lock_mode
+        name: Keep pets out
+        icon: mdi:home-export-outline
+        show_state: false
+        size: 30px
+        grid_options:
+          columns: 6
+          rows: auto
+        tap_action:
+          action: perform-action
+          perform_action: select.select_option
+          target:
+            entity_id: select.catflap_lock_mode
+          data:
+            option: Keep Out
+          confirmation:
+            text: '[[[ var d = [[''sensor.catflap_pet_1'', ''Lilli''], [''sensor.catflap_pet_2'', ''Rocky'']].filter(p => states[p[0]] && states[p[0]].state == ''outside'').map(p => p[1]).join('' and ''); return ''Really keep the pets out? They can go out, but not come home any more.'' + (d ? '' Careful, outside: '' + d + ''.'' : ''''); ]]]'
+        styles:
+          card:
+            - border-radius: 10px
+            - padding: 12px 8px
+          name:
+            - font-size: 15px
+            - font-weight: bold
+        state:
+          - value: Keep Out
+            styles:
+              card:
+                - background-color: var(--primary-color)
+              name:
+                - color: white
+              icon:
+                - color: white
+  - type: grid
+    cards:
+      - type: heading
+        heading: State
+        icon: mdi:heart-pulse
+      - type: tile
+        entity: sensor.catflap_last_event
+        name: Last event
+        color: blue
+        grid_options:
+          columns: 12
+          rows: 1
+      - type: custom:button-card
+        entity: sensor.catflap_signal
+        show_state: false
+        size: 24px
+        layout: icon_name
+        grid_options:
+          columns: 12
+          rows: auto
+        tap_action:
+          action: more-info
+        name: '[[[ if (entity.state == ''unavailable'') return ''Hub not reachable''; return isNaN(parseInt(entity.state)) ? ''Flap not connected'' : ''Flap connected''; ]]]'
+        icon: '[[[ return isNaN(parseInt(entity.state)) ? ''mdi:lan-disconnect'' : ''mdi:lan-connect''; ]]]'
+        styles:
+          card:
+            - border-radius: 12px
+            - padding: 12px
+            - background-color: '[[[ return isNaN(parseInt(entity.state)) ? ''rgba(244,67,54,0.2)'' : ''rgba(76,175,80,0.2)''; ]]]'
+          grid:
+            - grid-template-columns: 40px 1fr
+          name:
+            - justify-self: start
+            - font-weight: bold
+          icon:
+            - color: '[[[ return isNaN(parseInt(entity.state)) ? ''#f44336'' : ''#4caf50''; ]]]'
+      - type: tile
+        entity: sensor.catflap_battery_level
+        name: Battery
+        color: green
+        grid_options:
+          columns: 6
+          rows: 1
+      - type: tile
+        entity: sensor.catflap_battery
+        name: Voltage
+        color: green
+        grid_options:
+          columns: 6
+          rows: 1
+      - type: tile
+        entity: sensor.catflap_signal
+        name: Flap signal
+        color: blue
+        grid_options:
+          columns: 6
+          rows: 1
+      - type: tile
+        entity: sensor.catflap_wifi_signal
+        name: Hub Wi-Fi
+        color: blue
+        grid_options:
+          columns: 6
+          rows: 1
