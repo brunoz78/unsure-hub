@@ -450,7 +450,7 @@ async function writeCurfewToFlap(action) {
     const status = document.getElementById('curfew-flap-status');
     status.textContent = L('sendet…', 'sending…');
     try {
-        const response = await fetch('/command', {method: 'POST', body});
+        const response = await request('/command', {method: 'POST', body});
         if (!response.ok) status.textContent = `${L('Fehler', 'error')} ${response.status}`;
         else {
             if (action === 'write') document.getElementById('curfew-unsaved').hidden = true;
@@ -765,9 +765,19 @@ function showStatus(s) {
     showPassages(s);
 }
 
+// A sign-in that ended leads to the sign-in page, which comes back to this view.
+async function request(url, options) {
+    const response = await fetch(url, options);
+    if (response.status === 401) {
+        location.href = '/login' + location.hash;
+        throw new Error('401');
+    }
+    return response;
+}
+
 async function refreshStatus() {
     try {
-        const response = await fetch('/api/status', {cache: 'no-store'});
+        const response = await request('/api/status', {cache: 'no-store'});
         if (!response.ok) throw new Error(response.status);
         showStatus(await response.json());
     } catch (e) {
@@ -814,9 +824,16 @@ function keepLines(log) {
 
 const keptLines = () => Array.from(kept.values(), logLine);
 
-function saveLog() {
-    const file = new Blob([keptLines().join('\n') + '\n'], {type: 'text/plain'});
-    const link = element('a', {href: URL.createObjectURL(file), download: 'unsure-hub-log.txt'});
+// The enciphered part of a frame gives the key of the flap where its content is known, which the
+// log often tells in the line beside: only its type, number and session are left.
+function shortFrame(text) {
+    return text.replace(/^(\S+ 01[0-9a-f]{6})([0-9a-f]{16,})$/, (_, head, rest) => `${head}… (${4 + rest.length / 2} bytes)`);
+}
+
+function saveLog(whole) {
+    const lines = whole ? keptLines() : Array.from(kept.values(), line => logLine({...line, text: shortFrame(line.text)}));
+    const file = new Blob([lines.join('\n') + '\n'], {type: 'text/plain'});
+    const link = element('a', {href: URL.createObjectURL(file), download: whole ? 'unsure-hub-log-private.txt' : 'unsure-hub-log.txt'});
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 10000);    // after the download started
 }
@@ -838,13 +855,12 @@ async function refreshLog() {
     if (diagnostics.hidden || !logSection.open) return;
     const asked = clearings;
     try {
-        const response = await fetch('/api/log', {cache: 'no-store'});
+        const response = await request('/api/log', {cache: 'no-store'});
         if (!response.ok) throw new Error(response.status);
         const log = await response.json();
         if (asked !== clearings) return;
         // the time shows that the log is alive even when nothing new arrives
         setText('radio', `${radioText(log.radio)} - ${L('aktualisiert', 'updated')} ${new Date().toLocaleTimeString()}`);
-        document.getElementById('log-short').hidden = log.full !== false;
         keepLines(log);
         showLog();
         // not while it is being typed in: the log is polled every few seconds
@@ -858,7 +874,7 @@ async function refreshLog() {
 // back for an empty field.
 async function filterLog() {
     try {
-        const response = await fetch('/log/filter', {method: 'POST',
+        const response = await request('/log/filter', {method: 'POST',
             headers: {'Content-Type': 'application/x-www-form-urlencoded'},
             body: 'routine=' + encodeURIComponent(logRoutineField.value)});
         if (!response.ok) throw new Error(response.status);
@@ -895,12 +911,7 @@ async function refreshRawdump() {
     if (diagnostics.hidden || !rawdumpSection.open) return;
     const asked = dumpClearings;
     try {
-        const response = await fetch('/api/rawdump', {cache: 'no-store'});
-        document.getElementById('rawdump-login').hidden = response.status !== 401;
-        if (response.status === 401) {
-            setText('rawdump', L('Passwort nötig', 'Password needed'));
-            return;
-        }
+        const response = await request('/api/rawdump', {cache: 'no-store'});
         if (!response.ok) throw new Error(response.status);
         const dump = await response.json();
         if (asked !== dumpClearings) return;    // cleared while this one was on its way
@@ -917,7 +928,7 @@ async function refreshRawdump() {
 // back for an empty field.
 async function filterRawdump() {
     try {
-        const response = await fetch('/rawdump/filter', {method: 'POST',
+        const response = await request('/rawdump/filter', {method: 'POST',
             headers: {'Content-Type': 'application/x-www-form-urlencoded'},
             body: 'routine=' + encodeURIComponent(routineField.value)});
         if (!response.ok) throw new Error(response.status);
@@ -933,7 +944,7 @@ async function filterRawdump() {
 async function clearRawdump() {
     if (!confirm(L('Rohdaten leeren? Vorher speichern, um sie zu behalten.', 'Clear the raw data? Save them first to keep them.'))) return;
     try {
-        const response = await fetch('/rawdump/clear', {method: 'POST'});
+        const response = await request('/rawdump/clear', {method: 'POST'});
         if (!response.ok) throw new Error(response.status);
     } catch (e) {
         alert(L('Die Rohdaten liessen sich nicht leeren.', 'The raw data could not be cleared.'));
@@ -949,7 +960,7 @@ async function clearRawdump() {
 async function clearLog() {
     if (!confirm(L('Log leeren? Vorher speichern, um es zu behalten.', 'Clear the log? Save it first to keep it.'))) return;
     try {
-        const response = await fetch('/log/clear', {method: 'POST'});
+        const response = await request('/log/clear', {method: 'POST'});
         if (!response.ok) throw new Error(response.status);
     } catch (e) {
         alert(L('Das Log liess sich nicht leeren.', 'The log could not be cleared.'));
@@ -964,7 +975,8 @@ async function clearLog() {
 
 logSection.addEventListener('toggle', refreshLog);
 rawdumpSection.addEventListener('toggle', refreshRawdump);
-document.getElementById('save-log').addEventListener('click', saveLog);
+document.getElementById('save-log').addEventListener('click', () => saveLog(false));
+document.getElementById('save-log-whole').addEventListener('click', () => saveLog(true));
 document.getElementById('save-rawdump').addEventListener('click', saveRawdump);
 document.getElementById('clear-rawdump').addEventListener('click', clearRawdump);
 document.getElementById('filter-rawdump').addEventListener('click', filterRawdump);

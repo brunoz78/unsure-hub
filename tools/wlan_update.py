@@ -52,7 +52,11 @@ def fetch(hub, path, timeout=4):
 def state(hub):
     """Version and number of the current start of the hub, None while it does not answer."""
     try:
-        return json.loads(fetch(hub, '/api/status'))['firmware'], json.loads(fetch(hub, '/api/log'))['boot']
+        try:
+            now = json.loads(fetch(hub, '/api/version'))
+            return now['firmware'], now['boot']
+        except urllib.error.HTTPError:    # before 0.1.4: its status needs no sign-in
+            return json.loads(fetch(hub, '/api/status'))['firmware'], json.loads(fetch(hub, '/api/log'))['boot']
     except (OSError, http.client.HTTPException, ValueError, KeyError):
         return None
 

@@ -67,10 +67,10 @@ const ENGLISH = {
         'The routine cycle: online, checkin, mac-ack, txsleep.\nFrames: data, txcmd, txcmd-ack, txkey, resync, txack, txwake, beaconreq, flapack, raw, unknown.\nThe hub itself: bridge, stacks, ver, keys, key-learned, key-recovered, listen, listen-hub, wire, report, chip, started.',
     'Filtern': 'Filter',
     'Rohdaten (anderer Hub)': 'Raw data (other hub)',
-    'Verschlüsselte Pakete sind gekürzt.': 'Enciphered frames are cut short.',
-    'Mit Passwort ganz anzeigen': 'Show them whole with the password',
+    'Mit ganzen Paketen speichern': 'Save with whole frames',
+    'Zum Weitergeben nur «Log speichern» verwenden: Es kürzt verschlüsselte Pakete, denn aus ganzen lässt sich der Schlüssel der Klappe berechnen.':
+        'To share a log, only use «Save the log»: it cuts enciphered frames short, as the key of the flap can be worked out from whole ones.',
     'Die Rohdaten können den Schlüssel der Klappe enthalten: nicht veröffentlichen.': 'The raw data may contain the key of the flap: do not publish them.',
-    'Mit Passwort anzeigen': 'Show them with the password',
     'Jedes gehörte Paket an den oder vom anderen Hub, die letzten 100 bleiben. Pakete mit den Tags im Feld werden gleich verworfen und belegen keinen Platz. Ein leeres Feld stellt die Standardliste wieder her.':
         'Every frame heard to or from the other hub, the last 100 are kept. Frames with the tags in the field are dropped as they arrive and take no place. An empty field puts the default list back.',
     'Rohdaten speichern': 'Save the raw data',
@@ -103,8 +103,12 @@ const ENGLISH = {
     'Uhr': 'Clock',
     'Zeitzone (POSIX)': 'Time zone (POSIX)', 'Muss zur Uhr der Klappe passen': 'Must match the clock of the flap',
     'Zeitserver': 'Time server',
+    'Unsure Hub: Anmelden': 'Unsure Hub: Sign in', 'Anmelden': 'Sign in', 'Angemeldet bleiben': 'Stay signed in',
+    'Das OTA-Passwort des Hubs': 'The OTA password of the hub', 'Das Passwort stimmt nicht.': 'The password is wrong.',
+    'Nicht angemeldet': 'Not signed in',
     'Passwort des Hubs': 'Password of the hub', 'OTA-Passwort': 'OTA password',
-    'Mindestens 8 Zeichen. Gilt für diese Seite (Benutzer: admin) und für Updates.': 'At least 8 characters. For this page (user: admin) and for updates.',
+    'Mindestens 8 Zeichen. Gilt für die Anmeldung und für Updates. Ein neues meldet alle Geräte ab.':
+        'At least 8 characters. For the sign-in and for updates. A new one signs all devices out.',
     'unverändert': 'unchanged',
     'Installiert:': 'Installed:',
     'Datei sureflap_hub.bin': 'File sureflap_hub.bin',

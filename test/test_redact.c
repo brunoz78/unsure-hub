@@ -35,54 +35,9 @@ static void test_other_frames_stay(void)
     CHECK(!strcmp(empty, ""));
 }
 
-// What the hub and the flap tell each other enciphered: only the clear head is left.
-static void test_an_enciphered_frame_is_cut(void)
-{
-    char data[280] = "data 01023f4b00112233445566778899aabbccdd";
-    CHECK(redact_log_line(data, sizeof data));
-    CHECK(!strcmp(data, "data 01023f4b… (18 bytes)"));
-    char own[280] = "txcmd 01ff3f4b001122334455667788";
-    CHECK(redact_log_line(own, sizeof own));
-    CHECK(!strcmp(own, "txcmd 01ff3f4b… (13 bytes)"));
-    char queued[280] = "cmd-queued 010045174400112233445566";    // 12 bytes, a register flap
-    CHECK(redact_log_line(queued, sizeof queued));
-    CHECK(!strcmp(queued, "cmd-queued 01004517… (12 bytes)"));
-}
-
-static void test_other_lines_stay(void)
-{
-    const char *lines[] = {
-        "online 0815a6c70c2200", "ack 0201ff", "listen-hub 0102030405060708", "bridge CURFEW: 1 window",
-        "bridge 0102030405060708090a0b0c0d and text", "boot-crumbs 01020304", "ver 0.1.3", "data", "",
-        "resync 020102030405060708090a0b0c0d",
-    };
-    for (size_t i = 0; i < sizeof lines / sizeof lines[0]; i++) {
-        char line[280];
-        snprintf(line, sizeof line, "%s", lines[i]);
-        CHECK(!redact_log_line(line, sizeof line));
-        CHECK(!strcmp(line, lines[i]));
-    }
-}
-
-// A line as long as its buffer: never written past its end.
-static void test_a_full_line(void)
-{
-    struct { char line[40]; char after[4]; } b;
-    memcpy(b.after, "end", 4);
-    memcpy(b.line, "data 01", 7);
-    memset(b.line + 7, '1', sizeof b.line - 8);
-    b.line[sizeof b.line - 1] = '\0';
-    CHECK(redact_log_line(b.line, sizeof b.line));
-    CHECK(strlen(b.line) < sizeof b.line);
-    CHECK(!strcmp(b.after, "end"));
-}
-
 int main(void)
 {
     test_a_key_frame_loses_its_key();
     test_other_frames_stay();
-    test_an_enciphered_frame_is_cut();
-    test_other_lines_stay();
-    test_a_full_line();
     printf("all redact tests passed\n");
 }

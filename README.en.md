@@ -137,7 +137,7 @@ The file holds the firmware and the web pages. It **erases existing settings**, 
 1. Join the open Wi-Fi network **`SureFlap-hub`** (2.4 GHz). A captive portal should open the configuration page; otherwise open **`http://192.168.4.1/`**.
 2. Fill in Wi-Fi (a 5 GHz network), country code, MQTT server and credentials, time zone and an **OTA password**, then save. The pets are named under **Manage pets**, once the flap has told about them.
 
-Afterwards the hub's page is at **`http://unsure-hub.local/`** (or its IP address): live status, **Configuration** (`/config`) and restart. Configuration and restart are protected by HTTP Basic authentication (user `admin`, password = OTA password). Settings are stored in NVS flash and survive updates.
+Afterwards the hub's page is at **`http://unsure-hub.local/`** (or its IP address): live status, **Configuration** (`/config`) and restart. Every page needs a sign-in with the OTA password. It lasts until the browser is closed, a day at most, or 90 days with **Stay signed in**. **Sign out** is in the menu, and a new OTA password signs all devices out. Without a sign-in only the version can be read, at `/api/version`. Settings are stored in NVS flash and survive updates.
 
 * **Time zone:** a POSIX TZ string (default `CET-1CEST,M3.5.0,M10.5.0/3`, central Europe; UK: `GMT0BST,M3.5.0/1,M10.5.0`). It must match the flap clock. A flap previously connected to an official hub keeps its clock in UTC: use `UTC0` (times and curfew are then in UTC).
 
@@ -192,7 +192,7 @@ So the key is tied to the session of the flap, not seen to depend on the radio a
 * The debug log shows the frames of both as if they were the ESP32's own: those of the flap as received (`beaconreq`, `assoc`, `start`, `online`, `data`, `ack`, `txcmd-ack`, `resync`), those of the other hub as sent (`txbeacon`, `txassoc`, `txstart`, `txsleep`, `txwake`, `txack`, `txcmd`). `unknown` and `txunknown` are messages the firmware does not name; a frame whose sender cannot be told yet is logged whole, as `raw`.
 * Check-ins and the replies sending the flap back to sleep are merged, with a count: only the latest of each is shown.
 * The reports of the flap are decoded as usual, so [passages](#passages) are listed and Home Assistant keeps following the pets. Commands to the flap are refused.
-* The ESP32 only holds the latest 30 lines. Keep the status page open: it keeps all those it receives, says when some were missed (a browser may slow down a hidden tab), and **Save the log** downloads them. **Clear the log** empties it, on the page and on the ESP32, with the password of the configuration page. Without that password the log shows enciphered frames cut short; the link **Show them whole with the password** shows them complete. A key assigned is never in the log. The **raw data** of another hub need the password: they may contain the key, so do not publish them.
+* The ESP32 only holds the latest 30 lines. Keep the status page open: it keeps all those it receives, says when some were missed (a browser may slow down a hidden tab), and **Save the log** downloads them. **Clear the log** empties it, on the page and on the ESP32. **Save the log** cuts enciphered frames short, as the key of the flap can be worked out from whole ones: only share this file. **Save with whole frames** is for your own troubleshooting. A key assigned is never in the log. The **raw data** of another hub may contain the key, so do not publish them.
 * The mode is kept across restarts and updates. The LED is blue.
 
 Place the ESP32 where it hears both. It shares its radio with Wi-Fi, so a frame can be missed: repeat what you want to capture.
@@ -250,7 +250,7 @@ Keep in mind:
 
 #### Pets of a flap sending long reports
 
-Some flaps report their passages in [long reports](docs/PROTOCOL.md#long-reports). The **Passages** section of the status page lists them, newest first; the actions on it are protected by the same password as the configuration.
+Some flaps report their passages in [long reports](docs/PROTOCOL.md#long-reports). The **Passages** section of the status page lists them, newest first.
 
 1. Let the pets go through the flap. The hub finds how to read their chip numbers, and **Manage pets** offers each unknown chip with its number: type the name and press **Add this pet**. With the [command key](#command-key), a record without a chip, which follows most passages, tells it at once. Otherwise, to tell which key is right, the hub waits for the passages of two pets whose microchips start with the code of your country (the Wi-Fi country code) or of a manufacturer, or for several passages of one. With a single pet, both values come as often as each other: the record without a chip is then told by its direction bytes, which never change while the pet's do, so one passage each way is enough, and those bytes also give the direction of every passage, without telling it (step 2). The records without a chip, once recognised, are left out of the list.
 2. With the [command key](#command-key) of the session, or once the record without a chip is recognised from its direction bytes (step 1), the hub reads the direction by itself. A pet which did not go through, such as one only looking through the flap, stays where it was, and the last event reads **did not go out** if the flap read it inside, **did not come in** if outside. Otherwise, on a line matching a passage you saw, choose what the pet did and press **Set**: **It went out**, **It came in**, or for a pet read without going through, **It did not go out** (read inside) or **It did not come in** (read outside). The other values are deduced, and the list is no longer offered.
@@ -380,7 +380,7 @@ Between the locking and the unlocking time, pets should be able to come in but n
 
 The hub publishes the messages of its protocol decoding on the `sureflap/debug` MQTT topic and prints them on the USB serial console. The **Log** under **Diagnostics** shows them too, with the radio frames.
 
-* **Mistyped Wi-Fi password or can't reach the hub:** after 3 attempts of 90 seconds without Wi-Fi (about 5 minutes), it automatically re-opens the `SureFlap-hub` access point for 5 minutes so you can fix credentials from a phone. Once an OTA password is set, the page asks for it there too (user `admin`). If no prompt appears, open `http://192.168.4.1/` in the regular browser.
+* **Mistyped Wi-Fi password or can't reach the hub:** after 3 attempts of 90 seconds without Wi-Fi (about 5 minutes), it automatically re-opens the `SureFlap-hub` access point for 5 minutes so you can fix credentials from a phone. Once an OTA password is set, the page asks for it there too. If no page appears, open `http://192.168.4.1/` in the regular browser.
 * **Flap won't connect:** make sure the previous hub is unplugged, then read the **Log** under **Diagnostics**:
   * no frame received: bring the ESP32 closer to the flap and press its settings button once (the green light shows the connection mode);
   * only `beaconreq`, or `start` repeated while failed transmissions increase: the flap probably does not hear the replies; bring the ESP32 closer to it.
@@ -448,6 +448,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I src src/listen.c test/test_listen.c -o t
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/capture.c test/test_capture.c -o test_capture && ./test_capture
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/rawdump.c test/test_rawdump.c -o test_rawdump && ./test_rawdump
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/redact.c src/surenet_key.c src/record.c test/test_redact.c -o test_redact && ./test_redact
+gcc -std=gnu11 -Wall -Wextra -Werror -I src src/session.c test/test_session.c -o test_session && ./test_session
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/rssi.c test/test_rssi.c -o test_rssi && ./test_rssi
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/surenet_key.c test/test_surenet_key.c -o test_surenet_key && ./test_surenet_key
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/flap.c src/record.c src/surenet_key.c test/test_assign.c -lm -o test_assign && ./test_assign
@@ -462,6 +463,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I src src/flap.c src/record.c src/surenet_
 | `src/listen.c`, `src/listen.h` | listening mode: frames of the flap and of another hub told apart, in plain C |
 | `src/record.c`, `src/record.h` | records of some flaps: setting commands and the key to send them, in plain C |
 | `src/capture.c`, `src/capture.h` | capture of a whole command of another hub, in plain C |
+| `src/session.c`, `src/session.h` | the sign-in of a browser: form and duration of its cookie, in plain C |
 | `src/redact.c`, `src/redact.h` | keeps the key of the flap out of the log, in plain C |
 | `src/rawdump.c`, `src/rawdump.h` | raw dump of the last frames heard from another hub, in plain C |
 | `src/rssi.c`, `src/rssi.h` | average of the signal strengths (flap, Wi-Fi), in plain C |

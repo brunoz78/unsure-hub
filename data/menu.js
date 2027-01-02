@@ -44,7 +44,8 @@ const LANGUAGES = {de: 'Deutsch', en: 'English'};    // one more takes its texts
 <div class="menu-head">Unsure Hub<button type="button" class="round" id="menu-close" aria-label="${L('Menü schliessen', 'Close the menu')}">${icon('close')}</button></div>
 ${setup ? '' : page('/#start', 'home', L('Übersicht', 'Overview')) + page('/#cats', 'paw', L('Katzen verwalten', 'Manage pets'))
         + page('/config', 'settings', L('Einstellungen', 'Settings')) + page('/#diagnostics', 'tool', L('Diagnose', 'Diagnostics'))
-        + `<form method="POST" action="/restart" id="restart"><button type="submit" class="item">${icon('restart')}${L('Hub neu starten', 'Restart the hub')}</button></form><hr>`}
+        + `<form method="POST" action="/restart" id="restart"><button type="submit" class="item">${icon('restart')}${L('Hub neu starten', 'Restart the hub')}</button></form>`
+        + `<form method="POST" action="/logout"><button type="submit" class="item">${icon('lock')}${L('Abmelden', 'Sign out')}</button></form><hr>`}
 <details><summary>${icon('globe')}${LANG === 'de' ? 'Sprache' : 'Language'}<span class="now">${LANGUAGES[LANG]}</span></summary>
 ${Object.entries(LANGUAGES).map(([code, name]) => `<button type="button" class="item sub" lang="${code}" data-lang="${code}" aria-pressed="${code === LANG}">${name}</button>`).join('')}</details>
 <div class="looks" role="group" aria-label="${L('Darstellung', 'Look')}">${looks.map(([look, name]) => `<button type="button" data-look="${look}">${name}</button>`).join('')}</div>

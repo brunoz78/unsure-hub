@@ -22,8 +22,8 @@ typedef struct {
     int start;
 } debug_log_view_t;
 
-// Records "<tag><detail>". The status page shows the lines without a password, the enciphered frames
-// in them cut short (redact.h): no key in them.
+// Records "<tag><detail>". A frame assigning a key comes here blanked (redact.h); app.js cuts the
+// enciphered ones in a log saved to be shared.
 void debug_log_add(const char *tag, const char *detail);
 // Forgets the lines. The numbering of the next ones goes on.
 void debug_log_clear(void);

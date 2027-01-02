@@ -19,16 +19,17 @@
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "mbedtls/base64.h"
 #include "mbedtls/constant_time.h"
+#include "mbedtls/md.h"
+#include "nvs.h"
 #include "bridge.h"
 #include "captive_dns.h"
 #include "debug_log.h"
-#include "redact.h"
 #include "flap.h"
 #include "hub.h"
 #include "hub_config.h"
 #include "ota.h"
+#include "session.h"
 
 #define FORM_MAX 4096
 #define AP_URL   "http://192.168.4.1/"    // default address of the ESP-IDF access point
@@ -98,7 +99,7 @@ static char *read_whole(const char *name)
 }
 
 // No other site may show a page of the hub in a frame: a click there, meant for something else,
-// would act with the password the browser kept, and pass same_origin().
+// would act as the one signed in, and pass same_origin().
 static void page_headers(httpd_req_t *r)
 {
     httpd_resp_set_hdr(r, "X-Frame-Options", "SAMEORIGIN");
@@ -198,35 +199,71 @@ static esp_err_t message(httpd_req_t *r, const char *status, const char *title, 
 // ---- security ----
 
 #define WRONG_PASSWORD_MS 500    // the wait after a wrong password: the server answers one request at a time
+#define SECRET_KEY "sess"          // NVS key
 
-// Whether the request carries HTTP Basic "admin" / OTA password, as in ArduinoOTA based projects.
-// On first use there is no password yet, and everything is open.
-static bool has_password(httpd_req_t *r)
+static uint8_t s_secret[32];      // of the sign-ins (session.h), made once and kept over restarts
+
+// Call with the radio on, which the random numbers take their entropy from.
+static void load_secret(void)
 {
-    if (!g_cfg.ota_pass[0]) return true;
-    if (!httpd_req_get_hdr_value_len(r, "Authorization")) return false;
-    char plain[80], expected[160] = "Basic ", got[160] = "";
-    snprintf(plain, sizeof plain, "admin:%s", g_cfg.ota_pass);
-    size_t n = 0;
-    if (mbedtls_base64_encode((unsigned char *)expected + 6, sizeof expected - 6, &n,
-                              (const unsigned char *)plain, strlen(plain)) == 0 &&
-        httpd_req_get_hdr_value_str(r, "Authorization", got, sizeof got) == ESP_OK &&
-        !mbedtls_ct_memcmp(got, expected, sizeof got)) {    // takes as long whatever is wrong
-        return true;
+    nvs_handle_t h;
+    size_t len = sizeof s_secret;
+    bool open = nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK;
+    if (open && nvs_get_blob(h, SECRET_KEY, s_secret, &len) == ESP_OK && len == sizeof s_secret) {
+        nvs_close(h);
+        return;
     }
-    vTaskDelay(pdMS_TO_TICKS(WRONG_PASSWORD_MS));
-    return false;
+    esp_fill_random(s_secret, sizeof s_secret);
+    if (!open) return;    // the sign-ins then last until the next restart
+    nvs_set_blob(h, SECRET_KEY, s_secret, sizeof s_secret);
+    nvs_commit(h);
+    nvs_close(h);
 }
 
-// Asks for the password: sends the 401 itself when refused. Also asked by the setup access point
-// once a password is set: it opens again after an outage of the Wi-Fi, to anybody in range.
+static bool session_mac(int64_t expiry, uint8_t mac[SESSION_MAC_LEN])
+{
+    char text[24 + sizeof g_cfg.ota_pass];
+    int n = snprintf(text, sizeof text, "%lld|%s", (long long)expiry, g_cfg.ota_pass);
+    return mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), s_secret, sizeof s_secret,
+                           (const unsigned char *)text, (size_t)n, mac) == 0;
+}
+
+// Whether the browser is signed in. On first use there is no password yet, and everything is open.
+static bool signed_in(httpd_req_t *r)
+{
+    if (!g_cfg.ota_pass[0]) return true;
+    char token[SESSION_TOKEN + 1];
+    size_t len = sizeof token;
+    int64_t expiry;
+    uint8_t got[SESSION_MAC_LEN], expected[SESSION_MAC_LEN];
+    return httpd_req_get_cookie_val(r, SESSION_COOKIE, token, &len) == ESP_OK && session_parse(token, &expiry, got) &&
+           session_mac(expiry, expected) && !mbedtls_ct_memcmp(got, expected, sizeof got) &&
+           session_fresh(expiry, time(NULL));
+}
+
+static esp_err_t go_to(httpd_req_t *r, const char *where)
+{
+    httpd_resp_set_status(r, "303 See Other");
+    httpd_resp_set_hdr(r, "Location", where);
+    httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+    return httpd_resp_send(r, NULL, 0);
+}
+
+// Answers the request itself when refused: leads a page to the sign-in, and tells a script 401. Also
+// asked by the setup access point once a password is set: it opens again after an outage of the
+// Wi-Fi, to anybody in range.
 static bool authorized(httpd_req_t *r)
 {
-    if (has_password(r)) return true;
-    httpd_resp_set_status(r, "401 Unauthorized");
-    httpd_resp_set_hdr(r, "WWW-Authenticate", "Basic realm=\"Unsure Hub\"");
-    httpd_resp_set_type(r, "text/plain; charset=utf-8");
-    httpd_resp_sendstr(r, "Anmeldung nötig (Benutzer: admin)");
+    if (signed_in(r)) return true;
+    char accept[160] = "";
+    httpd_req_get_hdr_value_str(r, "Accept", accept, sizeof accept);    // cut if longer, the type is first
+    if (strstr(accept, "text/html")) {
+        go_to(r, "/login");
+    } else {
+        httpd_resp_set_status(r, "401 Unauthorized");
+        httpd_resp_set_type(r, "text/plain; charset=utf-8");
+        httpd_resp_sendstr(r, "Nicht angemeldet");
+    }
     return false;
 }
 
@@ -420,14 +457,12 @@ static void add_frame_hex(cJSON *o, const char *key, const uint8_t *bytes, size_
 }
 
 // The frames frozen by a capture armed on the listening page: a command of a hub, the report
-// answering it and its acknowledgement, kept whole however long the check-in cycle runs. Only with
-// the password, as the raw dump: enciphered frames give the key where their content is known.
+// answering it and its acknowledgement, kept whole however long the check-in cycle runs.
 static void send_capture(json_stream_t *js, const flap_t *f)
 {
     capture_frame_t frames[CAPTURE_FRAMES];
     bool armed;
     int n = hub_capture(frames, CAPTURE_FRAMES, &armed);
-    if (!has_password(js->r)) n = 0;
     json_flush(js);
     json_key(js, "capture");
     json_write(js, armed ? "{\"armed\":true,\"frames\":[" : "{\"armed\":false,\"frames\":[");
@@ -695,6 +730,7 @@ static void send_status(json_stream_t *js, const bridge_status_t *s)
 
 static esp_err_t status_get(httpd_req_t *r)
 {
+    if (!authorized(r)) return ESP_OK;
     bridge_status_t *s = malloc(sizeof *s);
     json_stream_t *js = calloc(1, sizeof *js);
     if (js) js->o = cJSON_CreateObject();
@@ -752,28 +788,41 @@ static void json_escape(char *dst, size_t cap, const char *src)
     dst[o] = '\0';
 }
 
-// Without the password, enciphered frames are cut short: the page then offers to enter it ("full").
+// A number of this start of the hub: the page keeps the lines it has received, and tells them apart.
+static uint32_t boot_number(void)
+{
+    static uint32_t boot;
+    while (!boot) boot = esp_random();
+    return boot;
+}
+
+// Open to everybody: tools/wlan_update.py follows an update by it, without a sign-in.
+static esp_err_t version_get(httpd_req_t *r)
+{
+    char text[96];
+    snprintf(text, sizeof text, "{\"firmware\":\"%s\",\"boot\":%u}", esp_app_get_description()->version, (unsigned)boot_number());
+    httpd_resp_set_type(r, "application/json; charset=utf-8");
+    httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+    return httpd_resp_sendstr(r, text);
+}
+
 // Streamed a line at a time (debug_log_snapshot), like the raw dump above: copying the whole
 // ring took 8.6 KB of a heap that has none to spare on every poll of the page.
 static esp_err_t log_get(httpd_req_t *r)
 {
-    bool full = has_password(r);
+    if (!authorized(r)) return ESP_OK;
     debug_log_view_t view;
     debug_log_snapshot(&view);
     hub_radio_t radio;
     hub_get_radio(&radio);
-    // the page keeps the lines it has received: these tell them apart
-    static uint32_t boot;
-    while (!boot) boot = esp_random();
-
     char routine[2 * sizeof g_cfg.log_routine], head[2 * sizeof g_cfg.log_routine + 320];
     json_escape(routine, sizeof routine, g_cfg.log_routine);
     int n = snprintf(head, sizeof head,
-                     "{\"boot\":%u,\"full\":%s,\"first\":%u,\"routine\":\"%s\","
+                     "{\"boot\":%u,\"first\":%u,\"routine\":\"%s\","
                      "\"radio\":{\"started\":%s,\"channel\":%u,\"frames\":%u,"
                      "\"dropped\":%u,\"last_rssi\":%d,\"tx_done\":%u,\"tx_failed\":%u,\"tx_acked\":%u,"
                      "\"last_tx_us\":%d},\"lines\":[",
-                     (unsigned)boot, full ? "true" : "false", (unsigned)view.first, routine, radio.started ? "true" : "false",
+                     (unsigned)boot_number(), (unsigned)view.first, routine, radio.started ? "true" : "false",
                      (unsigned)radio.channel, (unsigned)radio.frames, (unsigned)radio.dropped,
                      (int)radio.last_rssi, (unsigned)radio.tx_done, (unsigned)radio.tx_failed,
                      (unsigned)radio.tx_acked, (int)radio.last_tx_us);
@@ -788,7 +837,6 @@ static esp_err_t log_get(httpd_req_t *r)
         localtime_r(&line.time, &tm);
         char at[9] = "";    // empty until SNTP has set the clock
         if (tm.tm_year + 1900 >= 2024) strftime(at, sizeof at, "%H:%M:%S", &tm);
-        if (!full) redact_log_line(line.text, sizeof line.text);
         json_escape(text, sizeof text, line.text);
         n = snprintf(entry, sizeof entry, "%s{\"time\":%s%s%s,\"count\":%u,\"text\":\"%s\"}",
                      i ? "," : "", at[0] ? "\"" : "", at[0] ? at : "null", at[0] ? "\"" : "",
@@ -810,13 +858,7 @@ static esp_err_t log_get(httpd_req_t *r)
 // mid-read shifts the ring, so a dump read while one does may repeat or skip one frame.
 static esp_err_t rawdump_get(httpd_req_t *r)
 {
-    // whole frames, among them those assigning a key. Not authorized(): the page polls this, and the
-    // browser would ask for the password each time; the page leads to /login instead
-    if (!has_password(r)) {
-        httpd_resp_set_status(r, "401 Unauthorized");
-        httpd_resp_set_type(r, "text/plain; charset=utf-8");
-        return httpd_resp_sendstr(r, "Anmeldung nötig (Benutzer: admin)");
-    }
+    if (!authorized(r)) return ESP_OK;
     httpd_resp_set_type(r, "application/json; charset=utf-8");
     httpd_resp_set_hdr(r, "Cache-Control", "no-store");
     char routine[2 * sizeof g_cfg.rawdump_routine], head[2 * sizeof g_cfg.rawdump_routine + 32];
@@ -865,23 +907,14 @@ static esp_err_t log_clear_post(httpd_req_t *r)
     return httpd_resp_send(r, NULL, 0);
 }
 
-// Has the browser ask for the password, then goes back to the diagnostics: from then on it sends it
-// along, and the log and the raw dump are complete.
-static esp_err_t login_get(httpd_req_t *r)
-{
-    if (!authorized(r)) return ESP_OK;
-    httpd_resp_set_status(r, "303 See Other");
-    httpd_resp_set_hdr(r, "Location", "/#diagnostics");
-    httpd_resp_set_hdr(r, "Cache-Control", "no-store");
-    return httpd_resp_send(r, NULL, 0);
-}
-
 static esp_err_t config_get(httpd_req_t *r);
 
 static esp_err_t root_get(httpd_req_t *r)
 {
     // no placeholder in it: streamed, instead of 14 KB held at once by send_page
-    return s_ap_mode ? config_get(r) : send_file(r, "text/html; charset=utf-8", "index.html");
+    if (s_ap_mode) return config_get(r);
+    if (!authorized(r)) return ESP_OK;
+    return send_file(r, "text/html; charset=utf-8", "index.html");
 }
 
 // ---- configuration page ----
@@ -1126,9 +1159,58 @@ static bool read_form(httpd_req_t *r, char *body, size_t size)
 
 static esp_err_t back_to_status(httpd_req_t *r)
 {
-    httpd_resp_set_status(r, "303 See Other");
-    httpd_resp_set_hdr(r, "Location", "/");
-    return httpd_resp_send(r, NULL, 0);
+    return go_to(r, "/");
+}
+
+// ---- sign-in ----
+
+static esp_err_t login_page(httpd_req_t *r, bool wrong)
+{
+    const var_t vars[] = { { "WRONG_HIDDEN", wrong ? "" : "hidden" } };
+    if (wrong) httpd_resp_set_status(r, "401 Unauthorized");
+    return send_page(r, "login.html", vars, 1);
+}
+
+static esp_err_t login_get(httpd_req_t *r)
+{
+    return signed_in(r) ? back_to_status(r) : login_page(r, false);
+}
+
+// Form fields: pass, and stay to remain signed in after the browser was closed.
+static esp_err_t login_post(httpd_req_t *r)
+{
+    if (!same_origin(r)) return ESP_OK;
+    char body[512], stay[4], given[sizeof g_cfg.ota_pass] = "", expected[sizeof g_cfg.ota_pass] = "";
+    bool too_long = false;
+    if (!read_form(r, body, sizeof body)) return login_page(r, true);
+    form_get(body, "pass", given, sizeof given, &too_long);
+    bool remember = form_get(body, "stay", stay, sizeof stay, &too_long);
+    strlcpy(expected, g_cfg.ota_pass, sizeof expected);
+    // over the whole buffers: takes as long whatever is wrong
+    size_t end = strlen(given);
+    memset(given + end, 0, sizeof given - end);
+    if (too_long || mbedtls_ct_memcmp(given, expected, sizeof given)) {
+        ESP_LOGW(TAG, "sign-in with a wrong password");
+        vTaskDelay(pdMS_TO_TICKS(WRONG_PASSWORD_MS));
+        return login_page(r, true);
+    }
+    int64_t expiry = (int64_t)time(NULL) + (remember ? SESSION_LONG_S : SESSION_SHORT_S);
+    uint8_t mac[SESSION_MAC_LEN];
+    char token[SESSION_TOKEN], cookie[SESSION_TOKEN + 80];
+    if (!session_mac(expiry, mac)) return httpd_resp_send_500(r);
+    session_format(token, expiry, mac);
+    if (!session_cookie(cookie, sizeof cookie, token, remember)) return httpd_resp_send_500(r);
+    httpd_resp_set_hdr(r, "Set-Cookie", cookie);
+    return back_to_status(r);
+}
+
+static esp_err_t logout_post(httpd_req_t *r)
+{
+    if (!same_origin(r)) return ESP_OK;
+    char cookie[80];
+    session_cookie(cookie, sizeof cookie, "", false);
+    httpd_resp_set_hdr(r, "Set-Cookie", cookie);
+    return go_to(r, "/login");
 }
 
 // Form fields: name, with slot to rename that pet (an empty name forgets it), or with chip
@@ -1440,12 +1522,13 @@ static esp_err_t portal_redirect(httpd_req_t *r, httpd_err_code_t error)
 
 static void start_server(void)
 {
+    load_secret();
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 8192;
     cfg.lru_purge_enable = true;
     // Silently dropped past this number, the last registered first: keep room above what
-    // start_server registers (7 common + 15 of a station), or a route answers 404.
-    cfg.max_uri_handlers = 24;
+    // start_server registers (10 common + 15 of a station), or a route answers 404.
+    cfg.max_uri_handlers = 28;
     // leave sockets (CONFIG_LWIP_MAX_SOCKETS) for the captive DNS and OTA
     if (s_ap_mode) cfg.max_open_sockets = 4;
     httpd_handle_t server = NULL;
@@ -1461,12 +1544,15 @@ static void start_server(void)
         { .uri = "/app.js", .method = HTTP_GET, .handler = script_get },
         { .uri = "/lang.js", .method = HTTP_GET, .handler = lang_get },
         { .uri = "/menu.js", .method = HTTP_GET, .handler = menu_get },
+        { .uri = "/login",  .method = HTTP_GET,  .handler = login_get },
+        { .uri = "/login",  .method = HTTP_POST, .handler = login_post },
+        { .uri = "/logout", .method = HTTP_POST, .handler = logout_post },
     };
     const httpd_uri_t station[] = {
         { .uri = "/api/status", .method = HTTP_GET,  .handler = status_get },
         { .uri = "/api/log",    .method = HTTP_GET,  .handler = log_get },
         { .uri = "/api/rawdump", .method = HTTP_GET, .handler = rawdump_get },
-        { .uri = "/login",      .method = HTTP_GET,  .handler = login_get },
+        { .uri = "/api/version", .method = HTTP_GET, .handler = version_get },
         { .uri = "/restart",    .method = HTTP_POST, .handler = restart_post },
         { .uri = "/passage",    .method = HTTP_POST, .handler = passage_post },
         { .uri = "/pets",       .method = HTTP_POST, .handler = pet_post },

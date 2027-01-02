@@ -143,7 +143,7 @@ Die Datei enthält Firmware und Webseiten. Sie **löscht vorhandene Einstellunge
 1. Mit dem offenen WLAN **`SureFlap-hub`** (2,4 GHz) verbinden. Die Konfigurationsseite sollte sich von selbst öffnen, sonst **`http://192.168.4.1/`** aufrufen.
 2. WLAN (ein 5-GHz-Netz), Ländercode, MQTT-Server und Zugangsdaten, Zeitzone und ein **OTA-Passwort** eintragen und speichern. Die Katzen werden unter **Katzen verwalten** benannt, sobald die Klappe sie gemeldet hat.
 
-Danach ist die Seite des Hubs unter **`http://unsure-hub.local/`** (oder seiner IP-Adresse) erreichbar: Status, **Einstellungen** (`/config`) und Neustart. Konfiguration und Neustart sind per HTTP Basic geschützt (Benutzer `admin`, Passwort = OTA-Passwort). Die Einstellungen liegen im NVS-Flash und bleiben bei Updates erhalten.
+Danach ist die Seite des Hubs unter **`http://unsure-hub.local/`** (oder seiner IP-Adresse) erreichbar: Status, **Einstellungen** (`/config`) und Neustart. Alle Seiten verlangen eine Anmeldung mit dem OTA-Passwort. Sie gilt, bis der Browser geschlossen wird, höchstens einen Tag, mit **Angemeldet bleiben** 90 Tage. **Abmelden** steht im Menü, und ein neues OTA-Passwort meldet alle Geräte ab. Ohne Anmeldung ist nur die Version unter `/api/version` lesbar. Die Einstellungen liegen im NVS-Flash und bleiben bei Updates erhalten.
 
 * **Zeitzone:** eine POSIX-TZ-Angabe (Standard `CET-1CEST,M3.5.0,M10.5.0/3`, Mitteleuropa; Grossbritannien: `GMT0BST,M3.5.0/1,M10.5.0`). Sie muss zur Uhr der Klappe passen. Eine Klappe, die vorher an einem offiziellen Hub hing, führt ihre Uhr in UTC: dann `UTC0` verwenden (Zeiten und Curfew sind dann ebenfalls in UTC).
 
@@ -198,7 +198,7 @@ Der Schlüssel hängt also an der Sitzung der Klappe und nach bisheriger Beobach
 * Das Log zeigt die Pakete beider so, als wären es die eigenen des ESP32: die der Klappe als empfangen (`beaconreq`, `assoc`, `start`, `online`, `data`, `ack`, `txcmd-ack`, `resync`), die des anderen Hubs als gesendet (`txbeacon`, `txassoc`, `txstart`, `txsleep`, `txwake`, `txack`, `txcmd`). `unknown` und `txunknown` sind Nachrichten, die die Firmware nicht benennen kann. Ein Paket, dessen Absender noch unklar ist, steht vollständig als `raw` im Log.
 * Regelmässige Meldungen und die Antworten, die die Klappe wieder schlafen schicken, werden mit einem Zähler zusammengefasst; nur die jeweils letzte erscheint.
 * Die Meldungen der Klappe werden wie üblich ausgewertet: [Durchgänge](#durchgaenge) erscheinen in der Liste, und Home Assistant folgt den Katzen weiter. Befehle an die Klappe werden abgelehnt.
-* Der ESP32 hält nur die letzten 30 Zeilen. Die Statusseite offen lassen: Sie behält alle empfangenen, meldet verpasste (ein Browser kann verdeckte Tabs verlangsamen), und **Log speichern** lädt sie herunter. **Log leeren** leert das Log auf der Seite und auf dem ESP32, mit dem Passwort der Konfigurationsseite. Ohne dieses Passwort zeigt das Log verschlüsselte Pakete nur gekürzt; der Link **Mit Passwort ganz anzeigen** zeigt sie vollständig. Ein vergebener Schlüssel steht nie im Log. Die **Rohdaten** eines anderen Hubs gibt es nur mit Passwort: Sie können den Schlüssel enthalten, also nicht veröffentlichen.
+* Der ESP32 hält nur die letzten 30 Zeilen. Die Statusseite offen lassen: Sie behält alle empfangenen, meldet verpasste (ein Browser kann verdeckte Tabs verlangsamen), und **Log speichern** lädt sie herunter. **Log leeren** leert das Log auf der Seite und auf dem ESP32. **Log speichern** kürzt verschlüsselte Pakete, denn aus ganzen lässt sich der Schlüssel der Klappe berechnen: Nur diese Datei weitergeben. **Mit ganzen Paketen speichern** ist für die eigene Fehlersuche. Ein vergebener Schlüssel steht nie im Log. Die **Rohdaten** eines anderen Hubs können den Schlüssel enthalten, also nicht veröffentlichen.
 * Der Modus bleibt über Neustarts und Updates erhalten. Die LED ist blau.
 
 Den ESP32 so aufstellen, dass er beide hört. Er teilt sein Funkteil mit dem WLAN, darum kann ein Paket verloren gehen: Was aufgezeichnet werden soll, wiederholen.
@@ -260,7 +260,7 @@ Zu beachten:
 
 #### Katzen bei einer Klappe mit langen Meldungen
 
-Manche Klappen melden Durchgänge in [langen Meldungen](docs/PROTOCOL.md#long-reports). Der Abschnitt **Durchgänge** der Statusseite listet sie, neueste zuerst. Die Aktionen dort sind mit demselben Passwort geschützt wie die Konfiguration.
+Manche Klappen melden Durchgänge in [langen Meldungen](docs/PROTOCOL.md#long-reports). Der Abschnitt **Durchgänge** der Statusseite listet sie, neueste zuerst.
 
 1. Die Katzen durch die Klappe gehen lassen. Der Hub findet heraus, wie ihre Chipnummern zu lesen sind, und bietet unter **Katzen verwalten** jeden unbekannten Chip mit seiner Nummer an: Namen eintippen und **Diese Katze hinzufügen** drücken. Mit dem [Command Key](#command-key) genügt dafür ein Record ohne Chip, wie er auf die meisten Durchgänge folgt. Ohne ihn wartet der Hub, um den richtigen Schlüssel zu erkennen, auf Durchgänge zweier Katzen, deren Chips mit dem Code des eigenen Landes (Ländercode des WLANs) oder eines Herstellers beginnen, oder auf mehrere Durchgänge einer Katze. Bei einer einzigen Katze genügt je ein Durchgang in jede Richtung: Den Record ohne Chip verraten dann seine Richtungsbytes, die immer gleich bleiben. Sie ergeben zugleich die Richtung aller Durchgänge. Records ohne Chip verschwinden aus der Liste, sobald sie erkannt sind.
 2. Mit dem [Command Key](#command-key) der Sitzung, oder sobald der Record ohne Chip an seinen Richtungsbytes erkannt ist (Schritt 1), liest der Hub die Richtung selbst. Eine Katze, die nicht hindurchging, etwa weil sie nur schaute, bleibt, wo sie war. Als letztes Ereignis steht dann **ging nicht hinaus**, wenn die Klappe sie innen gelesen hat, und **kam nicht herein**, wenn aussen. Ohne den Schlüssel in einer Zeile, die zu einem beobachteten Durchgang gehört, wählen, was die Katze getan hat, und **Setzen** drücken: **Sie ging hinaus**, **Sie kam herein** oder, wenn sie nicht hindurchging, **Sie ging nicht hinaus** (innen gelesen) bzw. **Sie kam nicht herein** (aussen gelesen). Die übrigen Werte werden abgeleitet, und die Liste erscheint nicht mehr.
@@ -390,7 +390,7 @@ Zwischen **Sperrzeit** und **Entsperrzeit** sollen die Katzen herein-, aber nich
 
 Der Hub veröffentlicht die Meldungen seiner Protokollauswertung im MQTT-Topic `sureflap/debug` und gibt sie auf der seriellen USB-Konsole aus. Das **Log** (unter **Diagnose**) der Statusseite zeigt sie ebenfalls, zusammen mit den Funkpaketen.
 
-* **WLAN-Passwort vertippt oder Hub nicht erreichbar:** Nach 3 Versuchen zu 90 Sekunden ohne WLAN (rund 5 Minuten) öffnet er den Zugangspunkt `SureFlap-hub` wieder für 5 Minuten, damit sich die Zugangsdaten am Handy korrigieren lassen. Ist ein OTA-Passwort gesetzt, fragt die Seite auch dort danach (Benutzer `admin`). Erscheint keine Abfrage, `http://192.168.4.1/` im normalen Browser öffnen.
+* **WLAN-Passwort vertippt oder Hub nicht erreichbar:** Nach 3 Versuchen zu 90 Sekunden ohne WLAN (rund 5 Minuten) öffnet er den Zugangspunkt `SureFlap-hub` wieder für 5 Minuten, damit sich die Zugangsdaten am Handy korrigieren lassen. Ist ein OTA-Passwort gesetzt, fragt die Seite auch dort danach. Erscheint keine Seite, `http://192.168.4.1/` im normalen Browser öffnen.
 * **Klappe verbindet sich nicht:** prüfen, ob der bisherige Hub ausgesteckt ist, dann das **Log** (unter **Diagnose**) der Statusseite lesen:
   * kein Paket empfangen: den ESP32 näher an die Klappe bringen und einmal ihre Einstelltaste drücken (das grüne Licht zeigt den Verbindungsmodus);
   * nur `beaconreq` oder wiederholtes `start`, während die misslungenen Sendungen zunehmen: Die Klappe hört die Antworten vermutlich nicht; den ESP32 näher heranbringen.
@@ -460,6 +460,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I src src/listen.c test/test_listen.c -o t
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/capture.c test/test_capture.c -o test_capture && ./test_capture
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/rawdump.c test/test_rawdump.c -o test_rawdump && ./test_rawdump
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/redact.c src/surenet_key.c src/record.c test/test_redact.c -o test_redact && ./test_redact
+gcc -std=gnu11 -Wall -Wextra -Werror -I src src/session.c test/test_session.c -o test_session && ./test_session
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/rssi.c test/test_rssi.c -o test_rssi && ./test_rssi
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/surenet_key.c test/test_surenet_key.c -o test_surenet_key && ./test_surenet_key
 gcc -std=gnu11 -Wall -Wextra -Werror -I src src/flap.c src/record.c src/surenet_key.c test/test_keysearch.c -lm -o test_keysearch && ./test_keysearch
@@ -476,6 +477,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I src src/ha_text.c src/flap.c src/record.
 | `src/listen.c`, `src/listen.h` | Mithörmodus: Pakete der Klappe und eines anderen Hubs unterscheiden, in reinem C |
 | `src/record.c`, `src/record.h` | Records mancher Klappen: Einstellbefehle und der Schlüssel dafür, in reinem C |
 | `src/capture.c`, `src/capture.h` | Aufzeichnung eines vollständigen Befehls eines anderen Hubs, in reinem C |
+| `src/session.c`, `src/session.h` | Anmeldung im Browser: Form und Dauer des Cookies, in reinem C |
 | `src/redact.c`, `src/redact.h` | hält den Schlüssel der Klappe aus dem Log heraus, in reinem C |
 | `src/rawdump.c`, `src/rawdump.h` | Rohmitschnitt der letzten Pakete eines anderen Hubs, in reinem C |
 | `src/rssi.c`, `src/rssi.h` | Mittelwert der Signalstärken (Klappe, WLAN), in reinem C |

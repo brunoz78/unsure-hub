@@ -218,13 +218,14 @@
                 <p class="muted">Die Tags im Feld kommen nie in dieses Log, die serielle Konsole erhält weiterhin
                     jede Zeile. Ein leeres Feld stellt die Standardliste wieder her.</p>
                 <p><button type="button" class="btn btn-light btn-small" id="save-log">Log speichern</button>
+                    <button type="button" class="btn btn-light btn-small" id="save-log-whole">Mit ganzen Paketen speichern</button>
                     <button type="button" class="btn btn-light btn-small" id="clear-log">Log leeren</button>
                     <input id="log-routine" maxlength="200" spellcheck="false" autocomplete="off"
                         placeholder="Tags, die nie behalten werden, mit Komma getrennt"
                         aria-label="Tags, die das Log nie behält, mit Komma getrennt"
                         title="Der übliche Ablauf: online, checkin, mac-ack, txsleep.&#10;Pakete: data, txcmd, txcmd-ack, txkey, resync, txack, txwake, beaconreq, flapack, raw, unknown.&#10;Der Hub selbst: bridge, stacks, ver, keys, key-learned, key-recovered, listen, listen-hub, wire, report, chip, started.">
                     <button type="button" class="btn btn-light btn-small" id="filter-log">Filtern</button></p>
-                <p id="log-short" class="muted" hidden>Verschlüsselte Pakete sind gekürzt. <a href="/login">Mit Passwort ganz anzeigen</a></p>
+                <p class="muted">Zum Weitergeben nur «Log speichern» verwenden: Es kürzt verschlüsselte Pakete, denn aus ganzen lässt sich der Schlüssel der Klappe berechnen.</p>
                 <pre id="log" class="log"></pre>
             </details>
     </section>
@@ -241,8 +242,7 @@
                         aria-label="Tags, die die Rohdaten nie behalten, mit Komma getrennt"
                         title="Von der Klappe gehört: online, beaconreq, ack, txcmd-ack, flapack, resync, data, start, assoc.&#10;Von einem Hub gehört: txsleep, txack, txwake, txbeacon, txcmd, txkey, txstart, txassoc.&#10;Nicht entschlüsselt: mac-ack, raw, unknown.">
                     <button type="button" class="btn btn-light btn-small" id="filter-rawdump">Filtern</button></p>
-                <p class="muted">Die Rohdaten können den Schlüssel der Klappe enthalten: nicht veröffentlichen.
-                    <a href="/login" id="rawdump-login" hidden>Mit Passwort anzeigen</a></p>
+                <p class="muted">Die Rohdaten können den Schlüssel der Klappe enthalten: nicht veröffentlichen.</p>
                 <pre id="rawdump" class="log"></pre>
             </details>
     </section>

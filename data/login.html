@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="de">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Unsure Hub: Anmelden</title>
+    <script>(root => {
+        let look;
+        try { look = localStorage.getItem('look'); } catch { /* no storage */ }
+        root.dataset.look = look || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light');
+    })(document.documentElement)</script>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main class="container login">
+    <form method="POST" action="/login" class="card" id="login">
+        <h1>Unsure Hub</h1>
+        <p class="notice" role="alert" {{WRONG_HIDDEN}}>Das Passwort stimmt nicht.</p>
+        <input name="user" value="admin" autocomplete="username" hidden>
+        <label class="field">Passwort<input type="password" name="pass" maxlength="64" autocomplete="current-password" required autofocus><small>Das OTA-Passwort des Hubs</small></label>
+        <label class="check"><input type="checkbox" name="stay" value="1">Angemeldet bleiben</label>
+        <p><button type="submit" class="btn btn-blue">Anmelden</button></p>
+    </form>
+</main>
+<script src="/lang.js"></script>
+<script>// back to the view which was asked for: its anchor only exists in the browser
+document.getElementById('login').action = '/login' + location.hash;</script>
+</body>
+</html>

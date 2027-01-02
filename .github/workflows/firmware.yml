@@ -54,6 +54,9 @@ jobs:
           gcc -std=gnu11 -Wall -Wextra -Werror -I src \
             src/redact.c src/surenet_key.c src/record.c test/test_redact.c -o /tmp/test_redact
           /tmp/test_redact
+          gcc -std=gnu11 -Wall -Wextra -Werror -I src \
+            src/session.c test/test_session.c -o /tmp/test_session
+          /tmp/test_session
 
   build-firmware:
     runs-on: ubuntu-latest
