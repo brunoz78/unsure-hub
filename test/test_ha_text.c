@@ -69,6 +69,27 @@ int main(int argc, char **argv)
         check(ha_command_template((ha_text_t)map, text, sizeof text), "template", "does not fit");
     }
     check(ha_event_template(text, sizeof text), "template", "does not fit");
+    // the names of the entities
+    static const char *const NAMES[] = { "Location", "Access", "Indoor only", "Curfew", "Curfew window", "Last event",
+        "Lock state", "Lock", "Battery voltage", "Battery", "Signal strength", "Wi-Fi signal of the hub", "Set the clock",
+        "Read the chips", "SureFlap Cat Flap", "Cat" };
+    for (size_t i = 0; i < sizeof NAMES / sizeof NAMES[0]; i++) {
+        check(strcmp(ha_name(NAMES[i]), NAMES[i]) != 0, "no German name", NAMES[i]);
+    }
+    check(!strcmp(ha_name("Access"), "Recht"), "German name", ha_name("Access"));
+
+    // in English the states of the topics are shown as they are: no template at all
+    ha_text_english(true);
+    check(!strcmp(ha_text(HA_TEXT_LOCK, "Keep In"), "Keep In"), "English option", ha_text(HA_TEXT_LOCK, "Keep In"));
+    check(!strcmp(ha_name("Access"), "Access"), "English name", ha_name("Access"));
+    for (int map = 0; map < HA_TEXT_COUNT; map++) {
+        check(!ha_state_template((ha_text_t)map, text, sizeof text), "template", "in English");
+        check(!ha_command_template((ha_text_t)map, text, sizeof text), "template", "in English");
+    }
+    check(!ha_event_template(text, sizeof text), "event template", "in English");
+    ha_text_english(false);
+    check(!strcmp(ha_text(HA_TEXT_LOCK, "Keep In"), "Katzen eingesperrt"), "German again", "Keep In");
+
     char tiny[20];
     check(!ha_state_template(HA_TEXT_LOCK, tiny, sizeof tiny), "a cut template", "is taken");
     check(!ha_event_template(tiny, sizeof tiny), "a cut template", "is taken");

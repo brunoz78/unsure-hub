@@ -400,7 +400,7 @@ static void add_topic(cJSON *o, const char *key, const char *subtopic)
     cJSON_AddStringToObject(o, key, topic);
 }
 
-// Home Assistant shows the states in German; the topics keep the English names (ha_text.h).
+// Home Assistant shows the states in the language set; the topics keep the English names (ha_text.h).
 static char s_template[HA_TEMPLATE_LEN];    // not on the stack of the task; used with s_lock held
 
 static void add_state_text(cJSON *o, ha_text_t map)
@@ -440,13 +440,13 @@ static void add_pet_device(cJSON *o, int slot, const char *name)
 {
     char id[32];
     snprintf(id, sizeof id, HUB_DEVICE "_pet_%d", slot);
-    cJSON_AddStringToObject(add_device(o, id, name, "Katze"), "via_device", HUB_DEVICE);
+    cJSON_AddStringToObject(add_device(o, id, name, ha_name("Cat")), "via_device", HUB_DEVICE);
 }
 
 // The device of the flap, for the entities which have none yet.
 static void add_flap_device(cJSON *o)
 {
-    cJSON *dev = add_device(o, HUB_DEVICE, "SureFlap Katzenklappe", "Cat Flap Connect");
+    cJSON *dev = add_device(o, HUB_DEVICE, ha_name("SureFlap Cat Flap"), "Cat Flap Connect");
     cJSON_AddStringToObject(dev, "sw_version", esp_app_get_description()->version);
     esp_netif_ip_info_t ip;
     esp_netif_t *netif = esp_netif_get_default_netif();
@@ -533,7 +533,7 @@ static void announce_pet(int slot)
             add_topic(field, "command_topic", text);
             publish_entity(component, object_id, field);
         } else if (i == 2) {
-            cJSON *choice = entity("Aufenthaltsort", uid, eid, "mdi:home-map-marker");
+            cJSON *choice = entity(ha_name("Location"), uid, eid, "mdi:home-map-marker");
             add_pet_device(choice, slot, name);
             cJSON *options = cJSON_AddArrayToObject(choice, "options");
             add_option(options, HA_TEXT_LOCATION, flap_location_name(FLAP_LOC_INSIDE));
@@ -548,7 +548,7 @@ static void announce_pet(int slot)
             break;
         } else if (i == 3) {
             s_access |= 1u << (slot - 1);
-            cJSON *list = entity("Recht", uid, eid, "mdi:home-lock");
+            cJSON *list = entity(ha_name("Access"), uid, eid, "mdi:home-lock");
             add_pet_device(list, slot, name);
             cJSON *options = cJSON_AddArrayToObject(list, "options");
             for (int access = 0; access < FLAP_ACCESS_COUNT; access++) {
@@ -562,7 +562,7 @@ static void announce_pet(int slot)
             add_topic(list, "command_topic", text);
             publish_entity(component, object_id, list);
         } else {
-            cJSON *indoor = entity("Nur Wohnung", uid, eid, "mdi:home-heart");
+            cJSON *indoor = entity(ha_name("Indoor only"), uid, eid, "mdi:home-heart");
             add_pet_device(indoor, slot, name);
             cJSON_AddStringToObject(indoor, "payload_on", flap_access_name(FLAP_ACCESS_INDOOR));
             cJSON_AddStringToObject(indoor, "payload_off", flap_access_name(FLAP_ACCESS_OUTDOOR));
@@ -615,21 +615,21 @@ static void forget_curfew(void)
 static void announce_fixed(void)
 {
     if (s_curfew) {
-        cJSON *curfew = entity("Ausgangssperre", "sureflap_catflap_curfew", "sensor.catflap_curfew", "mdi:lock-clock");
+        cJSON *curfew = entity(ha_name("Curfew"), "sureflap_catflap_curfew", "sensor.catflap_curfew", "mdi:lock-clock");
         add_state_text(curfew, HA_TEXT_CURFEW);
         publish_sensor("sureflap_curfew", "curfew", curfew);
     }
 
-    cJSON *event = entity("Letztes Ereignis", "sureflap_catflap_last_event", "sensor.catflap_last_event", "mdi:door");
+    cJSON *event = entity(ha_name("Last event"), "sureflap_catflap_last_event", "sensor.catflap_last_event", "mdi:door");
     if (ha_event_template(s_template, sizeof s_template)) cJSON_AddStringToObject(event, "value_template", s_template);
     publish_sensor("sureflap_last_event", "last_event", event);
 
-    cJSON *lock = entity("Stand der Verriegelung", "sureflap_catflap_lock_mode", "sensor.catflap_lock_mode",
+    cJSON *lock = entity(ha_name("Lock state"), "sureflap_catflap_lock_mode", "sensor.catflap_lock_mode",
                          "mdi:lock-check");
     add_state_text(lock, HA_TEXT_LOCK);
     publish_sensor("sureflap_lock_mode", "lock_mode", lock);
 
-    cJSON *batt = entity("Batteriespannung", "sureflap_catflap_battery", "sensor.catflap_battery", "mdi:battery");
+    cJSON *batt = entity(ha_name("Battery voltage"), "sureflap_catflap_battery", "sensor.catflap_battery", "mdi:battery");
     cJSON_AddStringToObject(batt, "device_class", "voltage");
     cJSON_AddStringToObject(batt, "state_class", "measurement");
     cJSON_AddStringToObject(batt, "unit_of_measurement", "V");
@@ -638,7 +638,7 @@ static void announce_fixed(void)
 
     // the same reading as a percentage, by the curve of the battery type set on the config page:
     // its own entity, so Home Assistant shows it as the battery of the device and can graph it
-    cJSON *level = entity("Batterie", "sureflap_catflap_battery_level", "sensor.catflap_battery_level",
+    cJSON *level = entity(ha_name("Battery"), "sureflap_catflap_battery_level", "sensor.catflap_battery_level",
                           "mdi:battery");
     cJSON_AddStringToObject(level, "device_class", "battery");
     cJSON_AddStringToObject(level, "state_class", "measurement");
@@ -646,7 +646,7 @@ static void announce_fixed(void)
     add_topic(level, "state_topic", "battery_level/state");
     publish_entity("sensor", "sureflap_battery_level", level);
 
-    cJSON *strength = entity("Signalstärke", "sureflap_catflap_signal", "sensor.catflap_signal", "mdi:signal");
+    cJSON *strength = entity(ha_name("Signal strength"), "sureflap_catflap_signal", "sensor.catflap_signal", "mdi:signal");
     cJSON_AddStringToObject(strength, "device_class", "signal_strength");
     cJSON_AddStringToObject(strength, "state_class", "measurement");
     cJSON_AddStringToObject(strength, "unit_of_measurement", "dBm");
@@ -654,7 +654,7 @@ static void announce_fixed(void)
     add_topic(strength, "state_topic", "signal/state");
     publish_entity("sensor", "sureflap_signal", strength);
 
-    cJSON *wifi = entity("WLAN-Signal des Hubs", "sureflap_catflap_wifi_signal", "sensor.catflap_wifi_signal",
+    cJSON *wifi = entity(ha_name("Wi-Fi signal of the hub"), "sureflap_catflap_wifi_signal", "sensor.catflap_wifi_signal",
                          "mdi:wifi");
     cJSON_AddStringToObject(wifi, "device_class", "signal_strength");
     cJSON_AddStringToObject(wifi, "state_class", "measurement");
@@ -668,7 +668,7 @@ static void announce_windows(void)
     // the four windows of the curfew of the hub, "HH:MM-HH:MM" or nothing for those but the first
     for (int n = 1; n <= FLAP_CURFEW_EXTRA + 1; n++) {
         char name[32], uid[40], eid[40], object_id[32], subtopic[32];
-        snprintf(name, sizeof name, "Ausgangssperre Fenster %d", n);
+        snprintf(name, sizeof name, "%s %d", ha_name("Curfew window"), n);
         snprintf(uid, sizeof uid, "sureflap_catflap_curfew_window_%d", n);
         snprintf(eid, sizeof eid, "text.catflap_curfew_window_%d", n);
         snprintf(object_id, sizeof object_id, "sureflap_curfew_window_%d", n);
@@ -694,15 +694,15 @@ static void announce_buttons(void)
 {
     // buttons: the payload of a press is "PRESS"
     static const struct { const char *name, *id, *topic, *icon; } BUTTONS[] = {
-        { "Uhr stellen", "set_time", "time/set", "mdi:clock-check" },
-        { "Chips lesen", "read_chips", "chips/read", "mdi:chip" },
+        { "Set the clock", "set_time", "time/set", "mdi:clock-check" },
+        { "Read the chips", "read_chips", "chips/read", "mdi:chip" },
     };
     for (size_t i = 0; i < sizeof BUTTONS / sizeof BUTTONS[0]; i++) {
         char uid[40], eid[40], object_id[32];
         snprintf(uid, sizeof uid, "sureflap_catflap_%s", BUTTONS[i].id);
         snprintf(eid, sizeof eid, "button.catflap_%s", BUTTONS[i].id);
         snprintf(object_id, sizeof object_id, "sureflap_%s", BUTTONS[i].id);
-        cJSON *button = entity(BUTTONS[i].name, uid, eid, BUTTONS[i].icon);
+        cJSON *button = entity(ha_name(BUTTONS[i].name), uid, eid, BUTTONS[i].icon);
         cJSON_AddStringToObject(button, "entity_category", "config");
         cJSON_AddStringToObject(button, "payload_press", "PRESS");
         add_topic(button, "command_topic", BUTTONS[i].topic);
@@ -712,7 +712,7 @@ static void announce_buttons(void)
 
 static void announce_select(void)
 {
-    cJSON *sel = entity("Verriegelung", "sureflap_catflap_lock_select", "select.catflap_lock_mode", "mdi:door-closed-lock");
+    cJSON *sel = entity(ha_name("Lock"), "sureflap_catflap_lock_select", "select.catflap_lock_mode", "mdi:door-closed-lock");
     add_topic(sel, "state_topic", "lock_mode/state");
     add_topic(sel, "command_topic", "lock_mode/set");
     cJSON *opts = cJSON_AddArrayToObject(sel, "options");
@@ -1506,6 +1506,8 @@ void bridge_start(void)
     tzset();
     esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG(g_cfg.ntp);
     ESP_ERROR_CHECK(esp_netif_sntp_init(&sntp));
+
+    ha_text_english(g_cfg.ha_english);
 
     static flap_cfg_t cfg;
     cfg.toggle_on_in = g_cfg.toggle_on_in;

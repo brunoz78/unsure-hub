@@ -21,6 +21,7 @@ typedef struct {
     char mqtt_pass[65];
     char mqtt_prefix[33];
     char disc_prefix[33];
+    bool ha_english;            // the names and states in Home Assistant, else in German
     // Flap
     char pets[272];             // "1:Luna,2:Milo"
     char chips[200];            // chip numbers by slot, "1:250268500000001"

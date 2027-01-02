@@ -86,6 +86,8 @@ const ENGLISH = {
     'Erweitert: Präfixe': 'Advanced: prefixes',
     'Topic-Präfix': 'Topic prefix', 'Discovery-Präfix': 'Discovery prefix',
     'Katzenklappe': 'Cat flap',
+    'Sprache in Home Assistant': 'Language in Home Assistant',
+    'Namen und Zustände der Entitäten. Nach einem Wechsel Dashboards und Automationen anpassen.': 'Names and states of the entities. After a change, adapt dashboards and automations.',
     'Batterien': 'Batteries',
     'Alkaline, 4 Zellen': 'Alkaline, 4 cells',
     'NiMH-Akkus, 4 Zellen': 'NiMH rechargeable, 4 cells',

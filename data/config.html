@@ -34,6 +34,10 @@
                 <label class="field">Benutzer<input name="mqu" maxlength="64" value="{{MQU}}"></label>
                 <label class="field">Passwort<input type="password" name="mqw" maxlength="64" autocomplete="new-password" placeholder="{{MQW_HINT}}"></label>
             </div>
+            <label class="field">Sprache in Home Assistant<select name="halang">
+                <option value="de" {{HADE}}>Deutsch</option>
+                <option value="en" {{HAEN}}>English</option>
+            </select><small>Namen und Zustände der Entitäten. Nach einem Wechsel Dashboards und Automationen anpassen.</small></label>
             <details>
                 <summary class="muted">Erweitert: Präfixe</summary>
                 <div class="pair">

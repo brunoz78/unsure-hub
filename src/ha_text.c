@@ -29,12 +29,39 @@ static const pair_t *const MAPS[HA_TEXT_COUNT] = {
     [HA_TEXT_CURFEW] = CURFEW, [HA_TEXT_DIRECTION] = DIRECTION,
 };
 
-const char *ha_text(ha_text_t map, const char *english)
+static const pair_t NAMES[] = {
+    { "SureFlap Cat Flap", "SureFlap Katzenklappe" }, { "Cat", "Katze" },
+    { "Lock", "Verriegelung" }, { "Lock state", "Stand der Verriegelung" }, { "Last event", "Letztes Ereignis" },
+    { "Curfew", "Ausgangssperre" }, { "Curfew window", "Ausgangssperre Fenster" },
+    { "Battery", "Batterie" }, { "Battery voltage", "Batteriespannung" },
+    { "Signal strength", "SignalstÃ¤rke" }, { "Wi-Fi signal of the hub", "WLAN-Signal des Hubs" },
+    { "Set the clock", "Uhr stellen" }, { "Read the chips", "Chips lesen" },
+    { "Location", "Aufenthaltsort" }, { "Access", "Recht" }, { "Indoor only", "Nur Wohnung" }, { 0 },
+};
+
+static bool s_english;
+
+void ha_text_english(bool english)
 {
-    for (const pair_t *p = MAPS[map]; p->english; p++) {
+    s_english = english;
+}
+
+static const char *find(const pair_t *map, const char *english)
+{
+    for (const pair_t *p = map; !s_english && p->english; p++) {
         if (!strcmp(p->english, english)) return p->german;
     }
     return english;
+}
+
+const char *ha_text(ha_text_t map, const char *english)
+{
+    return find(MAPS[map], english);
+}
+
+const char *ha_name(const char *english)
+{
+    return find(NAMES, english);
 }
 
 // Appends to `out`; false once it is full.
@@ -64,7 +91,7 @@ static bool add_map(char *out, size_t len, size_t *used, const pair_t *map, bool
 static bool map_template(ha_text_t map, bool to_english, char *out, size_t len)
 {
     size_t used = 0;
-    return add(out, len, &used, "{{ ") && add_map(out, len, &used, MAPS[map], to_english) &&
+    return !s_english && add(out, len, &used, "{{ ") && add_map(out, len, &used, MAPS[map], to_english) &&
            add(out, len, &used, ".get(value, value) }}");
 }
 
@@ -81,7 +108,7 @@ bool ha_command_template(ha_text_t map, char *out, size_t len)
 bool ha_event_template(char *out, size_t len)
 {
     size_t used = 0;
-    return add(out, len, &used, "{%% set p = value.split(' \xc2\xb7 ') %%}{%% set n = namespace(t=p[0]) %%}{%% for e, d in ") &&
+    return !s_english && add(out, len, &used, "{%% set p = value.split(' \xc2\xb7 ') %%}{%% set n = namespace(t=p[0]) %%}{%% for e, d in ") &&
            add_map(out, len, &used, DIRECTION, false) &&
            add(out, len, &used, ".items() if p[0].endswith(' ' ~ e) %%}{%% set n.t = p[0][:-(e | length)] ~ d %%}"
                "{%% endfor %%}{{ ([n.t | replace('A pet ', 'Eine Katze ')] + p[1:]) | join(' \xc2\xb7 ') }}");
