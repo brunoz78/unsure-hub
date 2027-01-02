@@ -77,6 +77,7 @@ int main(int argc, char **argv)
         check(strcmp(ha_name(NAMES[i]), NAMES[i]) != 0, "no German name", NAMES[i]);
     }
     check(!strcmp(ha_name("Access"), "Recht"), "German name", ha_name("Access"));
+    check(!strcmp(ha_name("Signal strength"), "Signalstärke"), "German name", ha_name("Signal strength"));
 
     // in English the states of the topics are shown as they are: no template at all
     ha_text_english(true);

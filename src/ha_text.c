@@ -34,7 +34,7 @@ static const pair_t NAMES[] = {
     { "Lock", "Verriegelung" }, { "Lock state", "Stand der Verriegelung" }, { "Last event", "Letztes Ereignis" },
     { "Curfew", "Ausgangssperre" }, { "Curfew window", "Ausgangssperre Fenster" },
     { "Battery", "Batterie" }, { "Battery voltage", "Batteriespannung" },
-    { "Signal strength", "SignalstÃ¤rke" }, { "Wi-Fi signal of the hub", "WLAN-Signal des Hubs" },
+    { "Signal strength", "Signalstärke" }, { "Wi-Fi signal of the hub", "WLAN-Signal des Hubs" },
     { "Set the clock", "Uhr stellen" }, { "Read the chips", "Chips lesen" },
     { "Location", "Aufenthaltsort" }, { "Access", "Recht" }, { "Indoor only", "Nur Wohnung" }, { 0 },
 };
