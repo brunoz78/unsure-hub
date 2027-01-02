@@ -135,9 +135,9 @@ The file holds the firmware and the web pages. It **erases existing settings**, 
 ### 2. Configure the Hub
 
 1. Join the open Wi-Fi network **`SureFlap-hub`** (2.4 GHz). A captive portal should open the configuration page; otherwise open **`http://192.168.4.1/`**.
-2. Fill in Wi-Fi (a 5 GHz network), country code, MQTT server and credentials, time zone and an **OTA password**, then save. The pets are named under **Manage pets**, once the flap has told about them.
+2. Fill in Wi-Fi (a 5 GHz network), country code, MQTT server and credentials, time zone and a **hub password**, then save. The pets are named under **Manage pets**, once the flap has told about them.
 
-Afterwards the hub's page is at **`http://unsure-hub.local/`** (or its IP address): live status, **Configuration** (`/config`) and restart. Every page needs a sign-in with the OTA password. It lasts until the browser is closed, a day at most, or 90 days with **Stay signed in**. **Sign out** is in the menu, and a new OTA password signs all devices out. Without a sign-in only the version can be read, at `/api/version`. Settings are stored in NVS flash and survive updates.
+Afterwards the hub's page is at **`http://unsure-hub.local/`** (or its IP address): live status, **Configuration** (`/config`) and restart. Every page needs a sign-in with the hub password. It lasts until the browser is closed, a day at most, or 90 days with **Stay signed in**. **Sign out** is in the menu, and a new hub password signs all devices out. Without a sign-in only the version can be read, at `/api/version`. Settings are stored in NVS flash and survive updates.
 
 * **Time zone:** a POSIX TZ string (default `CET-1CEST,M3.5.0,M10.5.0/3`, central Europe; UK: `GMT0BST,M3.5.0/1,M10.5.0`). It must match the flap clock. A flap previously connected to an official hub keeps its clock in UTC: use `UTC0` (times and curfew are then in UTC).
 
@@ -328,10 +328,10 @@ With the built files (`sureflap_hub.bin` and `sureflap_hub_web.bin` in one folde
 python tools/wlan_update.py C:\path\to\folder --hub 192.168.1.42
 ```
 
-The script (its messages are in German) asks for the OTA password, sends the firmware and the web pages, and then checks that the hub runs the new version.
+The script (its messages are in German) asks for the hub password, sends the firmware and the web pages, and then checks that the hub runs the new version.
 
 * The firmware and the web pages are two separate updates: after a change of both, send both, so that they match.
-* Uploads are refused until an OTA password is configured.
+* Uploads are refused until a hub password is configured.
 * The firmware (not the web pages) can also be sent from the browser: **Firmware update** on the configuration page, with the application image (`firmware.bin`, as flashed at `0x20000`), not the merged image.
 * The hub connects back to your computer over TCP: allow Python through the firewall.
 * `espota` may report success although the hub rejected the image; an `Unexpected response from device: 'ERROR: ...'` line means the update failed and the previous firmware keeps running.
@@ -380,13 +380,13 @@ Between the locking and the unlocking time, pets should be able to come in but n
 
 The hub publishes the messages of its protocol decoding on the `sureflap/debug` MQTT topic and prints them on the USB serial console. The **Log** under **Diagnostics** shows them too, with the radio frames.
 
-* **Mistyped Wi-Fi password or can't reach the hub:** after 3 attempts of 90 seconds without Wi-Fi (about 5 minutes), it automatically re-opens the `SureFlap-hub` access point for 5 minutes so you can fix credentials from a phone. Once an OTA password is set, the page asks for it there too. If no page appears, open `http://192.168.4.1/` in the regular browser.
+* **Mistyped Wi-Fi password or can't reach the hub:** after 3 attempts of 90 seconds without Wi-Fi (about 5 minutes), it automatically re-opens the `SureFlap-hub` access point for 5 minutes so you can fix credentials from a phone. Once a hub password is set, the page asks for it there too. If no page appears, open `http://192.168.4.1/` in the regular browser.
 * **Flap won't connect:** make sure the previous hub is unplugged, then read the **Log** under **Diagnostics**:
   * no frame received: bring the ESP32 closer to the flap and press its settings button once (the green light shows the connection mode);
   * only `beaconreq`, or `start` repeated while failed transmissions increase: the flap probably does not hear the replies; bring the ESP32 closer to it.
 * **Flap takes no commands** (amber instead of green): the flap is connected, but did not acknowledge the last command. If neither restarting the hub nor changing the batteries helps, press **Search the key again** under **Diagnostics**, then move the door a few times. The hub forgets the command key and [assigns a new one](#command-key). If that fails it works the key out, and cannot send anything to the flap for up to 45 minutes; the flap keeps its lock mode meanwhile. The pets and the settings are kept.
-* **Forgotten OTA password:** flash `sureflap_hub_merged.bin` [over USB](#installation) again and configure the hub anew. All settings and the flap state are lost.
-* **Factory reset over Wi-Fi:** write `factory reset` in a text file and send it as a file system image with the OTA password: `python espota.py -i <hub address> -a <OTA password> -s -f reset.txt` (`espota.py` is in `.pio/packages/framework-arduinoespressif32/tools`). The hub erases all its settings and the flap state, command key included, then starts as on first use: the `SureFlap-hub` access point.
+* **Forgotten hub password:** flash `sureflap_hub_merged.bin` [over USB](#installation) again and configure the hub anew. All settings and the flap state are lost.
+* **Factory reset over Wi-Fi:** write `factory reset` in a text file and send it as a file system image with the hub password: `python espota.py -i <hub address> -a <hub password> -s -f reset.txt` (`espota.py` is in `.pio/packages/framework-arduinoespressif32/tools`). The hub erases all its settings and the flap state, command key included, then starts as on first use: the `SureFlap-hub` access point.
 * **Commands fail asking to capture the key in listening mode:** a flap using records has no command key yet, or has started a new session (batteries, pairing, another hub): **Key search** on the status page shows how far the hub is with [working it out](#command-key); it can also be captured in listening mode.
 * **Lock commands fail with `waiting for key verification`, or the log says `Holding key`:** by design, the hub waits to confirm the flap's clock across an even and an odd hour before enabling writes, so a wrong time zone or drifted clock can never flip a lock mode. Check the time zone setting, that the hub shows the right time, and that the flap clock matched it when pairing.
 * **Lock commands confirm in HA, but the physical pins don't move:** make sure the flap's physical rotary dial is in **Position 1 (Unlocked)** — other dial positions override wireless lock commands. Also check battery voltage (below `4.9 V` the motor can stall).

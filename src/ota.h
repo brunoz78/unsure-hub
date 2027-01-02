@@ -2,5 +2,5 @@
 #pragma once
 
 // Start the mDNS announcement and the OTA listener on UDP 3232 (call once the network
-// stack is initialised). Uploads are refused until an OTA password is configured.
+// stack is initialised). Uploads are refused until a hub password is configured.
 void ota_start(void);

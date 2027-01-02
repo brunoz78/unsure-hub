@@ -141,9 +141,9 @@ Die Datei enthält Firmware und Webseiten. Sie **löscht vorhandene Einstellunge
 ### 2. Hub konfigurieren
 
 1. Mit dem offenen WLAN **`SureFlap-hub`** (2,4 GHz) verbinden. Die Konfigurationsseite sollte sich von selbst öffnen, sonst **`http://192.168.4.1/`** aufrufen.
-2. WLAN (ein 5-GHz-Netz), Ländercode, MQTT-Server und Zugangsdaten, Zeitzone und ein **OTA-Passwort** eintragen und speichern. Die Katzen werden unter **Katzen verwalten** benannt, sobald die Klappe sie gemeldet hat.
+2. WLAN (ein 5-GHz-Netz), Ländercode, MQTT-Server und Zugangsdaten, Zeitzone und ein **Hub-Passwort** eintragen und speichern. Die Katzen werden unter **Katzen verwalten** benannt, sobald die Klappe sie gemeldet hat.
 
-Danach ist die Seite des Hubs unter **`http://unsure-hub.local/`** (oder seiner IP-Adresse) erreichbar: Status, **Einstellungen** (`/config`) und Neustart. Alle Seiten verlangen eine Anmeldung mit dem OTA-Passwort. Sie gilt, bis der Browser geschlossen wird, höchstens einen Tag, mit **Angemeldet bleiben** 90 Tage. **Abmelden** steht im Menü, und ein neues OTA-Passwort meldet alle Geräte ab. Ohne Anmeldung ist nur die Version unter `/api/version` lesbar. Die Einstellungen liegen im NVS-Flash und bleiben bei Updates erhalten.
+Danach ist die Seite des Hubs unter **`http://unsure-hub.local/`** (oder seiner IP-Adresse) erreichbar: Status, **Einstellungen** (`/config`) und Neustart. Alle Seiten verlangen eine Anmeldung mit dem Hub-Passwort. Sie gilt, bis der Browser geschlossen wird, höchstens einen Tag, mit **Angemeldet bleiben** 90 Tage. **Abmelden** steht im Menü, und ein neues Hub-Passwort meldet alle Geräte ab. Ohne Anmeldung ist nur die Version unter `/api/version` lesbar. Die Einstellungen liegen im NVS-Flash und bleiben bei Updates erhalten.
 
 * **Zeitzone:** eine POSIX-TZ-Angabe (Standard `CET-1CEST,M3.5.0,M10.5.0/3`, Mitteleuropa; Grossbritannien: `GMT0BST,M3.5.0/1,M10.5.0`). Sie muss zur Uhr der Klappe passen. Eine Klappe, die vorher an einem offiziellen Hub hing, führt ihre Uhr in UTC: dann `UTC0` verwenden (Zeiten und Curfew sind dann ebenfalls in UTC).
 
@@ -338,10 +338,10 @@ Ohne PlatformIO geht es mit fertig gebauten Dateien (`sureflap_hub.bin` und `sur
 python tools/wlan_update.py C:\Pfad\zum\Ordner --hub 192.168.1.42
 ```
 
-Das Skript fragt das OTA-Passwort ab, überträgt Firmware und Webseiten und prüft danach, ob der Hub mit der neuen Version läuft.
+Das Skript fragt das Hub-Passwort ab, überträgt Firmware und Webseiten und prüft danach, ob der Hub mit der neuen Version läuft.
 
 * Firmware und Webseiten sind zwei getrennte Updates: Haben sich beide geändert, beide übertragen, damit sie zueinander passen.
-* Solange kein OTA-Passwort gesetzt ist, werden Updates abgelehnt.
+* Solange kein Hub-Passwort gesetzt ist, werden Updates abgelehnt.
 * Die Firmware (nicht die Webseiten) lässt sich auch im Browser einspielen: **Firmware aktualisieren** auf der Konfigurationsseite, mit dem Image der Anwendung (`firmware.bin`, wie an `0x20000` geflasht), nicht mit dem zusammengefügten Image.
 * Der Hub baut eine TCP-Verbindung zurück zum Computer auf: Python in der Firewall zulassen.
 * `espota` kann Erfolg melden, obwohl der Hub das Image abgelehnt hat. Eine Zeile `Unexpected response from device: 'ERROR: ...'` bedeutet, dass das Update misslungen ist und die bisherige Firmware weiterläuft.
@@ -390,13 +390,13 @@ Zwischen **Sperrzeit** und **Entsperrzeit** sollen die Katzen herein-, aber nich
 
 Der Hub veröffentlicht die Meldungen seiner Protokollauswertung im MQTT-Topic `sureflap/debug` und gibt sie auf der seriellen USB-Konsole aus. Das **Log** (unter **Diagnose**) der Statusseite zeigt sie ebenfalls, zusammen mit den Funkpaketen.
 
-* **WLAN-Passwort vertippt oder Hub nicht erreichbar:** Nach 3 Versuchen zu 90 Sekunden ohne WLAN (rund 5 Minuten) öffnet er den Zugangspunkt `SureFlap-hub` wieder für 5 Minuten, damit sich die Zugangsdaten am Handy korrigieren lassen. Ist ein OTA-Passwort gesetzt, fragt die Seite auch dort danach. Erscheint keine Seite, `http://192.168.4.1/` im normalen Browser öffnen.
+* **WLAN-Passwort vertippt oder Hub nicht erreichbar:** Nach 3 Versuchen zu 90 Sekunden ohne WLAN (rund 5 Minuten) öffnet er den Zugangspunkt `SureFlap-hub` wieder für 5 Minuten, damit sich die Zugangsdaten am Handy korrigieren lassen. Ist ein Hub-Passwort gesetzt, fragt die Seite auch dort danach. Erscheint keine Seite, `http://192.168.4.1/` im normalen Browser öffnen.
 * **Klappe verbindet sich nicht:** prüfen, ob der bisherige Hub ausgesteckt ist, dann das **Log** (unter **Diagnose**) der Statusseite lesen:
   * kein Paket empfangen: den ESP32 näher an die Klappe bringen und einmal ihre Einstelltaste drücken (das grüne Licht zeigt den Verbindungsmodus);
   * nur `beaconreq` oder wiederholtes `start`, während die misslungenen Sendungen zunehmen: Die Klappe hört die Antworten vermutlich nicht; den ESP32 näher heranbringen.
 * **Klappe nimmt keine Befehle an** (orange statt grün): Die Klappe ist verbunden, hat aber den letzten Befehl nicht quittiert. Hilft weder ein Neustart des Hubs noch ein Batteriewechsel, unter **Diagnose** auf **Schlüssel neu suchen** drücken und das Türchen danach ein paarmal bewegen. Der Hub vergisst den Command Key und [vergibt einen neuen](#command-key). Gelingt das nicht, ermittelt er ihn; dann kann er bis zu 45 Minuten lang der Klappe nichts senden, sie behält so lange ihren Verriegelungsmodus. Die Katzen und Einstellungen bleiben erhalten.
-* **OTA-Passwort vergessen:** `sureflap_hub_merged.bin` [über USB](#installation) nochmals aufspielen und den Hub neu konfigurieren. Alle Einstellungen und der Zustand der Klappe gehen verloren.
-* **Auf Werkseinstellungen zurücksetzen über WLAN:** `factory reset` in eine Textdatei schreiben und sie als Dateisystem-Image mit dem OTA-Passwort senden: `python espota.py -i <Adresse des Hubs> -a <OTA-Passwort> -s -f reset.txt` (`espota.py` liegt in `.pio/packages/framework-arduinoespressif32/tools`). Der Hub löscht alle Einstellungen und den Zustand der Klappe samt Command Key und startet wie beim ersten Mal mit dem Zugangspunkt `SureFlap-hub`.
+* **Hub-Passwort vergessen:** `sureflap_hub_merged.bin` [über USB](#installation) nochmals aufspielen und den Hub neu konfigurieren. Alle Einstellungen und der Zustand der Klappe gehen verloren.
+* **Auf Werkseinstellungen zurücksetzen über WLAN:** `factory reset` in eine Textdatei schreiben und sie als Dateisystem-Image mit dem Hub-Passwort senden: `python espota.py -i <Adresse des Hubs> -a <Hub-Passwort> -s -f reset.txt` (`espota.py` liegt in `.pio/packages/framework-arduinoespressif32/tools`). Der Hub löscht alle Einstellungen und den Zustand der Klappe samt Command Key und startet wie beim ersten Mal mit dem Zugangspunkt `SureFlap-hub`.
 * **Befehle scheitern mit der Aufforderung, den Schlüssel im Mithörmodus aufzuzeichnen:** Eine Klappe mit Records hat noch keinen Command Key oder eine neue Sitzung begonnen (Kopplung, anderer Hub). **Schlüsselsuche** auf der Statusseite zeigt, wie weit der Hub mit dem [Ermitteln](#command-key) ist, die Zeile bei **Schlüssel neu vergeben** den Stand der Vergabe; im Mithörmodus lässt er sich auch aufzeichnen.
 * **Verriegelungsbefehle scheitern mit `waiting for key verification`, oder im Log steht `Holding key`:** Das ist Absicht. Der Hub bestätigt erst die Uhr der Klappe über eine gerade und eine ungerade Stunde, bevor er schreibt, damit eine falsche Zeitzone oder abweichende Uhr nie die Verriegelung umstellt. Zeitzone und Uhrzeit des Hubs prüfen und ob die Uhr der Klappe beim Koppeln damit übereinstimmte.
 * **HA bestätigt die Verriegelung, aber die Stifte bewegen sich nicht:** Das Drehrad der Klappe muss auf **Position 1 (Unlocked)** stehen; andere Stellungen haben Vorrang vor Funkbefehlen. Auch die Batteriespannung prüfen (unter `4.9 V` kann der Motor stehen bleiben).

@@ -295,7 +295,7 @@ static esp_err_t update_post(httpd_req_t *r)
     if (!authorized(r) || !same_origin(r)) return ESP_OK;
     if (!g_cfg.ota_pass[0]) {    // authorized() lets everybody in then: refused, as ArduinoOTA does
         httpd_resp_set_status(r, "403 Forbidden");
-        return httpd_resp_sendstr(r, "Zuerst ein OTA-Passwort setzen");
+        return httpd_resp_sendstr(r, "Zuerst ein Hub-Passwort setzen");
     }
     const esp_partition_t *part = esp_ota_get_next_update_partition(NULL);
     if (!part || r->content_len == 0 || r->content_len > part->size) {
@@ -1087,7 +1087,7 @@ static const char *parse_config(const char *body, hub_cfg_t *n)
     if (!topic_prefix_ok(n->mqtt_prefix) || !topic_prefix_ok(n->disc_prefix))
         return "Ein Topic-Präfix darf weder + noch # enthalten und nicht mit / beginnen oder enden.";
     if (strlen(n->ota_pass) < 8 && (s_ap_mode || n->ota_pass[0]))
-        return "Das OTA-Passwort braucht mindestens 8 Zeichen.";
+        return "Das Hub-Passwort braucht mindestens 8 Zeichen.";
     return NULL;
 }
 

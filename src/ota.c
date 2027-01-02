@@ -270,7 +270,7 @@ static void ota_task(void *arg)
                 next.tcp_port < 1 || next.tcp_port > 65535 || strlen(next.md5) != 32) continue;
             if (!g_cfg.ota_pass[0]) {
                 // espota prints this answer (69 bytes at most)
-                reply(s, &from, "OTA disabled: set an OTA password on the hub web page");
+                reply(s, &from, "OTA disabled: set a hub password on the hub web page");
                 continue;
             }
             if (cmd == CMD_RESET && next.size == 0) {

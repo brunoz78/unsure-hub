@@ -3,7 +3,7 @@
 
     python tools/wlan_update.py <Ordner mit sureflap_hub.bin und sureflap_hub_web.bin>
 
-Das OTA-Passwort wird abgefragt und nirgends gespeichert. Protokoll: siehe src/ota.c.
+Das Hub-Passwort wird abgefragt und nirgends gespeichert. Protokoll: siehe src/ota.c.
 """
 import argparse
 import getpass
@@ -103,7 +103,7 @@ def send(hub, password, command, image, what):
         while (later := receive(udp, hub, 0.3)):    # an answer to a repeated invitation: the last one counts
             answer = later
         if answer.startswith('OTA disabled'):
-            raise Failed('Auf dem Hub ist kein OTA-Passwort gesetzt. Zuerst in den Einstellungen eines setzen.')
+            raise Failed('Auf dem Hub ist kein Hub-Passwort gesetzt. Zuerst in den Einstellungen eines setzen.')
         found = re.fullmatch(r'AUTH ([0-9a-f]{64})', answer.strip())
         if not found:
             raise Failed(f'Unerwartete Antwort des Hubs: {answer!r}')
@@ -113,7 +113,7 @@ def send(hub, password, command, image, what):
         if answer is None:
             raise Failed('Der Hub hat die Anmeldung nicht beantwortet. Bitte noch einmal versuchen.')
         if answer.strip() != 'OK':
-            raise Failed('Das OTA-Passwort stimmt nicht.')
+            raise Failed('Das Hub-Passwort stimmt nicht.')
         stream(server, hub, image, what)
 
 
@@ -231,7 +231,7 @@ def main():
     if pages:
         print('Webseiten: ja')
     print('Die Einstellungen bleiben erhalten. Der Hub startet dabei neu, bitte nicht vom Strom nehmen.\n')
-    password = getpass.getpass('OTA-Passwort (die Eingabe bleibt unsichtbar, leer = abbrechen): ')
+    password = getpass.getpass('Hub-Passwort (die Eingabe bleibt unsichtbar, leer = abbrechen): ')
     if not password:
         raise Failed('Abgebrochen, nichts verändert.')
 
