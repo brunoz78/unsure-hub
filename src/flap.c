@@ -3946,6 +3946,8 @@ bool flap_forget_key(flap_t *f)
     if (!memcmp(f->ks.hdr, none, 2)) memcpy(f->ks.hdr, key->hdr, 2);
     ks_forget(f, "asked by the user");
     memset(key, 0, sizeof *key);        // that of another session goes too
+    f->assign.failed = 0;               // the hub may assign one at once, whatever came before
+    f->assign.auto_ms = 0;
     publish(f, FLAP_PUB_ALL, 0);
     return true;
 }

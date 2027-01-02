@@ -376,6 +376,21 @@ static void test_auto_assign_in_a_new_session(void)
     CHECK(probe_count == 1);
 }
 
+// The user asks for a new search right after an assignment: the pause following one does not hold.
+static void test_auto_assign_when_the_key_is_searched_again(void)
+{
+    flap_t f = make_auto(NULL);
+    flap_assign_key(&f, OLD, 1000);
+    flap_background_acked(&f);
+    hear(&f, OLD, OLD_HDR, true, 2000);
+    CHECK(probe_count == 1 && !flap_assign_busy(&f));
+    CHECK(flap_forget_key(&f));
+    hear(&f, OLD, OLD_HDR, true, 4000);
+    hear(&f, OLD, OLD_HDR, false, 5000);
+    flap_tick(&f, NOW, 6000);
+    CHECK(probe_count == 2 && key_frame_of(drawn));
+}
+
 static void test_auto_assign_waits_for_the_radio(void)
 {
     flap_state_t st = assigned_state();
@@ -465,6 +480,7 @@ int main(void)
     test_auto_assign_leaves_a_full_key_alone();
     test_auto_assign_completes_a_command_key();
     test_auto_assign_in_a_new_session();
+    test_auto_assign_when_the_key_is_searched_again();
     test_auto_assign_waits_for_the_radio();
     test_auto_assign_gives_up();
     test_a_taken_key_is_kept_until_a_report();
